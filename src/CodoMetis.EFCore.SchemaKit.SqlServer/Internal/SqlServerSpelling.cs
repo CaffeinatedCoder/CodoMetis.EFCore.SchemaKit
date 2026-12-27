@@ -111,6 +111,18 @@ internal sealed partial class SqlServerSpelling : SqlSpelling
         _ => throw new ArgumentException($"A value of type '{value.GetType().Name}' is none of {nameof(LiteralTypes)}.", nameof(value)),
     };
 
+    // N'abc' is an nvarchar, which ranks above a varchar and a char, and a filter takes no constant that does
+    // (Msg 10611). Beside such a column the mapping writes 'abc', and so is what this class wrote (#690). A text of
+    // ASCII alone: without the N any other letter is what the code page of the database has for it, 'ł' an l,
+    // and a filter over other rows than its lambda is worse than a statement the server rejects.
+    private static string InTheCodePage(string storeType, string literal)
+        => IsOfACodePage(storeType) && literal.StartsWith("N'", StringComparison.Ordinal) && System.Text.Ascii.IsValid(literal) ? literal[1..] : literal;
+
+    // By every name the server has for the two. An alias type does not say what it is of.
+    private static bool IsOfACodePage(string storeType)
+        => string.Join(' ', storeType.Split('(')[0].ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            is "varchar" or "char" or "char varying" or "character varying" or "character";
+
     // SQL Server's + returns NULL for a NULL operand, and adds two numbers. So an operand that is
     // no string is cast to one, and one that can be null is given the empty string C# makes of
     // a null, each as the provider's queries write it: a ?? with the empty string, in the form a ??
