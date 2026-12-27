@@ -5,6 +5,7 @@ using CodoMetis.EFCore.SchemaKit.Resolution.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 
@@ -468,15 +469,34 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     {
         var (property, _) = Scalar(path);
         var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+
+        // The converter of a list is made of its elements'. An enum's and one the model states are looked through as a
+        // scalar's are. One the type has by itself is not: a ulong[] is in a numeric(20,0)[], which cuts a decimal[]. A list
+        // that is one text, as SQL Server's is, holds that text.
+        if (Mapping(property) is { ElementTypeMapping: { } elements } list && list.Converter?.ProviderClrType != typeof(string) && ElementOf(type) is { } element)
+        {
+            var held = Nullable.GetUnderlyingType(element) ?? element;
+            if (elements.Converter is not { } each || !(held.IsEnum || IsStated(property.GetElementType()))) return type;
+
+            var written = Nullable.GetUnderlyingType(each.ProviderClrType) ?? each.ProviderClrType;
+            return (held != element && written.IsValueType ? typeof(Nullable<>).MakeGenericType(written) : written).MakeArrayType();
+        }
+
         if (Mapping(property)?.Converter is not { } converter) return type;
 
         return type.IsEnum || StatesAConverter(path) || IsOf(MappingOf(type)?.Converter)
             ? Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType
             : type;
 
-        bool IsOf(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? own)
+        bool IsOf(ValueConverter? own)
             => own is not null && own.ProviderClrType == converter.ProviderClrType
                && Microsoft.EntityFrameworkCore.Query.ExpressionEqualityComparer.Instance.Equals(own.ConvertToProviderExpression, converter.ConvertToProviderExpression);
+
+        static bool IsStated(IReadOnlyElementType? elements) => elements is not null && (elements.GetValueConverter() is not null || elements.GetProviderClrType() is not null);
+
+        static Type? ElementOf(Type list)
+            => list.IsArray ? list.GetElementType()
+             : list.GetInterfaces().Prepend(list).FirstOrDefault(one => one.IsGenericType && one.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
     }
 
     // C# orders an enum by its numbers. What the column holds is asked, so that the member of a value object that is

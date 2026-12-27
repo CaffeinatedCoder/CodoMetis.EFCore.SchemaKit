@@ -41,6 +41,9 @@ internal static partial class SqlServerStoreTypes
         return (Aliases.GetValueOrDefault(name, name), stated.Groups["facets"] is { Success: true } facets ? string.Concat(facets.Value.Where(character => !char.IsWhiteSpace(character))).ToLowerInvariant() : null);
     }
 
+    /// <summary>Whether a store type is stated by a name alone, in no delimiters and without a schema: that is how EF Core knows a type.</summary>
+    public static bool IsBare(string storeType) => storeType.AsSpan().IndexOfAny("[\".") < 0;
+
     /// <summary>The name with its facets where those are <c>max</c>, which makes another type of three.</summary>
     public static string? NameWithMax(string storeType) => Read(storeType) is var (name, facets) ? facets is "max" ? name + "(max)" : name : null;
 

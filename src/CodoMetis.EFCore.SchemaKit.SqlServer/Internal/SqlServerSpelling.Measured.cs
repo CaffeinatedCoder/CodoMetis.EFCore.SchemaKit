@@ -72,5 +72,9 @@ internal sealed partial class SqlServerSpelling
     public override bool IsMeasured(SpelledOperand column)
         => column.StoreType is { } storeType && SqlServerStoreTypes.Read(storeType) is var (name, facets) && !(name is "float" && facets is not (null or "53"))
            && Measured.TryGetValue(name, out var types) && types.Contains(column.Type)
-           && (storeType.AsSpan().IndexOfAny("[\".") < 0 || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(column.Type));
+           && (IsAsEFCoreKnowsIt(storeType, name) || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(column.Type));
+
+    // Three names EF Core compares by their very text: beside a DATETIME it writes seven digits too, and the server takes no filter with them (Msg 10612).
+    private static bool IsAsEFCoreKnowsIt(string storeType, string name)
+        => SqlServerStoreTypes.IsBare(storeType) && (name is not ("date" or "datetime" or "smalldatetime") || storeType == name);
 }

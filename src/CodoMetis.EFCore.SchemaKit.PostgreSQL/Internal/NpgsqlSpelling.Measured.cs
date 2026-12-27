@@ -16,7 +16,8 @@ internal sealed partial class NpgsqlSpelling
     // The columns of the value grid, and no other: Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it holds the two
     // to each other, so a line here is a line there first, with the servers' word. A type is here by the server's own name, with
     // any length, precision and scale: the grid has each with one. An array is here without them alone, since Npgsql's literal
-    // of a numeric(10,2)[] is cast to that and cut.
+    // of a numeric(10,2)[] is cast to that and cut; the two a ulong[] and a char[] have by themselves are here with theirs. An array whose
+    // elements can be null is another column of the grid.
     private static readonly FrozenDictionary<string, Type[]> Measured = new Dictionary<string, Type[]>
     {
         ["smallint"] = [typeof(short), typeof(byte), typeof(sbyte), typeof(ushort), typeof(bool)],
@@ -75,7 +76,7 @@ internal sealed partial class NpgsqlSpelling
         ["nummultirange"] = [typeof(NpgsqlRange<decimal>[])],
         ["datemultirange"] = [typeof(NpgsqlRange<DateOnly>[])],
         ["tsmultirange"] = [typeof(NpgsqlRange<DateTime>[])],
-        ["tstzmultirange"] = [typeof(NpgsqlRange<DateTime>[])],
+        ["tstzmultirange"] = [typeof(NpgsqlRange<DateTime>[]), typeof(NpgsqlRange<DateTimeOffset>[])],
         ["hstore"] = [typeof(Dictionary<string, string>)],
         ["ltree"] = [typeof(LTree), typeof(string)],
         ["lquery"] = [typeof(string)],
@@ -83,26 +84,30 @@ internal sealed partial class NpgsqlSpelling
         ["cube"] = [typeof(NpgsqlCube)],
         ["seg"] = [typeof(string)],
 
-        ["integer[]"] = [typeof(int[])],
-        ["bigint[]"] = [typeof(long[])],
+        ["integer[]"] = [typeof(int[]), typeof(int?[]), typeof(ushort[]), typeof(ushort?[])],
+        ["bigint[]"] = [typeof(long[]), typeof(long?[]), typeof(uint[]), typeof(uint?[])],
         ["ltree[]"] = [typeof(LTree[])],
-        ["text[]"] = [typeof(string[])],
+        ["text[]"] = [typeof(string[]), typeof(Uri[])],
         ["citext[]"] = [typeof(string[])],
-        ["uuid[]"] = [typeof(Guid[])],
+        ["uuid[]"] = [typeof(Guid[]), typeof(Guid?[])],
         ["daterange[]"] = [typeof(NpgsqlRange<DateOnly>[])],
         ["point[]"] = [typeof(NpgsqlPoint[])],
         ["json[]"] = [typeof(string[])],
-        ["smallint[]"] = [typeof(short[])],
-        ["numeric[]"] = [typeof(decimal[])],
-        ["boolean[]"] = [typeof(bool[])],
-        ["real[]"] = [typeof(float[])],
-        ["double precision[]"] = [typeof(double[])],
+        ["smallint[]"] = [typeof(short[]), typeof(short?[]), typeof(sbyte[]), typeof(sbyte?[]), typeof(byte[]), typeof(byte?[])],
+        ["numeric[]"] = [typeof(decimal[]), typeof(decimal?[]), typeof(BigInteger[]), typeof(BigInteger?[])],
+        ["numeric(20,0)[]"] = [typeof(ulong[]), typeof(ulong?[])],
+        ["character(1)[]"] = [typeof(char[]), typeof(char?[])],
+        ["bytea[]"] = [typeof(byte[][])],
+        ["inet[]"] = [typeof(IPAddress[])],
+        ["boolean[]"] = [typeof(bool[]), typeof(bool?[])],
+        ["real[]"] = [typeof(float[]), typeof(float?[])],
+        ["double precision[]"] = [typeof(double[]), typeof(double?[])],
         ["character varying[]"] = [typeof(string[])],
-        ["date[]"] = [typeof(DateOnly[])],
-        ["time without time zone[]"] = [typeof(TimeOnly[])],
-        ["interval[]"] = [typeof(TimeSpan[])],
-        ["timestamp without time zone[]"] = [typeof(DateTime[])],
-        ["timestamp with time zone[]"] = [typeof(DateTime[]), typeof(DateTimeOffset[])],
+        ["date[]"] = [typeof(DateOnly[]), typeof(DateOnly?[])],
+        ["time without time zone[]"] = [typeof(TimeOnly[]), typeof(TimeOnly?[])],
+        ["interval[]"] = [typeof(TimeSpan[]), typeof(TimeSpan?[])],
+        ["timestamp without time zone[]"] = [typeof(DateTime[]), typeof(DateTime?[])],
+        ["timestamp with time zone[]"] = [typeof(DateTime[]), typeof(DateTime?[]), typeof(DateTimeOffset[]), typeof(DateTimeOffset?[])],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // Npgsql knows a type by its bare name. Under any other, pg_catalog.timestamp or "timestamp", it takes the C# type's own mapping, and the
@@ -120,7 +125,7 @@ internal sealed partial class NpgsqlSpelling
         ["time without time zone"] = [typeof(TimeSpan)],
         ["time with time zone"] = [typeof(DateTimeOffset)],
         ["timestamp without time zone"] = [typeof(DateTime)],
-        ["timestamp without time zone[]"] = [typeof(DateTime[])],
+        ["timestamp without time zone[]"] = [typeof(DateTime[]), typeof(DateTime?[])],
         ["macaddr8"] = [typeof(PhysicalAddress)],
         ["xid"] = [typeof(uint)],
         ["xid8"] = [typeof(ulong)],
@@ -137,11 +142,29 @@ internal sealed partial class NpgsqlSpelling
     // its labels, and the grid has two. In a json column it is the document, which nobody asked about.
     /// <inheritdoc />
     public override bool IsMeasured(SpelledOperand column)
-        => column.StoreType is { } storeType
-           && (column.Type.IsEnum
-                   ? PgKeyTypes.NameOf(storeType) is not ("json" or "jsonb")
-                   : PgKeyTypes.NameWithArrayOf(storeType) is { } name && Measured.TryGetValue(name, out var types) && types.Contains(column.Type)
-                     && (PgKeyTypes.IsBare(storeType) || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(column.Type)));
+    {
+        if (column.StoreType is not { } storeType) return false;
+
+        var type = ArrayOf(column.Type);
+        if ((type.IsArray ? Nullable.GetUnderlyingType(type.GetElementType()!) ?? type.GetElementType()! : type).IsEnum)
+            return PgKeyTypes.ElementOf(storeType) is not ("json" or "jsonb");
+
+        return (PgKeyTypes.NameWithArrayOf(storeType) ?? ArrayWithFacets(storeType)) is { } name && Measured.TryGetValue(name, out var types) && types.Contains(type)
+               && (PgKeyTypes.IsBare(storeType) || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(type));
+    }
+
+    // numeric(20,0)[] for pg_catalog.numeric(20, 0)[]: of an array the facets are a part of what was asked.
+    private static string? ArrayWithFacets(string storeType)
+        => PgKeyTypes.ElementOf(storeType) is { } element && Facets().Match(storeType) is { Success: true } facets
+            ? $"{element}{string.Concat(facets.Value.Where(character => !char.IsWhiteSpace(character)))}[]"
+            : null;
+
+    // A list is an array to Npgsql, by any of the types a model may give it, and its literal is the array's. The list above has it as that.
+    internal static Type ArrayOf(Type type)
+        => type.IsGenericType && type.GetGenericTypeDefinition() is var list
+           && (list == typeof(List<>) || list == typeof(IList<>) || list == typeof(ICollection<>) || list == typeof(IReadOnlyList<>) || list == typeof(IReadOnlyCollection<>) || list == typeof(IEnumerable<>))
+               ? type.GetGenericArguments()[0].MakeArrayType()
+               : type;
 
     // PostgreSQL orders an enum by the order its labels were created in. MapEnum has them created in alphabetical order, so
     // x.Priority > Priority.Low over high, low, medium is true of medium alone (#720). Labels the model declares in the order of

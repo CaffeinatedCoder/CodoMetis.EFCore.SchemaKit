@@ -164,7 +164,7 @@ public sealed class ValueGridLiveTests
             var model = context.GetService<IDesignTimeModel>().Model;
             foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()), model))
                 connection.Execute(command.CommandText);
-            if (column.Clr.IsEnum) connection.ReloadTypes();
+            if (PgValueGrid.IsOfItsOwn(column)) connection.ReloadTypes();
 
             Fill(context);
             _ids = [.. _rows.Select(column.IdOf)];

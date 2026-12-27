@@ -118,12 +118,13 @@ internal sealed partial class SqlServerSpelling : SqlSpelling
     //
     // EF Core knows a type by its bare name alone. Beside an [nvarchar](50) it writes a text without its N, and beside a
     // [bigint] a CAST to [bigint], which is no form of a constant to SqlServerFilters. Both are written as beside the bare name (#715).
+    // A bare name stays as the model has it: with BIGINT written as bigint every filter that was stored was dropped and created.
     private static string OfTheType(string storeType, string literal)
         => SqlServerStoreTypes.Read(storeType) switch
         {
             ("varchar" or "char", _) when literal.StartsWith("N'", StringComparison.Ordinal) && System.Text.Ascii.IsValid(literal) => literal[1..],
             ("nvarchar" or "nchar", _) when literal.StartsWith('\'')                                                               => "N" + literal,
-            var (name, facets) when literal.EndsWith($" AS {storeType})", StringComparison.Ordinal)                                => $"{literal[..^(storeType.Length + 1)]}{name}{(facets is null ? "" : $"({facets})")})",
+            var (name, facets) when !SqlServerStoreTypes.IsBare(storeType) && literal.EndsWith($" AS {storeType})", StringComparison.Ordinal)                                => $"{literal[..^(storeType.Length + 1)]}{name}{(facets is null ? "" : $"({facets})")})",
             _                                                                                                                     => literal,
         };
 

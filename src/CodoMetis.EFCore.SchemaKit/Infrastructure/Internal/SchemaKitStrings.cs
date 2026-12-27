@@ -667,7 +667,10 @@ internal static class SchemaKitStrings
            $"column's type and refuses it. Give the ?? a number (x.Count ?? 0.5); where the value is what is meant: {WriteItAsSql}";
 
     private static string TypeName(Type type)
-        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
+        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?"
+         : type.IsArray ? TypeName(type.GetElementType()!) + "[]"
+         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>"
+         : type.Name;
 
     public static string MemberOfScalarNotTranslated(System.Linq.Expressions.Expression member, string name, Type owner)
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +

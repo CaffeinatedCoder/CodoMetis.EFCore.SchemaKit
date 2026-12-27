@@ -104,6 +104,9 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     {
         var behind = Regex.Match(column.Store, @"\(.*\)").Value;
         var name = column.Store[..^behind.Length];
+
+        // In capitals it is the type to the server, and to a mapping that asks by the text of the name maybe not.
+        yield return name.ToUpperInvariant() + behind;
         yield return $"[{name}]{behind}";
         yield return $"\"{name}\"{behind}";
         yield return $"sys.{name}{behind}";

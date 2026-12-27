@@ -45,6 +45,19 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int), typeof(uint)];
 
     /// <summary>
+    /// The arrays a type has by itself, where a model states no store type (#715): one whose elements can be null, one whose elements Npgsql
+    /// converts, one of an enum in a type of its own and in its number, and the lists that stand for every collection, which are the array to Npgsql.
+    /// </summary>
+    private static readonly (string Store, Type Clr)[] ArraysByThemselves =
+        [("smallint[]", typeof(short?[])), ("integer[]", typeof(int?[])), ("bigint[]", typeof(long?[])), ("numeric[]", typeof(decimal?[])), ("boolean[]", typeof(bool?[])), ("real[]", typeof(float?[])), ("double precision[]", typeof(double?[])),
+         ("uuid[]", typeof(Guid?[])), ("date[]", typeof(DateOnly?[])), ("time without time zone[]", typeof(TimeOnly?[])), ("interval[]", typeof(TimeSpan?[])),
+         ("timestamp without time zone[]", typeof(DateTime?[])), ("timestamp with time zone[]", typeof(DateTime?[])), ("timestamp with time zone[]", typeof(DateTimeOffset?[])),
+         ("smallint[]", typeof(List<byte>)), ("smallint[]", typeof(byte?[])), ("smallint[]", typeof(sbyte[])), ("smallint[]", typeof(sbyte?[])), ("integer[]", typeof(ushort[])), ("integer[]", typeof(ushort?[])), ("bigint[]", typeof(uint[])), ("bigint[]", typeof(uint?[])),
+         ("numeric(20,0)[]", typeof(ulong[])), ("numeric(20,0)[]", typeof(ulong?[])), ("character(1)[]", typeof(char[])), ("character(1)[]", typeof(char?[])), ("numeric[]", typeof(BigInteger[])), ("numeric[]", typeof(BigInteger?[])),
+         ("text[]", typeof(Uri[])), ("inet[]", typeof(IPAddress[])), ("bytea[]", typeof(byte[][])), ("tstzmultirange", typeof(NpgsqlRange<DateTimeOffset>[])),
+         ("priority[]", typeof(ValueGrid.Priority[])), ("integer[]", typeof(ValueGrid.Level[])), ("text[]", typeof(List<string>)), ("integer[]", typeof(List<int>))];
+
+    /// <summary>
     /// Pairs Npgsql converts and the package refuses by default, since the column does not hold every value of the C# type (#715): 65536
     /// is 0 in a <c>smallint</c>, and a condition on it is true of the rows that hold 0. They are here to show it, and are the pairs of the grid that are on no list.
     /// </summary>
@@ -74,7 +87,7 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
          ("smallint[]", typeof(short[])), ("numeric[]", typeof(decimal[])), ("boolean[]", typeof(bool[])), ("real[]", typeof(float[])), ("double precision[]", typeof(double[])), ("character varying[]", typeof(string[])),
          ("date[]", typeof(DateOnly[])), ("time without time zone[]", typeof(TimeOnly[])), ("interval[]", typeof(TimeSpan[])),
          ("timestamp without time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTimeOffset[])),
-         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade)), .. Cut];
+         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade)), .. ArraysByThemselves, .. Cut];
 
     /// <summary>
     /// Columns under another name of their type (#715), each of which the servers have to say the very same of as of the column under its own name:
@@ -85,12 +98,12 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
          ("pg_catalog.interval", "interval", typeof(TimeSpan)), ("pg_catalog.money", "money", typeof(decimal)), ("pg_catalog.varchar(50)", "character varying(50)", typeof(string))];
 
     /// <summary>The types of the grid's own making: a consumer's type of the same name is another.</summary>
-    public static bool IsOfItsOwn(ValueGrid.Column column) => column.Store is "mood" or "note" or "pair" || column.Clr.IsEnum;
+    public static bool IsOfItsOwn(ValueGrid.Column column) => column.Store is "mood" or "note" or "pair" || column.Clr.IsEnum || column.Clr.GetElementType() is { IsEnum: true };
 
     /// <summary>What Npgsql maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
     [
-        ("hstore", typeof(ImmutableDictionary<string, string>), "The mapping is the Dictionary's, with another class around the pairs."),
+        ("hstore", typeof(ImmutableDictionary<string, string>), "It hands out its pairs in another order in each process, so a condition with one would be another text at each build."),
         ("cidr", typeof(NpgsqlCidr), "Obsolete in Npgsql, for IPNetwork."),
         ("lo", null, "A name of an extension the server's own image does not bring, for an oid."),
         ("regtype", null, "The number of an entry of the catalog, as an oid is, and another for each database."),
@@ -149,6 +162,9 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         var name = Unfaceted(isArray ? column.Store[..^2] : column.Store).Replace("  ", " ", StringComparison.Ordinal);
         var behind = Regex.Match(column.Store, @"\(.*\)").Value + (isArray ? "[]" : "");
         if (InTheCatalog.TryGetValue(name, out var another)) yield return (name = another) + behind;
+
+        // In capitals it is the type to the server, and to a mapping that asks by the text of the name maybe not.
+        yield return name.ToUpperInvariant() + behind;
 
         // Npgsql knows neither, so the one stands for the other.
         if (column.Name.Length % 2 == 0) yield return $"\"{name}\"{behind}";
@@ -215,8 +231,22 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         }
 
         // A list of each: none, one and two.
-        if (clr.IsArray && clr != typeof(byte[]))
+        if (clr.IsGenericType && clr.GetGenericTypeDefinition() == typeof(List<>))
+            return ValuesOf(store, clr.GetGenericArguments()[0].MakeArrayType()).Select(array => Activator.CreateInstance(clr, array)!);
+        if (clr == typeof(Uri)) return [new Uri("https://a.example/"), new Uri("https://a.example/it's?b=\\"), new Uri("relative", UriKind.Relative)];
+        if (clr.IsArray && (clr != typeof(byte[]) || store is "smallint[]"))
         {
+            // One whose elements can be null has a null between the two.
+            if (Nullable.GetUnderlyingType(clr.GetElementType()!) is { } underlying)
+                return ValuesOf(store, underlying.MakeArrayType()).Cast<Array>().Select(array =>
+                {
+                    var some = array.Cast<object?>().ToList();
+                    if (some.Count == 2) some.Insert(1, null);
+                    var held = Array.CreateInstance(clr.GetElementType()!, some.Count);
+                    for (var i = 0; i < some.Count; i++) held.SetValue(some[i], i);
+                    return (object)held;
+                });
+
             var element = clr.GetElementType()!;
             var many = ValuesOf(store.EndsWith("[]", StringComparison.Ordinal) ? store[..^2] : store.Replace("multirange", "range", StringComparison.Ordinal), element).ToList();
             return new[] { many[..0], many[..1], [many[0], many[^1]] }.Select(some =>

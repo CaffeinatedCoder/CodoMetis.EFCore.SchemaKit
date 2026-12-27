@@ -1,8 +1,10 @@
+using System.Linq.Expressions;
 using System.Data.SqlTypes;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests;
 
@@ -79,4 +81,26 @@ public sealed class ValueGridTests
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()
         => ValueGrid.HoldToMappings(SqlServerValueGrid.Mapped.Value, SqlServerValueGrid.Columns.Value, SqlServerValueGrid.Aliases, SqlServerValueGrid.LeftOut, SqlServerValueGrid.Unfaceted);
+
+    /// <summary>What EF Core maps by itself on SQL Server and nobody has asked the server about.</summary>
+    private static readonly (string What, Func<Type, string, bool> Is, string Reason)[] NotMeasuredByDefault = [];
+
+    /// <summary>
+    /// A property with nothing configured is no pair a consumer thinks of: each C# type EF Core maps by itself is taken without the marker, a list of it
+    /// too, which is one text of JSON here, or is one nobody has measured, with the reason.
+    /// </summary>
+    [TestMethod]
+    public void Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason()
+    {
+        using var context = SqlServerValueGrid.Instance.Context(_ => { });
+        var types = MappedByDefault.Of(context, [typeof(ValueGrid.Level), .. SqlServerValueGrid.Mapped.Value.Values.SelectMany(mapped => mapped)])
+            // A vector is mapped with its dimensions stated and never by itself.
+            .Where(pair => pair.Store is not "vector").ToList();
+        var refused = MappedByDefault.Refused(types, SqlServerValueGrid.Instance.Context, asKey: false,
+            (row, condition) => row.DeclareSqlServerUnchecked([new SqlServerIndex.Nonclustered([new SqlServerKey("Id")]) { Where = PredicateOf(condition), Name = "o1" }]));
+        MappedByDefault.Hold(types, refused, NotMeasuredByDefault);
+    }
+
+    private static Predicate PredicateOf(LambdaExpression condition)
+        => (Predicate)typeof(Predicate).GetMethod(nameof(Predicate.Of))!.MakeGenericMethod(condition.Parameters[0].Type).Invoke(null, [condition, SqlServerSchema.Spelling])!;
 }

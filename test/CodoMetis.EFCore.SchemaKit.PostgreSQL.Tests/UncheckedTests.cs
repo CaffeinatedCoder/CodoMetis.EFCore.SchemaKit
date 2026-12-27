@@ -161,7 +161,7 @@ public sealed class UncheckedTests
         Assert.IsNull(RefusedAs<TimeOnly>("time(6)", x => x.C == TimeOnly.MinValue));
         Assert.IsNull(RefusedAs<string[]>("varchar[]", x => x.C == new[] { "a" }));
 
-        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "\"char\"", "pg_catalog.char", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
+        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "\"char\"", "\"Text\"", "pg_catalog.char", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
         StringAssert.Contains(RefusedAs<string[]>("character varying(5)[]", x => x.C == new[] { "a" }), "has not measured");
         StringAssert.Contains(RefusedAs<decimal[]>("numeric(10,2)[]", x => x.C == new[] { 5m }), "has not measured");
 
@@ -187,6 +187,34 @@ public sealed class UncheckedTests
     [DataRow("money"), DataRow("pg_catalog.money"), DataRow("\"money\"")]
     public void An_amount_with_a_third_decimal_is_refused_under_every_name_of_money(string storeType)
         => StringAssert.Contains(RefusedAs<decimal>(storeType, x => x.C == 1.234m), $"a column of the type '{storeType}' does not hold 1.234");
+
+    /// <summary>
+    /// A value that is cut has its own reason, which says what to write, also where the pair is not measured: Npgsql writes a <c>pg_catalog.date</c>
+    /// in another way than a <c>date</c>, and neither holds a time of day.
+    /// </summary>
+    [TestMethod]
+    public void What_the_column_cuts_is_said_ahead_of_a_pair_nobody_measured()
+    {
+        var (noon, midnight) = (new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        StringAssert.Contains(RefusedAs<DateTime>("pg_catalog.date", x => x.C == noon), "a column of the type 'pg_catalog.date' does not hold");
+        StringAssert.Contains(RefusedAs<DateTime>("pg_catalog.date", x => x.C == midnight), "has not measured");
+    }
+
+    /// <summary>A list is the array to Npgsql, by whichever of its types a model has it, and an array's elements are the ones the column holds.</summary>
+    [TestMethod]
+    public void A_list_is_taken_as_its_array_is()
+    {
+        var texts = new List<string> { "a" };
+        Assert.IsNull(RefusedAs<List<string>>("text[]", x => x.C == texts));
+        Assert.IsNull(RefusedAs<IReadOnlyList<string>>("varchar[]", x => x.C == texts));
+        Assert.IsNull(RefusedAs<ICollection<int>>("integer[]", x => x.C != null && x.C == new List<int> { 1 }));
+        Assert.IsNull(RefusedAs<List<ParcelUrgency>>("urgency[]", x => x.C == new List<ParcelUrgency> { ParcelUrgency.Low }));
+        StringAssert.Contains(RefusedAs<List<string>>("character varying(5)[]", x => x.C == texts), "which is stored as 'character varying(5)[]' and is a List<String> in C#");
+        StringAssert.Contains(RefusedAs<List<int>>("smallint[]", x => x.C == new List<int> { 1 }), "which is stored as 'smallint[]' and is a List<Int32> in C#");
+        // A ulong[] is in one of these, and a decimal[] is cut there.
+        StringAssert.Contains(RefusedAs<decimal[]>("numeric(20,0)[]", x => x.C == new[] { 5m }), "has not measured");
+        Assert.IsNull(RefusedAs<ulong[]>("numeric(20,0)[]", x => x.C == new[] { 5ul }));
+    }
 
     /// <summary>Around the comparison, around the property alone, and around more than it has to be: one text, which is the lambda's without it.</summary>
     [TestMethod]
@@ -240,9 +268,10 @@ public sealed class UncheckedTests
     [TestMethod]
     public void A_variable_inside_the_marker_is_read_at_the_declaration()
     {
-        var zone = "home";
         var written = Create(m =>
         {
+            // In here, since EF Core may build the model a second time.
+            var zone = "home";
             Columns(m);
             m.Entity<ParcelRow>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => Sql.Unchecked(x.Zone == zone))]);
             zone = "away";
