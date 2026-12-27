@@ -80,6 +80,9 @@ means in an EF Core query on your database. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)
 says more.
 
+A column type is known by its bare name: `ext.ltree` and `"ltree"` are `ltree`. So a type of your own that has
+the name of a built-in type or an extension's, in a schema of its own, is read as that type.
+
 An enum mapped with `MapEnum` works by `==` and `!=`. By `<` or `>` your model fails to build, unless
 PostgreSQL has the labels in the order of your enum. The message shows the line that declares them so.
 

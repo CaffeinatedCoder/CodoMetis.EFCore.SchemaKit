@@ -22,6 +22,9 @@ public sealed class ValueRow<T, TValue>
     public int Id { get; set; }
     public T C { get; set; } = default!;
 
+    /// <summary>The same value in a second column of the type, for a <c>??</c> of two.</summary>
+    public T P { get; set; } = default!;
+
     /// <summary>The same value in a column that cannot be null: what stands beside another operand is written with no <c>coalesce</c> then.</summary>
     public TValue N { get; set; } = default!;
 
@@ -147,6 +150,7 @@ internal static class ValueGrid
             var row = modelBuilder.Entity<ValueRow<T, TValue>>().ToTable("rows");
             row.Property(x => x.Id).ValueGeneratedNever();
             row.Property(x => x.C).HasColumnType(Store).IsRequired(false);
+            row.Property(x => x.P).HasColumnType(Store).IsRequired(false);
             row.Property(x => x.N).HasColumnType(Store).IsRequired();
             row.Property(x => x.M).HasColumnType(Store).HasConversion(v => v!.Value, v => new HeldValue<TValue>(v));
             return row;
@@ -162,7 +166,7 @@ internal static class ValueGrid
         public override void Hold(object row, object? value, object required)
         {
             var held = (ValueRow<T, TValue>)row;
-            held.C = (T)value!;
+            held.C = held.P = (T)value!;
             held.N = (TValue)required;
             held.M = value is null ? null : new HeldValue<TValue>((TValue)value);
         }
@@ -184,9 +188,9 @@ internal static class ValueGrid
                 {
                     if (holds(row)) found.Add(row.Id);
                 }
-                catch (NullReferenceException)
+                catch (Exception none) when (none is NullReferenceException or InvalidOperationException)
                 {
-                    // The member of a value object the row has none of: C# has no answer.
+                    // The member of a value object the row has none of, or the Value of a null: C# has no answer.
                     thrown.Add(row.Id);
                 }
             }
@@ -249,6 +253,12 @@ internal static class ValueGrid
                 yield return new Cell("key C ??", id, Expression.Lambda(or, x), Expression.Lambda(or, x), IsKey: true);
                 if (Compared(ExpressionType.Equal, or, values[i]) is not null) yield return Condition("(C ??) ==", id, value => Compared(ExpressionType.Equal, or, value)!, values[i])!;
             }
+
+            // A ?? of two columns and no value, under a nullable's Value where the type has one, which hid the two from every rule about a column beside a value (#754).
+            var two = Expression.Coalesce(c, Expression.Property(x, nameof(ValueRow<,>.P)));
+            var (both, either) = Nullable.GetUnderlyingType(typeof(T)) is null ? ("(C ?? P)", (Expression)two) : ("(C ?? P).Value", Expression.Property(two, nameof(Nullable<>.Value)));
+            for (var i = 0; i < values.Count; i++)
+                if (Compared(ExpressionType.Equal, either, values[i]) is not null) yield return Condition($"{both} ==", i + 1, value => Compared(ExpressionType.Equal, either, value)!, values[i])!;
 
             // The text C# makes of the first value that has one.
             var said = new ValueRow<T, TValue>();

@@ -49,7 +49,7 @@ public sealed class UncheckedPairsLiveTests
         // A domain and a composite type, an enum as a text, a type by another name, and arrays with facets.
         .. Grid<string>("note", "mood", "pair", "refcursor"), .. Grid<TimeSpan>("lasting", "opening"), .. Grid<decimal>("cash"), .. Grid<double>("weight"),
         // Types the provider maps in another way under this name: the literal is of the C# type's own store type.
-        .. Grid<TimeSpan>("pg_catalog.time"), .. Grid<int>("pg_catalog.numeric(10,2)"), .. Grid<bool>("pg_catalog.int4"), .. Grid<float>("pg_catalog.float8"), .. Grid<uint>("pg_catalog.xid"),
+        .. Grid<TimeSpan>("pg_catalog.time"), .. Grid<int>("pg_catalog.numeric(10,2)"), .. Grid<float>("pg_catalog.float8"),
         Of<string[]>("character varying(5)[]", [["abc"], ["abcdef"], ["abcde"]]), Of<decimal[]>("numeric(10,2)[]", [[1.23m], [1.234m], [5m]]), Of<decimal[]>("money[]", [[1.23m], [-5.5m], [5m]]),
         Of<TimeSpan[]>("interval(0)[]", [[new TimeSpan(1, 2, 3)], [-new TimeSpan(1, 2, 3, 4)], [new TimeSpan(0, 1, 2, 3, 500)]]),
 

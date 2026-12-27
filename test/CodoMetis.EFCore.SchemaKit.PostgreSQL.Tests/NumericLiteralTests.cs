@@ -16,6 +16,7 @@ public sealed class Density
     public int Id { get; set; }
     public double Ratio { get; set; }
     public double? Maybe { get; set; }
+    public double? Other { get; set; }
     public float Single { get; set; }
     public double Cents { get; set; }
     public double Fine { get; set; }
@@ -43,6 +44,7 @@ public sealed class NumericLiteralTests
                 readings.ToTable("readings").Property(x => x.Id).ValueGeneratedNever();
                 readings.Property(x => x.Ratio).HasColumnType("numeric");
                 readings.Property(x => x.Maybe).HasColumnType("decimal");
+                readings.Property(x => x.Other).HasColumnType("decimal");
                 readings.Property(x => x.Single).HasColumnType("numeric");
                 readings.Property(x => x.Cents).HasColumnType("numeric(10,2)");
                 readings.Property(x => x.Fine).HasColumnType("numeric(30,15)");
@@ -274,11 +276,15 @@ public sealed class NumericLiteralTests
         StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Key(x => x.Maybe ?? double.NaN)).Message, "Npgsql saves no NaN");
     }
 
-    private static (Expression<Func<Density, bool>> Condition, string Path, string Type)[] Beside(double value) =>
+    private static (Expression<Func<Density, bool>> Condition, string Path, string Type)[] Beside(double value, double? none = null) =>
     [
         (x => x.Ratio == value, "Ratio", "numeric"), (x => x.Ratio != value, "Ratio", "numeric"), (x => x.Ratio > value, "Ratio", "numeric"), (x => x.Maybe == value, "Maybe", "decimal"),
         (x => x.Cents == value, "Cents", "numeric(10,2)"), (x => x.Share == new Share(value), "Share", "numeric"), (x => x.Share.Value < value, "Share.Value", "numeric"),
         (x => (x.Maybe ?? value) > 5, "Maybe", "decimal"), (x => (x.Maybe ?? 5) == value, "Maybe", "decimal"),
+        // Under a nullable's Value, which hid the two columns (#754).
+        (x => (x.Maybe ?? x.Other)!.Value == value, "Maybe", "decimal"), (x => value < (x.Maybe ?? x.Other)!.Value, "Maybe", "decimal"),
+        // Behind a null, which is left out of the SQL.
+        (x => (none ?? (x.Maybe ?? x.Other)!.Value) == value, "Maybe", "decimal"),
     ];
 
     /// <summary>A record: when it fails, Npgsql writes another literal, and #697 is to be read again.</summary>

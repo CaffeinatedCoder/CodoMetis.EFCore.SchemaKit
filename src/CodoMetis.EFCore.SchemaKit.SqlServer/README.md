@@ -151,6 +151,9 @@ EF Core query on your database. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)
 says more.
 
+A built-in type is known by each of its names: `[varchar](20)` and `sys.varchar(20)` are `varchar(20)`. A type in
+any other schema, such as `dbo.Code`, is an alias type of yours, and your model does not say what it is made of.
+
 To give several indexes one more condition, make it once and add it to each index:
 
 ```csharp
@@ -328,8 +331,8 @@ compressed clustered index, under "Good to know":
   (`A_model_reached_in_two_migrations_is_refused_and_the_way_out_writes_nothing_for_the_index`).
 - **A migration you scaffolded before keeps its `ONLINE = ON`.** If it was never applied, it still
   fails. Scaffold it again, or take `ONLINE = ON` out of it.
-- **Some large columns are SQL Server's to find.** A computed column whose result is large, a type
-  you created with `CREATE TYPE`, and a type written as `[nvarchar](max)` or `sys.geography` pass
+- **Some large columns are SQL Server's to find.** A computed column whose result is large and a type
+  you created with `CREATE TYPE` pass
   `migrations add`, and the online build beside them fails when you apply it
   (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`).
 - **SQL Server checks the type of some keys itself.** A computed column has the type of its

@@ -27,6 +27,18 @@ public sealed class ValueGridLiveTests
 
     public TestContext TestContext { get; set; } = null!;
 
+    /// <summary>Each other name the grid has for a type is that type to the server (#715).</summary>
+    [TestMethod]
+    public void Every_other_name_of_a_type_is_the_type()
+    {
+        using LiveDatabase database = new();
+        var names = SqlServerValueGrid.Columns.Value.Where(column => column.Twin is null).SelectMany(column => SqlServerValueGrid.OtherNames(column).Select(name => (Own: Bare(column.Store), Other: Bare(name)))).Distinct().ToList();
+        Assert.IsGreaterThan(60, names.Count, "The premise: the names of a grid.");
+        Assert.AreEqual("", string.Join("\n", names.Where(name => database.Column($"SELECT CASE WHEN TYPE_ID('{name.Own}') = TYPE_ID('{name.Other}') THEN 'the type' ELSE 'none' END").Single() is not "the type")));
+
+        static string Bare(string store) => System.Text.RegularExpressions.Regex.Replace(store, @"\(.*\)", "");
+    }
+
     /// <summary>
     /// <c>ValueGrid.2022.txt</c> has every cell that is not right, and no other: one that goes wrong is a new line, and
     /// one that a fix makes right is a line that has to go, and its entry of <c>ValueGridTests</c> with the last.

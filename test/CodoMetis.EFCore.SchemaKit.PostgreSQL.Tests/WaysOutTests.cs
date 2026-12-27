@@ -24,6 +24,10 @@ public sealed class Cabin : ILabelled
     public decimal Price { get; set; }
     public NpgsqlPoint Spot { get; set; }
     public TimeSpan At { get; set; }
+    public DateTime Due { get; set; }
+
+    /// <summary>In a column without a time zone.</summary>
+    public DateTime Closed { get; set; }
     public DateTime Day { get; set; }
     public DateTimeOffset Hour { get; set; }
     public NpgsqlCircle Zone { get; set; }
@@ -61,6 +65,7 @@ public sealed class WaysOutTests
         cabin.Property(x => x.At).HasColumnType("time");
         cabin.Property(x => x.Day).HasColumnType("date");
         cabin.Property(x => x.Hour).HasColumnType("timetz");
+        cabin.Property(x => x.Closed).HasColumnType("timestamp without time zone");
         cabin.Property(x => x.Ratio).HasColumnType("numeric");
         cabin.Property(x => x.Share).HasColumnType("numeric");
     }
@@ -167,6 +172,17 @@ public sealed class WaysOutTests
             Where(x => x.Zones == new[] { new NpgsqlCircle(0, 0, 1) }), Where(x => Sql.Raw<bool>("{Zones}[1] ~= CIRCLE '<(0,0),1>'")), "WHERE \"Zones\"[1] ~= CIRCLE '<(0,0),1>';"),
         Row("EqualByTheNumberOfPoints", "Write by hand what the condition asks of the path, with Sql.Raw<bool>(…)",
             Where(x => x.Route == new NpgsqlPath(new NpgsqlPoint(0, 0), new NpgsqlPoint(1, 1))), Where(x => Sql.Raw<bool>("npoints({Route}) = 2")), "WHERE npoints(\"Route\") = 2;"),
+
+        // ── Two columns that are not compared as C# compares them ──
+        Row("ReadInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Closed),
+            Both(Where(x => x.Due > x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Closed\";"),
+        Row("ReadInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+            Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
+
+        Row("MidnightInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Day),
+            Both(Where(x => x.Due > x.Day), m => m.Entity<Cabin>().Property(x => x.Day).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Day\";"),
+        Row("MidnightInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+            Where(x => x.Due > x.Day), Where(x => Sql.Raw<bool>("{Due} > {Day}::timestamp AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Day\"::timestamp AT TIME ZONE 'UTC';"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,

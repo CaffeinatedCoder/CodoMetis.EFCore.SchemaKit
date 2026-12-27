@@ -165,6 +165,25 @@ internal static class Conversions
              :                                                                                           null;
     }
 
+    /// <summary>
+    /// Whether a comparison goes through an operator a type has between itself and another type, beside a
+    /// value that is no object of the type: <c>x.Name == "a"</c> over a value object with an <c>==</c> for a string.
+    /// </summary>
+    /// <remarks>
+    /// Told by the operator's parameter, which takes the property as it is: where C# converts the property
+    /// first, the conversion is what is judged. A <see cref="BigInteger" /> has such operators for a
+    /// <c>long</c>, is equal to that very number, and is what EF Core's query takes.
+    /// </remarks>
+    /// <param name="parameter">The operator's parameter on the property's side.</param>
+    /// <param name="type">The property's type, without its <c>Nullable&lt;T&gt;</c>.</param>
+    /// <param name="value">The value on the other side, never null.</param>
+    internal static bool IsOwnOperator(Type parameter, Type type, object value)
+    {
+        // An in parameter is one by reference.
+        if (parameter.IsByRef) parameter = parameter.GetElementType()!;
+        return (Nullable.GetUnderlyingType(parameter) ?? parameter).IsAssignableFrom(type) && !type.IsInstanceOfType(value) && type != typeof(BigInteger);
+    }
+
     internal static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
 
     /// <summary>

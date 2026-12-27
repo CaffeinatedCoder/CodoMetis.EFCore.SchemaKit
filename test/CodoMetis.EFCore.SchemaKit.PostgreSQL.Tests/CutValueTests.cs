@@ -28,6 +28,8 @@ public sealed class Mooring
     public TimeSpan Closes { get; set; }
     public TimeSpan Lasts { get; set; }
     public decimal Price { get; set; }
+    public decimal? Deposit { get; set; }
+    public decimal? Refund { get; set; }
     public string Label { get; set; } = "";
     public DateTime[] Days { get; set; } = [];
     public NpgsqlRange<DateTime> Stay { get; set; }
@@ -63,7 +65,7 @@ public sealed class CutValueTests
                 foreach (var (property, type) in new[]
                          {
                              ("Day", "date"), ("Maybe", "date"), ("At", "timestamp"), ("Whole", "timestamp(0)"), ("Seen", "timestamptz"), ("Zoned", "timestamptz"), ("Hour", "timetz"),
-                             ("Clock", "time"), ("Closes", "time"), ("Lasts", "interval"), ("Price", "money"), ("Label", "name"), ("Days", "date[]"), ("Stay", "daterange"), ("Span", "tsrange"),
+                             ("Clock", "time"), ("Closes", "time"), ("Lasts", "interval"), ("Price", "money"), ("Deposit", "money"), ("Refund", "money"), ("Label", "name"), ("Days", "date[]"), ("Stay", "daterange"), ("Span", "tsrange"),
                              ("Spans", "tsmultirange"), ("Rate", "numeric(10,2)"), ("Short", "varchar(5)"),
                          })
                     moorings.Property(property).HasColumnType(type);
@@ -151,6 +153,12 @@ public sealed class CutValueTests
 
         Assert.AreEqual(Said("Price", "a column of the type 'money' holds an amount from -92233720368547758.08 to 92233720368547758.07, and 92233720368547758.08 is none. Compare it with an amount between the two."),
             Refused(x => x.Price == 92233720368547758.08m));
+
+        // Beside a ?? of two columns, by itself and under a nullable's Value, which hid the two (#754). Beside one the translator has no literal of a moment.
+        foreach (var hidden in new Expression<Func<Mooring, bool>>[] { x => (x.Deposit ?? x.Refund) == 0.005m, x => (x.Deposit ?? x.Refund)!.Value == 0.005m, x => 0.005m != (x.Deposit ?? x.Refund)!.Value })
+            StringAssert.StartsWith(Refused(hidden), Said("Deposit", "a column of the type 'money' does not hold 0.005: 0.01 is left of it there."), hidden.ToString());
+        StringAssert.StartsWith(Refused(x => (x.Deposit ?? x.Refund)!.Value == 92233720368547758.08m), Said("Deposit", "a column of the type 'money' holds an amount from "));
+        Assert.AreEqual("coalesce(\"Deposit\", \"Refund\") = 5.5::money", Where(x => (x.Deposit ?? x.Refund)!.Value == 5.5m));
         Assert.AreEqual(Said("Hour", "a column of the type 'timetz' holds a time and no day, and is read as a time of 0001-01-02, so no row holds 2026-01-02T12:00:00+02:00. Write 0001-01-02T12:00:00+02:00 instead."),
             Refused(x => x.Hour == new DateTimeOffset(Noon, TimeSpan.FromHours(2))));
     }

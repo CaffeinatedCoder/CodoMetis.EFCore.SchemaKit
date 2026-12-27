@@ -351,7 +351,8 @@ other ones, such as an `int` in a `bigint` or a `Guid` in a `text`.
 
 For any other pair your model fails to build (`NotSupportedException`) when you put a value or a second
 property beside the column. The message names the property and both types. A domain is such a column
-type, and so are the types of NodaTime, PostGIS and pgvector. Put `Sql.Unchecked(…)` around that part of
+type, and so are the types of NodaTime, PostGIS and pgvector. So is a column that does not hold what
+your property does: an `int` in a `smallint`, where 65536 is stored as 0. Put `Sql.Unchecked(…)` around that part of
 the lambda to use it all the same:
 
 ```csharp
@@ -377,6 +378,10 @@ Good to know:
   [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)
   has the details.
 - **Everything else that is rejected stays rejected inside it,** such as a value your column cuts.
+- **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
+  `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is
+  taken for that one, whatever schema it is in. The provider maps a few pairs otherwise under such a
+  name, such as a `DateTime` in a `pg_catalog.timestamp`, and those fail to build.
 - **You need it for less than you may think.** A test for null, a key that is one property, SQL of your
   own and a member of a JSON document work without it.
 - **Or write that part as SQL,** `Sql.Raw<bool>("{Zone} = 'north'")`. SchemaKit then checks nothing and

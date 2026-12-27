@@ -58,6 +58,17 @@ internal static class PgStrings
         => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {ValueText.Of(value)} is none. "
            + "Compare it with a value within the day.";
 
+    public static string ReadInTheSessionsTimeZone(string withTimeZone, string without)
+        => $"{withTimeZone} is a timestamp with time zone and {without} a timestamp without time zone, which PostgreSQL reads in the time zone of the session there: the declaration would "
+           + "hold for other rows in another session, and EF Core has no query that compares the two unless Npgsql's legacy switch for timestamps is set. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
+           + $"with the properties' paths, Sql.Raw<T>(\"… {without} AT TIME ZONE 'UTC' …\").";
+
+    // A date AT TIME ZONE is made a timestamp with time zone first, by the session's: the cast to a timestamp says it is none.
+    public static string MidnightInTheSessionsTimeZone(string withTimeZone, string date)
+        => $"{withTimeZone} is a timestamp with time zone and {date} a date, which PostgreSQL reads as the midnight in the time zone of the session there: the declaration would hold for "
+           + "other rows in another session. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
+           + $"with the properties' paths, Sql.Raw<T>(\"… {date}::timestamp AT TIME ZONE 'UTC' …\").";
+
     public static string NoNumeric(object value, string storeType, bool isElement)
         => $"Npgsql saves no {ValueText.Of(value)} into a column of the type '{storeType}', so no row holds it. Compare it with a number the column holds, "
            + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";

@@ -80,6 +80,19 @@ public sealed class ValueGridLiveTests
         Assert.IsTrue(failures.IsEmpty, string.Join("\n", failures));
     }
 
+    /// <summary>Each other name the grid has for a type is that type to the server (#715), an extension's in a schema of its own too.</summary>
+    [TestMethod]
+    public void Every_other_name_of_a_type_is_the_type()
+    {
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        connection.Execute("CREATE SCHEMA ext; SET search_path = public, ext;" + string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension} SCHEMA ext;")));
+
+        var names = PgValueGrid.Columns.Value.Where(column => column.Twin is null).SelectMany(column => PgValueGrid.OtherNames(column).Select(name => (Own: PgValueGrid.Unfaceted(column.Store), Other: PgValueGrid.Unfaceted(name)))).Distinct().ToList();
+        Assert.IsGreaterThan(80, names.Count, "The premise: the names of a grid.");
+        Assert.AreEqual("", string.Join("\n", names.Where(name => connection.Column($"SELECT coalesce((to_regtype('{name.Own}') = to_regtype('{name.Other}'))::text, 'no type')").Single() is not "true")));
+    }
+
     // Which rows a guard keeps: every delete by itself, undone with the rest.
     internal const string SetUp =
         """
@@ -253,7 +266,7 @@ public sealed class ValueGridLiveTests
         private object? ByCast(int id)
         {
             var value = id <= column.Values.Count ? column.Values[id - 1] : DBNull.Value;
-            using (var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection))
+            using (var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "P", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection))
             {
                 command.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = value });
                 command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = value is DBNull ? column.Values[0] : value });

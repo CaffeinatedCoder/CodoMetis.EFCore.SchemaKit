@@ -42,6 +42,9 @@ public sealed class KindRow
     public DateTimeOffset At { get; set; }
     public TimeOnly Clock { get; set; }
     public TimeSpan Span { get; set; }
+
+    /// <summary>Of no kind a database is said to keep apart (<c>Conversions.Kind</c>).</summary>
+    public byte[] Bytes { get; set; } = [];
 }
 
 /// <summary>
@@ -62,7 +65,9 @@ internal static class KindsFamily
 
     // Every expression under each cast, and through a nullable of a number: its Value, and whether it has one.
     private static readonly List<string> Sides =
-        [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue")];
+        [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue"),
+         // The Value of a ?? of two columns, which hid the two from what asks about a column (#754).
+         "(x.NInt ?? (int?)x.Short)!.Value", "(object)(x.NInt ?? (int?)x.Short)!.Value", "(x.NChr ?? (char?)x.Chr)!.Value", "(object)(int)(x.NChr ?? (char?)x.Chr)!.Value"];
 
     // A ?? that is an object to C#, of two integers, of an integer and another number, and of two chars or
     // texts: its type says nothing, and its operands do (#643).
@@ -87,6 +92,26 @@ internal static class KindsFamily
                 yield return $"{value} != {behind}";
                 yield return $"({behind} ?? {value}) == {behind}";
             }
+        }
+
+        // A text beside a column that is none: PostgreSQL reads the literal as the column's type, 'A' as
+        // the byte 65 (#636). Beside any other value the server has no operator.
+        foreach (var text in Values.Where(value => value.Contains("'A'") || value.Contains('"')))
+        foreach (var bytes in new[] { "(object)x.Bytes", "((object?)x.Bytes ?? x.Bytes)" })
+        {
+            yield return $"{bytes} == {text}";
+            yield return $"{text} != {bytes}";
+            yield return $"({bytes} ?? {text}) == {text}";
+            yield return $"({bytes} ?? {text}) == {bytes}";
+            yield return $"({text} ?? {bytes}) == {text}";
+        }
+
+        // A text column behind an interface, which is a text all the same.
+        foreach (var side in new[] { "((System.Collections.Generic.IEnumerable<char>?)x.NStr ?? x.Str)", "((IComparable?)x.NStr ?? x.Str)" })
+        foreach (var text in new[] { "\"A\"", "\"5\"" })
+        {
+            yield return $"{side} == {text}";
+            yield return $"{text} != {side}";
         }
 
         foreach (var left in Sides)
@@ -129,6 +154,12 @@ internal static class KindsFamily
     /// <summary>The same as keys: each by itself, joined to a text, handed to a method and in a <c>??</c>.</summary>
     public static IEnumerable<string> Keys()
     {
+        foreach (var text in new[] { "\"A\"", "(object)\"A\"", "'A'" })
+        {
+            yield return $"(object?)x.Bytes ?? {text}";
+            yield return $"((object?)x.Bytes ?? x.Bytes) ?? {text}";
+        }
+
         foreach (var left in Sides)
         {
             yield return left;
@@ -149,7 +180,7 @@ internal static class KindsFamily
         {
             Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, ChN = chr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
             Bool = number == 5, Dec = number, Dbl = number, Guid = Guid.Empty, Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0),
+            Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0), Bytes = System.Text.Encoding.ASCII.GetBytes(str),
         };
     }
 

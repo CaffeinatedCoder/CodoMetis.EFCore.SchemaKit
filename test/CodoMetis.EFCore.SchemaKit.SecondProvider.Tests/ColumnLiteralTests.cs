@@ -25,12 +25,7 @@ public sealed class ColumnLiteralTests
 
     public readonly record struct Rank(Kind Value);
 
-    /// <summary>With an own == with a text, which is written as the stored number.</summary>
-    public readonly record struct Order(int Value)
-    {
-        public static bool operator ==(Order order, string text) => order.Value.ToString() == text;
-        public static bool operator !=(Order order, string text) => !(order == text);
-    }
+    public readonly record struct Order(int Value);
 
     public sealed class Slot
     {
@@ -130,7 +125,6 @@ public sealed class ColumnLiteralTests
             (x => x.Price == new Price(-5.5m), (-5.5m, "decimal(9,2)", "-5.5")),
             (x => x.Rank == new Rank(Kind.High), (7, "int", "7")),
             (x => x.Rank.Value == Kind.High, (7, "int", "7")),
-            (x => x.Order == "5", (5, "int", "5")),
             (x => x.Late, (1, "int", "1")),
             (x => x.Order.Value == 5, (5, "int", "5")),
             (x => 5 < x.Order.Value, (5, "int", "5")),
