@@ -49,7 +49,7 @@ public sealed partial class DocumentationApiTests
         "IsClustered", "HasComputedColumnSql", "HasDefaultValue", "IsSparse",
         "UseSqlServer", "AddEntityFrameworkSqlServer",
         // The BCL
-        "ToLower", "Trim", "Replace", "DateOnly",
+        "ToLower", "ToUpper", "Trim", "Replace", "DateOnly", "DateTime",
         // SQL's, in a condition that is shown as the text it becomes
         "CAST",
     };

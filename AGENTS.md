@@ -15,6 +15,12 @@ the work, and close it from the PR (`Closes #n`).
   `severity/*` on a bug. Add `silent` to a bug where the migration scaffolded and applied cleanly
   and the database differs from the model. Add `breaking` to anything that changes an existing
   answer or signature, and `stacked` to a PR whose base is another open PR
+- **A finding is sorted by EF Core's own query.** Before you file a finding, ask EF Core's own
+  query over the same rows, with the value as a constant and as a variable. It answers as C# does
+  and the object does not: `bug`, and `silent` where the migration applies. It answers as the
+  object does: `documentation`, and a point on the page of differences with its row. EF Core has
+  no query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
+  `silent`. CLAUDE.md, "What counts as correct", says what the issue has to hold
 - **PRs** carry their issue's labels and milestone, open with `Closes #n`, and describe the
   problem, the change and how it was verified (`.github/PULL_REQUEST_TEMPLATE.md`).
   `pr-hygiene.yml` fails a PR with no type label, a bug with no severity, or no closing reference
