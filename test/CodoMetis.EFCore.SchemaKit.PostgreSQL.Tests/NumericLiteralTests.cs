@@ -113,6 +113,10 @@ public sealed class NumericLiteralTests
 
         // Rounded to hundreds the column has no number for it, and the literal has to be behind the one below.
         Assert.AreEqual("1766836800000001", PgSchema.Spelling.ColumnLiteral(1766836800000001d, "numeric(20,-2)", "1766836800000000.0"));
+
+        // 11000000000 and 11000000512 are one float, and one number to a column of ten thousands. One that keeps four digits holds both.
+        Assert.AreEqual("11000000000", PgSchema.Spelling.ColumnLiteral(1.1e10f, "numeric(20,-4)", "11000000512"));
+        Assert.ThrowsExactly<NotSupportedException>(() => PgSchema.Spelling.ColumnLiteral(1.1e10f, "numeric(20,4)", "11000000512"));
     }
 
     [TestMethod]
