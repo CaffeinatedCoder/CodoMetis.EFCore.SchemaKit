@@ -49,8 +49,9 @@ true for.
 - **`==` on text can pass over case,** if you give the column a collation that is not deterministic.
   Under any other collation two texts are equal when they have the same characters, as in C#.
 - **Under a collation that is not deterministic, `Replace` passes over case too** on PostgreSQL 18:
-  `x.Code.Replace("A", "b")` also replaces an `a`. PostgreSQL 16 rejects a condition with it (0A000). To
-  replace the capital letter alone on both, write
+  `x.Code.Replace("A", "b")` also replaces an `a`. On PostgreSQL 16 an index with such
+  a condition fails (0A000): the migration if the table has rows, and otherwise the first row you save.
+  To replace the capital letter alone on both, write
   `Sql.Raw<string>("{Code} COLLATE \"C\"").Replace("A", "b")`.
 - **`==` on a `citext` column passes over case.** `x.Handle == "abc"` is also true for `ABC`. `Replace`
   does the same: `x.Handle.Replace("a", "z")` also replaces an `A`. To replace the small letter alone,

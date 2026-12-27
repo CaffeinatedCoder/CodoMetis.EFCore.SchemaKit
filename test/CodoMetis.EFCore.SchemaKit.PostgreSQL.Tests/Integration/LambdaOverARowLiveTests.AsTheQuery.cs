@@ -87,7 +87,14 @@ public sealed partial class LambdaOverARowLiveTests
         using (var context = new Of<T>(database.ConnectionString, model))
         {
             if (table is null) context.Database.EnsureCreated();
-            else foreach (var sql in context.Statements().Prepend(table)) database.Execute(sql);
+            else
+            {
+                foreach (var sql in context.Statements().Prepend(table)) database.Execute(sql);
+                // The table may have brought a type, and Npgsql keeps the ones it read first.
+                using var made = database.Open();
+                made.ReloadTypes();
+            }
+
             for (var i = 0; i < rows.Length; i++) rows[i].Id = i + 1;
             context.AddRange(rows);
             context.SaveChanges();
@@ -388,10 +395,10 @@ public sealed partial class LambdaOverARowLiveTests
 
     /// <summary>
     /// A record of the page (#738): under a collation that is not deterministic, PostgreSQL 18 replaces whatever the
-    /// collation takes for the text, and 16 has no <c>replace</c> there.
+    /// collation takes for the text, and 16 has no <c>replace</c> there: a table with rows gets no such index, and one without takes no row.
     /// </summary>
     [TestMethod]
-    public void Under_a_collation_that_is_not_deterministic_Replace_passes_over_case_or_is_rejected()
+    public void Under_a_collation_that_is_not_deterministic_Replace_passes_over_case_or_fails()
     {
         static void AnyCase(ModelBuilder model, EntityTypeBuilder<Tag> tag)
         {
@@ -421,6 +428,13 @@ public sealed partial class LambdaOverARowLiveTests
             Assert.AreEqual(PostgresErrorCodes.FeatureNotSupported, Assert.ThrowsExactly<PostgresException>(() => connection.Execute(context.Statement())).SqlState, record.Cause);
             Assert.AreEqual(PostgresErrorCodes.FeatureNotSupported, Assert.ThrowsExactly<PostgresException>(() => context.Set<Tag>().Where(record.Condition).ToList()).SqlState, record.Cause);
         }
+
+        // In an empty table the index is created, and no row can be saved from then on.
+        connection.Execute("TRUNCATE rows");
+        using var empty = new Of<Tag>(database.ConnectionString, AnyCase, pg => pg.BTree(x => x.Id, where: replaced[0].Condition, name: Of<Tag>.Name));
+        connection.Execute(empty.Statement());
+        empty.Add(new Tag { Id = 1, Code = "x" });
+        Assert.AreEqual(PostgresErrorCodes.FeatureNotSupported, ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => empty.SaveChanges()).InnerException!).SqlState);
     }
 
     private sealed class Person : IRow
