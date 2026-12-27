@@ -1,0 +1,260 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Integration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Npgsql;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
+
+public sealed class ErrandDoc
+{
+    public DateTime Zoned { get; set; }
+    public DateTime Local { get; set; }
+}
+
+/// <summary>A moment in each type of column that holds one, by each name of the type, and in a document.</summary>
+public sealed class Errand
+{
+    public int Id { get; set; }
+    public DateTime Due { get; set; }
+    public DateTime Alias { get; set; }
+    public DateTime Millis { get; set; }
+    public DateTimeOffset Offset { get; set; }
+    public DateTime Closed { get; set; }
+    public DateTime Short { get; set; }
+    public DateTime Coarse { get; set; }
+    public DateTime Day { get; set; }
+    public DateTime? Moved { get; set; }
+    public DateTime? Later { get; set; }
+    public ErrandDoc Doc { get; set; } = new();
+}
+
+/// <summary>
+/// Two columns of which one is a <c>timestamp with time zone</c> and one a <c>timestamp without time zone</c>
+/// (#731, decided by the maintainer on 2026-12-27). PostgreSQL reads the second in the time zone of the session, so a guard
+/// kept another row for another client, and EF Core has no query that compares the two. Refused when the model
+/// is built, by the store types, which no C# type says: both are a <c>DateTime</c>.
+/// </summary>
+[TestClass]
+public sealed class ComparedMomentsTests
+{
+    private const string Reason = "which PostgreSQL reads in the time zone of the session there";
+
+    private static void Tables(ModelBuilder modelBuilder) => modelBuilder.Entity<Errand>(errands =>
+    {
+        errands.ToTable("errands").Property(x => x.Id).ValueGeneratedNever();
+        errands.Property(x => x.Alias).HasColumnType("timestamptz");
+        errands.Property(x => x.Millis).HasColumnType("timestamp(3) with time zone");
+        errands.Property(x => x.Closed).HasColumnType("timestamp without time zone");
+        errands.Property(x => x.Short).HasColumnType("timestamp");
+        errands.Property(x => x.Coarse).HasColumnType("timestamp(0) without time zone");
+        errands.Property(x => x.Day).HasColumnType("date");
+        errands.Property(x => x.Moved).HasColumnType("timestamp without time zone");
+        errands.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Local).HasColumnType("timestamp without time zone"); });
+    });
+
+    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+
+    private static Action<ModelBuilder> With(Func<PgSchema<Errand>, IPgDeclaration<Errand>> declare) => m =>
+    {
+        Tables(m);
+        m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        m.Entity<Errand>().DeclarePostgres(pg => [declare(pg)]);
+    };
+
+    private static Action<ModelBuilder> Guard(Expression<Func<Errand, bool>> when) => With(pg => pg.DeleteGuard("rc", when: when));
+
+    private static string? RefusalOf(Action<ModelBuilder> model)
+    {
+        using var context = Leaving.Context(Npgsql, model);
+        try
+        {
+            _ = context.Model;
+            return null;
+        }
+        catch (NotSupportedException refused)
+        {
+            return refused.Message;
+        }
+    }
+
+    /// <summary>
+    /// Every two columns, compared: refused exactly where EF Core has no query for the comparison, by whatever
+    /// name of the type and whatever its precision. A <c>date</c> beside a <c>timestamp with time zone</c> is read in the
+    /// session's time zone as well, and the query has that one, so it is taken.
+    /// </summary>
+    [TestMethod]
+    public void Two_columns_are_refused_exactly_where_EF_Core_has_no_query()
+    {
+        string[] names = [nameof(Errand.Due), nameof(Errand.Alias), nameof(Errand.Millis), nameof(Errand.Later), nameof(Errand.Closed), nameof(Errand.Short), nameof(Errand.Coarse), nameof(Errand.Moved), nameof(Errand.Day)];
+        var x = Expression.Parameter(typeof(Errand), "x");
+        using var bare = Leaving.Context(Npgsql, Tables);
+        List<string> wrong = [];
+        var refusals = 0;
+        foreach (var left in names)
+        foreach (var right in names)
+        foreach (var kind in new[] { ExpressionType.Equal, ExpressionType.NotEqual, ExpressionType.GreaterThan, ExpressionType.LessThanOrEqual })
+        {
+            var (one, other) = (Expression.Convert(Expression.Property(x, left), typeof(DateTime?)), Expression.Convert(Expression.Property(x, right), typeof(DateTime?)));
+            var lambda = Expression.Lambda<Func<Errand, bool>>(Expression.MakeBinary(kind, one, other), x);
+            var refused = RefusalOf(Guard(lambda));
+            var hasNoQuery = false;
+            try
+            {
+                _ = bare.Set<Errand>().Where(lambda).ToQueryString();
+            }
+            catch (NotSupportedException)
+            {
+                hasNoQuery = true;
+            }
+
+            if (refused is not null) refusals++;
+            if (hasNoQuery != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false)) wrong.Add($"{lambda}: {(hasNoQuery ? "no query" : "a query")}, and {refused ?? "taken"}");
+        }
+
+        Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        Assert.AreEqual(4 * 2 * 4 * 4, refusals);
+    }
+
+    /// <summary>
+    /// The same in every place two of them stand: under a negation and beside another condition, in a <c>??</c> of a
+    /// condition and of a key, a <c>??</c> beside a column, a <c>DateTimeOffset</c> under <c>object</c>, and members of a document.
+    /// The message names both, and says the zone in the SQL it proposes.
+    /// </summary>
+    [TestMethod]
+    public void The_two_are_refused_wherever_they_stand_beside_each_other()
+    {
+        (Action<ModelBuilder> Model, string Without, string With)[] rows =
+        [
+            (Guard(x => !(x.Due > x.Closed)), "{Closed}", "{Due}"), (Guard(x => x.Id > 1 || x.Closed != x.Due), "{Closed}", "{Due}"),
+            (Guard(x => (x.Moved ?? x.Due) == x.Due), "{Moved}", "{Due}"), (Guard(x => (x.Moved ?? x.Later ?? x.Closed) == x.Closed), "{Moved}", "{Later}"),
+            (Guard(x => (x.Moved ?? x.Closed) == x.Due), "coalesce({Moved}, {Closed})", "{Due}"), (Guard(x => (object)x.Offset == (object)x.Closed), "{Closed}", "{Offset}"),
+            (Guard(x => x.Doc.Zoned > x.Closed), "{Closed}", "{Doc.Zoned}"), (Guard(x => x.Doc.Local < x.Due), "{Doc.Local}", "{Due}"), (Guard(x => x.Doc.Local < x.Doc.Zoned), "{Doc.Local}", "{Doc.Zoned}"),
+            (With(pg => pg.BTree(x => x.Moved ?? x.Due, name: "ix")), "{Moved}", "{Due}"), (With(pg => pg.BTree(x => x.Id, where: x => x.Due > x.Closed, name: "ix")), "{Closed}", "{Due}"),
+        ];
+        foreach (var (model, without, with) in rows)
+        {
+            var refused = RefusalOf(model);
+            Assert.IsNotNull(refused, $"{with} beside {without} is taken.");
+            StringAssert.Contains(refused, $"{with} is a timestamp with time zone and {without} a timestamp without time zone, {Reason}");
+            StringAssert.Contains(refused, $"{without} AT TIME ZONE 'UTC'");
+        }
+    }
+
+    /// <summary>What stays taken: two of one type, a value, a null test, a date, and SQL written by hand on one side, which nobody judges.</summary>
+    [TestMethod]
+    public void Two_of_one_type_a_value_and_SQL_by_hand_are_taken()
+    {
+        var utc = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        var local = new DateTime(2026, 1, 2);
+        Expression<Func<Errand, bool>>[] taken =
+        [
+            x => x.Due > x.Alias, x => x.Closed > x.Short, x => (x.Moved ?? x.Closed) == x.Short, x => (x.Later ?? x.Due) == x.Millis, x => (object)x.Offset == (object)x.Due, x => x.Due > utc && x.Closed > local,
+            x => x.Moved == null, x => x.Day > x.Due, x => x.Doc.Zoned > x.Due, x => x.Due > Sql.Raw<DateTime>("{Closed} AT TIME ZONE 'UTC'"), x => x.Moved.HasValue == x.Later.HasValue,
+        ];
+        foreach (var lambda in taken) Assert.IsNull(RefusalOf(Guard(lambda)), lambda.ToString());
+    }
+
+    private static Predicate Stored(string sql) => new(SqlTemplate.FromPlaceholders(sql));
+
+    /// <summary>
+    /// What an earlier version took and stored is text in a snapshot, and is read as it is: the object is
+    /// taken out, created by the way back, and the snapshot is no other than itself. The model that follows the
+    /// message is a migration. So for the other two lambdas that are refused with this one, a value object's own
+    /// <c>==</c> beside a text (#649) and a text beside a <c>byte[]</c> (#636), whose texts are of the same kind.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{Due} > {Closed}", "WHEN (OLD.\"Due\" > OLD.\"Closed\")")]
+    [DataRow("coalesce({Moved}, {Due}) = {Due}", "WHEN (coalesce(OLD.\"Moved\", OLD.\"Due\") = OLD.\"Due\")")]
+    [DataRow("{Name} = 'a'", "WHEN (OLD.\"Name\" = 'a')")]
+    [DataRow("{Bytes} = 'A'", "WHEN (OLD.\"Bytes\" = 'A')")]
+    public void A_snapshot_that_holds_the_text_is_read_both_ways(string stored, string written)
+    {
+        void Bare(ModelBuilder m)
+        {
+            Tables(m);
+            m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+            m.Entity<Errand>().Property<string>("Name");
+            m.Entity<Errand>().Property<byte[]>("Bytes");
+        }
+
+        var snapshot = Leaving.Written(Npgsql, m => { Bare(m); m.Entity<Errand>().DeclarePostgresUnchecked([new PgRowConstraint.DeleteGuard("rc") { When = Stored(stored) }]); });
+
+        using (var without = Leaving.Context(Npgsql, Bare))
+        {
+            var answers = Leaving.Ask(without, snapshot);
+            foreach (var answer in answers) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+            StringAssert.StartsWith(answers[0].Operations.OfType<SqlOperation>().Single().Sql, "DROP TRIGGER rc");
+            StringAssert.Contains(answers[1].Operations.OfType<SqlOperation>().Single().Sql, written);
+        }
+
+        using var followed = Leaving.Context(Npgsql, m => { Bare(m); m.Entity<Errand>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'"))]); });
+        foreach (var answer in Leaving.Ask(followed, snapshot)) Assert.IsNull(answer.Refusal, $"{answer.Way}: {answer.Refusal}");
+    }
+
+    // ── On a server ──
+
+    private static readonly string[] Zones = ["UTC", "America/New_York", "Asia/Tokyo"];
+
+    /// <summary>
+    /// The premise, by the text that was stored: the row whose <c>Due</c> is after its <c>Closed</c> is kept by the guard for
+    /// one session and let go for another. By the SQL the message proposes it is the row C# says in each.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_guard_over_the_two_answers_by_the_sessions_time_zone_and_the_way_out_does_not()
+    {
+        CollectionAssert.AreEqual(new[] { "1", "", "1,2,3" }, Kept("{Due} > {Closed}"));
+        CollectionAssert.AreEqual(new[] { "1", "1", "1" }, Kept("{Due} > {Closed} AT TIME ZONE 'UTC'"));
+        CollectionAssert.AreEqual(new[] { "2,3", "2", "2" }, Kept("coalesce({Moved}, {Due}) = {Due}"));
+        CollectionAssert.AreEqual(new[] { "2,3", "2,3", "2,3" }, Kept("coalesce({Moved} AT TIME ZONE 'UTC', {Due}) = {Due}"));
+    }
+
+    // The rows a guard with the condition refuses to delete, in each time zone.
+    private static List<string> Kept(string condition)
+    {
+        using var database = new LiveDatabase();
+        using (var context = Leaving.Context(
+                   options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()),
+                   m => { Tables(m); m.DeclarePostgres(pg => [pg.RowConstraintFunction()]); m.Entity<Errand>().DeclarePostgresUnchecked([new PgRowConstraint.DeleteGuard("rc") { When = Stored(condition) }]); }))
+        {
+            context.Database.EnsureCreated();
+            context.AddRange(Row(1, 11, 11), Row(2, 13, null), Row(3, 14, 12));
+            context.SaveChanges();
+        }
+
+        using var connection = database.Open();
+        return [.. Zones.Select(zone =>
+        {
+            connection.Execute($"SET TIME ZONE '{zone}'");
+            return string.Join(",", Enumerable.Range(1, 3).Where(id =>
+            {
+                try
+                {
+                    connection.Execute($"BEGIN; DELETE FROM errands WHERE \"Id\" = {id}; ROLLBACK");
+                    return false;
+                }
+                catch (PostgresException kept) when (kept.SqlState is "23514")
+                {
+                    connection.Execute("ROLLBACK");
+                    return true;
+                }
+            }));
+        })];
+
+        static Errand Row(int id, int closed, int? moved)
+        {
+            var utc = new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+            return new Errand
+            {
+                Id = id, Due = utc, Alias = utc, Millis = utc, Offset = utc, Later = utc, Day = utc.Date, Closed = At(closed), Short = At(closed), Coarse = At(closed), Moved = moved is { } hour ? At(hour) : null,
+                Doc = new() { Zoned = utc, Local = At(closed) },
+            };
+        }
+
+        static DateTime At(int hour) => new(2026, 1, 2, hour, 0, 0, DateTimeKind.Unspecified);
+    }
+}

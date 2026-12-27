@@ -31,7 +31,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        [Descriptors.Conversion, Descriptors.CodeOfAChar, Descriptors.TwoKinds, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
+        [Descriptors.Conversion, Descriptors.CodeOfAChar, Descriptors.TwoKinds, Descriptors.TextBesideAnotherType, Descriptors.OwnOperator, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
          Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput, Descriptors.Text, Descriptors.NotTranslated,
          Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
@@ -179,7 +179,10 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     CharCode(comparison.RightOperand, comparison.LeftOperand);
                     CharBesideANumber(comparison.LeftOperand, comparison.RightOperand);
                     CharBesideANumber(comparison.RightOperand, comparison.LeftOperand);
+                    OwnOperator(comparison);
                     TwoKinds(comparison.LeftOperand, comparison.RightOperand);
+                    if (comparison.OperatorMethod is null)
+                        TextBesideAnotherType(comparison.LeftOperand, comparison.RightOperand);
                     MadeAnother(comparison.LeftOperand, comparison.RightOperand);
                     MadeAnother(comparison.RightOperand, comparison.LeftOperand);
                     break;
@@ -209,7 +212,10 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                         Report(Descriptors.CodeOfAChar, operand);
 
                     if (characters.Count == 0)
+                    {
                         TwoKinds(coalesce.Value, coalesce.WhenNull);
+                        TextBesideAnotherType(coalesce.Value, coalesce.WhenNull);
+                    }
 
                     // `x.Score ?? x.Price` converts its left side without a conversion of its own in
                     // the operations: the compiler keeps it on the coalesce. Of a value C# does it,
@@ -546,6 +552,54 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             var side = Operations.AsCompiled(left) is IConversionOperation && Reads(left) || !Reads(right) ? left : right;
             Report(Descriptors.TwoKinds, Operations.AsCompiled(side), one, other);
+        }
+
+        // The translator's RequireAnObjectOfItsOwn (#649): a type's own == for another type, beside a value
+        // that is none of the type. One that can be null may be a null test, and what a variable of
+        // object holds the code does not say.
+        private void OwnOperator(IBinaryOperation comparison)
+        {
+            if (comparison.OperatorMethod is not { Parameters.Length: 2 } method || comparison.OperatorKind is not (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals) || ValueComparison(comparison) is not var (side, value)
+                || Operations.Peel(side).Core.Type is not { } property || TypeRules.IsTypeParameter(property))
+                return;
+
+            var type = TypeRules.Underlying(property);
+            var parameter = TypeRules.Underlying(method.Parameters[ReferenceEquals(side, comparison.LeftOperand) ? 0 : 1].Type);
+            var values = ValueRules.Choices(value).ToList();
+            if (!TypeRules.IsA(type, parameter, compilation) || TypeRules.FullName(type) == "System.Numerics.BigInteger"
+                || values.Exists(one => one.Type is null || one.CanBeNull || TypeRules.IsA(one.Type, type, compilation)))
+                return;
+
+            report(Diagnostic.Create(Descriptors.OwnOperator, comparison.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                                     values[0].Type!.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+        }
+
+        // The translator's RequireNoTextBesideAnotherType (#636), said where no conversion on either side is
+        // reported by itself.
+        private void TextBesideAnotherType(IOperation left, IOperation right)
+        {
+            if (IsConvertedOtherwise(left) || IsConvertedOtherwise(right))
+                return;
+
+            foreach (var (value, other) in new[] { (left, right), (right, left) })
+                if (!Reads(value) && Reads(other) && OtherTypeOf(other) is { } type
+                    && ValueRules.Choices(value).All(one => one is { Type: { } said, CanBeNull: false } && TypeRules.Kind(said) == "text"))
+                    Report(Descriptors.TextBesideAnotherType, Operations.AsCompiled(other), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+        }
+
+        // The type a side is of where it has no kind, and of a ?? that is an object that of its first operand
+        // which has one.
+        private ITypeSymbol? OtherTypeOf(IOperation node)
+        {
+            while ((node = Operations.AsCompiled(node)) is IConversionOperation conversion && conversion.Type is { } outer && TypeRules.Kind(outer) is null)
+                node = conversion.Operand;
+
+            if (IsByHand(node) || !Reads(node) || node.Type is not { } type || TypeRules.Kind(type) is not null)
+                return null;
+            if (type.SpecialType == SpecialType.System_Object)
+                return node is ICoalesceOperation coalesce ? OtherTypeOf(coalesce.Value) ?? OtherTypeOf(coalesce.WhenNull) : null;
+
+            return type.TypeKind is TypeKind.TypeParameter or TypeKind.Dynamic ? null : TypeRules.Underlying(type);
         }
 
         // The kinds a side can be of: of flag ? (object)"a" : 5 both, and of any other side the one it has.

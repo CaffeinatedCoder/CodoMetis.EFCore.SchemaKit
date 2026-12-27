@@ -890,6 +890,16 @@ what only shows when the code runs, such as a variable that holds null:
   beside an integer property, `(object)x.Total == (object)65.5m`. Compare the property with a value of its own type
   ([#625](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/625),
   [#623](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/623)).
+- **A text under `object` beside a property that is no text,** such as `(object)x.Hash == (object)"A"` over
+  a `byte[]`, or the text as the fallback of a `??`. PostgreSQL would read `'A'` as the byte 65. Compare
+  the property with a value of its own type
+  (`A_text_under_object_beside_a_type_that_is_no_text_is_refused_where_it_is_written`,
+  [#636](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/636)).
+- **An `==` you wrote on a value object, with a value of another type,** such as `x.Email == "a@b.c"`.
+  Only your code knows what that `==` calls equal. If it ignores case, the index would leave out
+  `A@B.C`. EF Core has no query for it either. Compare with an object of the type, `x.Email == email`
+  (`A_value_of_another_type_beside_an_own_operator_is_refused_where_it_is_written`,
+  [#649](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/649)).
 - **An enum compared with a number its type cannot hold**
   ([#299](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/299)).
 - **A null handed to a method,** such as `x.Name.Replace("x", null)`. Write `""`
@@ -924,9 +934,7 @@ what only shows when the code runs, such as a variable that holds null:
 - **A property with a converter compared with a value its type cannot hold,** such as an `int` property
   with a `long` of 5000000000, or `(object)x.Grade == (object)"65"` over a `char`. The converter cannot
   write that value, and the database would compare it with what is stored. Compare the property with a
-  value of its own type. An `==` you wrote on a value object works, as in `x.Email == "a@b.c"`, when the
-  column holds that value for it. SchemaKit runs your converter and your `==` to find out, and if one of
-  them throws, your model fails to build with that exception inside
+  value of its own type
   (`What_is_taken_beside_a_converted_property_is_true_of_the_rows_CSharp_says_on_SQLite`,
   [#626](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/626)).
 - **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
@@ -938,6 +946,12 @@ what only shows when the code runs, such as a variable that holds null:
   [#549](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/549)).
 - **Two properties compared by `==` or `!=` whose columns store them differently**
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
+- **A `timestamp with time zone` column beside a `timestamp without time zone` column,** compared or in
+  one `??`. PostgreSQL reads the second in the time zone of the session, so a delete guard would keep
+  other rows for a client in another zone. EF Core has no query for it either. Give both properties one
+  column type, or name the zone in SQL, `Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")`
+  (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`,
+  [#731](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/731)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a
   `timestamp with time zone`.
 

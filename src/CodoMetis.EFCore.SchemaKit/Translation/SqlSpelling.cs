@@ -246,6 +246,30 @@ public abstract class SqlSpelling
     /// <param name="operands">The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed.</param>
     public virtual IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands) => [];
 
+    /// <summary>
+    /// Why the database does not compare two operands as C# does, by what each is stored as; null where it
+    /// does, which is what this says unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked when the model is finalized, of the two sides of a comparison and of each two operands of a
+    /// <c>??</c>, in a condition and in a key, where both read the entity: a value beside a column is
+    /// <see cref="ColumnLiteral" />'s. PostgreSQL's answers for a <c>timestamp with time zone</c> beside a <c>timestamp
+    /// without time zone</c>, which it reads in the time zone of the session. What a spelling knows of an operand is
+    /// its <see cref="SpelledOperand.StoreType" />, for a member of a JSON document its
+    /// <see cref="SpelledOperand.MemberStoreType" />, and its C# type; both store types are null for what only the
+    /// database works out, and such an operand is to be let through.
+    /// </para>
+    /// <para>
+    /// The answer is one or more whole sentences, the reason and the way out, for whoever builds the
+    /// model. The kernel names the lambda ahead of it. <see cref="SpelledOperand.Sql" /> has each column as
+    /// <c>{Path}</c>, as the consumer writes it into SQL of their own.
+    /// </para>
+    /// </remarks>
+    /// <param name="left">The operand on the left, or the earlier one of a <c>??</c>.</param>
+    /// <param name="right">The other.</param>
+    public virtual string? WhyNotCompared(SpelledOperand left, SpelledOperand right) => null;
+
     /// <summary>C#'s <c>a ?? b</c>, and a chain of it, <c>a ?? b ?? c</c>: the first of the operands that is not null.</summary>
     /// <remarks>
     /// The kernel hands over a chain as one list, whatever groups the lambda put it in:

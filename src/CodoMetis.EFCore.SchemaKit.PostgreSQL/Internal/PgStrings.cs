@@ -58,6 +58,11 @@ internal static class PgStrings
         => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {value.ToString("c", System.Globalization.CultureInfo.InvariantCulture)} is none. "
            + "Compare it with a value within the day.";
 
+    public static string ReadInTheSessionsTimeZone(string withTimeZone, string without)
+        => $"{withTimeZone} is a timestamp with time zone and {without} a timestamp without time zone, which PostgreSQL reads in the time zone of the session there: the declaration would "
+           + "hold for other rows in another session, and EF Core has no query that compares the two. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
+           + $"with the properties' paths, Sql.Raw<T>(\"… {without} AT TIME ZONE 'UTC' …\").";
+
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 

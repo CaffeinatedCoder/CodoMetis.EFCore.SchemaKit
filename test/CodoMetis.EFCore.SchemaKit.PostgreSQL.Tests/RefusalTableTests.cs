@@ -330,6 +330,7 @@ public sealed class RefusalTableTests
             "CollationSchemaWithoutACollation", "OutOfRange", "EmptySchema", "GuardNeedsAName",
         ]),
         ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (TimeOfDayLiteralTests).", ["NoTimeOfDay"]),
+        ("The same of two columns: a snapshot that holds the text is read both ways (ComparedMomentsTests).", ["ReadInTheSessionsTimeZone"]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).",
         [
             "ElementNeedsOneTarget", "KeyNeedsOneTarget", "StoredSchemaWithoutAName", "UnknownBuffering", "UnknownNullOrder", "UnknownKind", "UnknownDeferral",

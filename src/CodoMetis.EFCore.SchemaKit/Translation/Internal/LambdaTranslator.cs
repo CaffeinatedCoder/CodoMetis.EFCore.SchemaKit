@@ -340,6 +340,7 @@ internal static partial class LambdaTranslator
                     && (Conversions.ComparesACharWithANumber(node.Left, node.Right) || IsCodeBesideANumber(node.Left, node.Right) || IsCodeBesideANumber(node.Right, node.Left)))
                     throw new NotSupportedException(SchemaKitStrings.CharacterComparedWithANumber(node));
 
+                RequireAnObjectOfItsOwn(node);
                 RequireOneKind(node);
 
                 // Beside a value, which is written as the character, beside another char and beside SQL
@@ -397,12 +398,53 @@ internal static partial class LambdaTranslator
                 throw new NotSupportedException(SchemaKitStrings.ConversionNotTranslated(node, operand.Type, node.Type));
         }
 
+        // An operator of a value object's own beside a value of another type, x.Name == "a" over a CiText. What
+        // it calls equal only its code says, and one that passes over case is true of more rows than the one
+        // value it was written as; EF Core has no query for it (#649, decided by the maintainer on 2026-12-27).
+        // Beside an object of its type the condition is the one of the query. A null is a null test.
+        private void RequireAnObjectOfItsOwn(BinaryExpression node)
+        {
+            if (node.Method is not { } method || node.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual)
+                || ValueComparison(node, root) is not { Path: var side, Name: var path, Value: var value })
+                return;
+
+            var type = Conversions.Peel(side).Core.Type;
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            if (Conversions.IsOwnOperator(method.GetParameters()[ReferenceEquals(side, node.Left) ? 0 : 1].ParameterType, type, value))
+                throw new NotSupportedException(SchemaKitStrings.OwnOperatorBesideAnotherType(node, path, value, type));
+        }
+
         // A text and a number, which stand beside each other under object alone (#623): PostgreSQL refuses
         // the two in a comparison and in a coalesce (42883, 42804, 22P02).
         private void RequireOneKind(BinaryExpression node)
         {
             if (KindOf(node.Left) is { } left && KindOf(node.Right) is { } right && left != right)
                 throw new NotSupportedException(SchemaKitStrings.TwoKindsUnderObject(node, left, right));
+
+            RequireNoTextBesideAnotherType(node, node.Left, node.Right);
+            RequireNoTextBesideAnotherType(node, node.Right, node.Left);
+        }
+
+        // A text beside a type nothing says a kind of, a byte[], an address, an array: PostgreSQL reads the literal
+        // as a value of the column's type, and the condition is true of the row with the byte 65 for "A" (#636).
+        // Of two columns it has no operator. An operator of the type's own is asked above.
+        private void RequireNoTextBesideAnotherType(BinaryExpression node, System.Linq.Expressions.Expression value, System.Linq.Expressions.Expression other)
+        {
+            if (node.Method is null && !DependsOnParameter(value, root) && DependsOnParameter(other, root) && Evaluate(value) is (string or char) and var text && OtherTypeOf(other) is { } type)
+                throw new NotSupportedException(SchemaKitStrings.TextBesideAnotherType(node, text, type));
+        }
+
+        // The type a side is of where it has no kind: a property's under object, and of a ?? that is an object
+        // that of its first operand which has one. What SQL written by hand is, nobody says.
+        private Type? OtherTypeOf(System.Linq.Expressions.Expression node)
+        {
+            while (Conversions.Kind(node.Type) is null && Conversions.Converted(node) is { } operand)
+                node = operand;
+
+            return RawSql.Is(node) || !DependsOnParameter(node, root) || Conversions.Kind(node.Type) is not null ? null
+                 : node.Type != typeof(object)                                                                   ? Nullable.GetUnderlyingType(node.Type) ?? node.Type
+                 : node is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce                        ? OtherTypeOf(coalesce.Left) ?? OtherTypeOf(coalesce.Right)
+                 :                                                                                                 null;
         }
 
         // The same as ComparesACharWithANumber where the number is a ?? that is an object to C#, whose
@@ -901,23 +943,9 @@ internal static partial class LambdaTranslator
             // Nothing has written the value as the column stores it, and beside a column that holds
             // something else the spelling's literal is read as what the converter wrote: a text of two
             // digits as the code of a char, and 5000000000 as the 500000000 an int stored as ten times
-            // itself can be (#626). An operator of a value object's own says what a value of another type
-            // means to it, and is right where the column holds that value for the one it is equal to.
+            // itself can be (#626).
             if (root.Facts.OfTheModel && !root.Facts.StoresAsIs(path))
-            {
-                var equal = comparison.Method is null ? default : root.Facts.ObjectEqualTo(path, value, IsEqual);
-                var type = Conversions.Peel(side).Core.Type;
-                if (equal.Thrown is { } thrown)
-                    throw new NotSupportedException(SchemaKitStrings.OwnCodeThrew(comparison, path, value, type, thrown), thrown);
-                if (equal.Held is not { } held)
-                    throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, type, root.Facts.StatesAConverter(path)));
-                if (equal.IsWrittenAsHeld && OfTheMapping(root.Facts.Literal(path, held), path, root) is { } written)
-                    return ReferenceEquals(side, comparison.Left) ? ("{" + path + "}", written) : (written, "{" + path + "}");
-            }
-
-            // A NaN is equal to nothing in C#, itself included, and is written as beside a property of its own type.
-            bool IsEqual(object held)
-                => value is double.NaN or float.NaN || comparison.Method!.Invoke(null, ReferenceEquals(side, comparison.Left) ? [held, value] : [value, held]) is bool answer && answer == (comparison.NodeType == ExpressionType.Equal);
+                throw new NotSupportedException(SchemaKitStrings.NoValueOfTheConverted(comparison, path, value, Conversions.Peel(side).Core.Type, root.Facts.StatesAConverter(path)));
         }
 
         // Two properties compared with each other order as what is stored, as a property and a
@@ -942,6 +970,8 @@ internal static partial class LambdaTranslator
         else if (CharCode(comparison.Right, comparison.Left, root) is { } leftChar)
             left = Literal(leftChar, root);
 
+        if (root.Facts.OfTheModel && DependsOnParameter(comparison.Left, root) && DependsOnParameter(comparison.Right, root))
+            RequireComparable(comparison, [Operand(left, comparison.Left, root), Operand(right, comparison.Right, root)], root);
         return (left, right);
 
         // A value beside a computed operand is written as the operand is: by the wider type's
@@ -958,6 +988,18 @@ internal static partial class LambdaTranslator
                  : value is not null && Widened(other, null, root) is { } widened ? widened.Literal(value)
                  :                                                                  Literal(value, root);
         }
+    }
+
+    // What a database makes of two columns can be another comparison than C#'s by their store types, which
+    // only the provider's spelling knows: PostgreSQL reads a timestamp in the session's time zone beside a
+    // timestamptz (#731). Each two of the operands are asked, both read from the entity. Where the lambda is
+    // written no operand has a store type.
+    private static void RequireComparable(System.Linq.Expressions.Expression node, IReadOnlyList<SpelledOperand> operands, Scope root)
+    {
+        for (var i = 0; i < operands.Count; i++)
+        for (var j = i + 1; j < operands.Count; j++)
+            if (!operands[i].IsValue && !operands[j].IsValue && root.Spelling.WhyNotCompared(operands[i], operands[j]) is { } reason)
+                throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, reason));
     }
 
     // Where the lambda is written nothing knows how the property is stored. A value the translator
@@ -1314,6 +1356,7 @@ internal static partial class LambdaTranslator
                     operand.Widened is { } widened && (!said || widened.StoreType.Contains('('))
                         ? Operand(Cast(operand.Sql, widened), operand.Node, root)
                         : Operand(operand.Sql, DependsOnParameter(operand.Node, root) ? Conversions.Unconverted(operand.Node) : operand.Node, root))];
+                RequireComparable(coalesce, written, root);
                 return written is [var only] ? only.Sql : root.Spelling.Coalesce(written);
             }
 

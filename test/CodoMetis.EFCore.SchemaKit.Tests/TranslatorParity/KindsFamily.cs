@@ -42,6 +42,9 @@ public sealed class KindRow
     public DateTimeOffset At { get; set; }
     public TimeOnly Clock { get; set; }
     public TimeSpan Span { get; set; }
+
+    /// <summary>Of no kind a database is said to keep apart (<c>Conversions.Kind</c>).</summary>
+    public byte[] Bytes { get; set; } = [];
 }
 
 /// <summary>
@@ -89,6 +92,18 @@ internal static class KindsFamily
             }
         }
 
+        // A text beside a column that is none: PostgreSQL reads the literal as the column's type, 'A' as
+        // the byte 65 (#636). Beside any other value the server has no operator.
+        foreach (var text in Values.Append("(object)(x.NStr ?? \"A\")").Where(value => value.Contains("'A'") || value.Contains('"')))
+        foreach (var bytes in new[] { "(object)x.Bytes", "((object?)x.Bytes ?? x.Bytes)" })
+        {
+            yield return $"{bytes} == {text}";
+            yield return $"{text} != {bytes}";
+            yield return $"({bytes} ?? {text}) == {text}";
+            yield return $"({bytes} ?? {text}) == {bytes}";
+            yield return $"({text} ?? {bytes}) == {text}";
+        }
+
         foreach (var left in Sides)
         {
             yield return left;
@@ -129,6 +144,12 @@ internal static class KindsFamily
     /// <summary>The same as keys: each by itself, joined to a text, handed to a method and in a <c>??</c>.</summary>
     public static IEnumerable<string> Keys()
     {
+        foreach (var text in new[] { "\"A\"", "(object)\"A\"", "'A'" })
+        {
+            yield return $"(object?)x.Bytes ?? {text}";
+            yield return $"((object?)x.Bytes ?? x.Bytes) ?? {text}";
+        }
+
         foreach (var left in Sides)
         {
             yield return left;
@@ -149,7 +170,7 @@ internal static class KindsFamily
         {
             Id = id, Str = str, NStr = nStr, Txt = text, Chr = chr, NChr = nChr, ChN = chr, Int = number, NInt = nNumber, Short = (short)number, Long = number, NUint = (uint?)nNumber,
             Bool = number == 5, Dec = number, Dbl = number, Guid = Guid.Empty, Date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-            Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0),
+            Day = new DateOnly(2026, 1, id), At = new DateTimeOffset(2026, 1, id, 0, 0, 0, TimeSpan.Zero), Clock = new TimeOnly(id, 0), Span = new TimeSpan(id, 0, 0), Bytes = System.Text.Encoding.ASCII.GetBytes(str),
         };
     }
 

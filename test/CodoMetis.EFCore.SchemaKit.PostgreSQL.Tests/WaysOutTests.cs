@@ -21,6 +21,10 @@ public sealed class Cabin : ILabelled
     public decimal Price { get; set; }
     public NpgsqlPoint Spot { get; set; }
     public TimeSpan At { get; set; }
+    public DateTime Due { get; set; }
+
+    /// <summary>In a column without a time zone.</summary>
+    public DateTime Closed { get; set; }
 
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
@@ -40,9 +44,13 @@ public sealed class WaysOutTests
 {
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
 
-    internal static void Cabins(ModelBuilder modelBuilder) => modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout)
-        .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); })
-        .Property(x => x.At).HasColumnType("time");
+    internal static void Cabins(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout)
+            .ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); })
+            .Property(x => x.At).HasColumnType("time");
+        modelBuilder.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp without time zone");
+    }
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
 
@@ -99,6 +107,12 @@ public sealed class WaysOutTests
 
         // ── A value the column cannot hold ──
         Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE \"At\" > TIME '23:00:00';"),
+
+        // ── Two columns that are not compared as C# compares them ──
+        Row("ReadInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Closed),
+            Both(Where(x => x.Due > x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Closed\";"),
+        Row("ReadInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+            Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,

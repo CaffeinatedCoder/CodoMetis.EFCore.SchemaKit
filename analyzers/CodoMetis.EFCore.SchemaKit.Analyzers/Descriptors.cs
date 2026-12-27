@@ -31,6 +31,13 @@ internal static class Descriptors
         "The lambda puts a {0} beside a {1}, which C# takes under object and a database does not. Compare the property with, or give the ??, a value of its own type (x.Code == \"5\")." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    // The translator's TextBesideAnotherType (#636).
+    public static readonly DiagnosticDescriptor TextBesideAnotherType = new(
+        "SK2001",
+        "A declaration has no spelling for a text beside a value of another type under object",
+        "The lambda puts a text beside a {0}, which C# takes under object. The database reads the text as a value of the column's type, so the declaration would be about rows that C# finds unequal. Compare the property with, or give the ??, a value of its own type." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor EnumConversion = new(
         "SK2002",
         "A cast around a compared enum that can change its value",
@@ -58,6 +65,14 @@ internal static class Descriptors
         "SK2006",
         "A declaration has no translation for this operator",
         "The lambda applies {0} to what it reads from the entity. A declaration translates comparisons, &&, ||, !, string concatenation (+) and ??, and computes nothing else." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // An operator that is translated between two objects of the type and not beside another type: the
+    // translator's OwnOperatorBesideAnotherType (#649).
+    public static readonly DiagnosticDescriptor OwnOperator = new(
+        "SK2006",
+        "A declaration has no translation for a type's own operator beside another type",
+        "The lambda compares a {0} with a {1} by an operator of {0}'s own. What that operator calls equal only its code says, and the column would be compared with the one value: an == that passes over case is true of more rows than the declaration would cover. Compare the property with a value of its own type, new {0}(…)." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ScalarMember = new(
