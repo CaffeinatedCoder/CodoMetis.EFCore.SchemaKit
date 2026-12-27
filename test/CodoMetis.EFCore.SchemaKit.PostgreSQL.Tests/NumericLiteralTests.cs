@@ -87,7 +87,7 @@ public sealed class NumericLiteralTests
         Assert.AreEqual("\"Whole\" > 2.1", Where(x => x.Whole > 2.1));
         Assert.AreEqual("\"Fine\" = 0.123456789012346", Where(x => x.Fine == 0.123456789012346));
 
-        // The largest a decimal has room for, and the one behind it, which is refused.
+        // A decimal has room for the one and not for the other.
         Assert.AreEqual("\"Ratio\" < 79000000000000000000000000000.0", Where(x => x.Ratio < 7.9e28));
         Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Ratio < 8e28));
 
