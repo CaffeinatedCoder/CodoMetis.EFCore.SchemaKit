@@ -96,11 +96,11 @@ internal static class PgNumericLiterals
         /// <summary>To so many digits behind the point, a half away from zero, as PostgreSQL rounds a <c>numeric</c>.</summary>
         public Number Round(int scale) => At(scale, (whole, rest, unit) => BigInteger.Abs(rest) * 2 >= unit ? whole + rest.Sign : whole);
 
-        /// <summary>As much of it as a <c>decimal</c> has room for: 28 digits behind the point, and fewer behind a large number.</summary>
+        /// <summary>As much of it as a <c>decimal</c> has room for, 28 digits behind the point and fewer behind a large number, a half to the even digit as .NET rounds it.</summary>
         public Number AsADecimal()
         {
             for (var scale = MostDigits;; scale--)
-                if (Round(scale) is var held && (held.Exponent >= 0 || BigInteger.Abs(held.Digits) <= Largest.Digits)) return held;
+                if (At(scale, (whole, rest, unit) => (BigInteger.Abs(rest) * 2).CompareTo(unit) is var half && (half > 0 || half == 0 && !whole.IsEven) ? whole + rest.Sign : whole) is var held && (held.Exponent >= 0 || BigInteger.Abs(held.Digits) <= Largest.Digits)) return held;
         }
 
         public Number Floor(int scale) => At(scale, (whole, rest, _) => rest.Sign < 0 ? whole - 1 : whole);

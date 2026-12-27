@@ -76,6 +76,8 @@ public sealed class NumericLiteralTests
                      (0.1, "0.1", "0.1", "0.1000000000000000055511151231"), (-0.1, "-0.1", "-0.1", "-0.1000000000000000055511151231"),
                      (1.0 / 3, "0.3333333333333333", "0.333333333333333", "0.3333333333333333148296162562"),
                      (1234567.1, "1234567.1", "1234567.1", "1234567.1000000000931322574615"), (12345678901234567890d, "1.2345678901234567E+19", "12345678901234600000", "12345678901234567168"),
+                     // A half behind the 28th digit, which .NET 11 rounds to the even one.
+                     (Math.Pow(2, -29), "1.862645149230957E-09", "0.00000000186264514923096", "0.0000000018626451492309570312"),
                  })
             foreach (var (condition, path, type) in Beside(value).Where(row => row.Type != "numeric(10,2)"))
                 Assert.AreEqual(
@@ -119,6 +121,7 @@ public sealed class NumericLiteralTests
     {
         Assert.AreEqual("\"Cents\" = 0.1", Where(x => x.Cents == 0.1));
         Assert.AreEqual("\"Cents\" = 2.675", Where(x => x.Cents == 2.675));
+        Assert.AreEqual("-2.6750", PgSchema.Spelling.ColumnLiteral(-2.675, "numeric(10,2)", "-2.6750"), "As it was written.");
         Assert.AreEqual("\"Whole\" = 7.0", Where(x => x.Whole == 7));
         Assert.AreEqual("\"Whole\" > 2.1", Where(x => x.Whole > 2.1));
         Assert.AreEqual("\"Fine\" = 0.123456789012346", Where(x => x.Fine == 0.123456789012346));
