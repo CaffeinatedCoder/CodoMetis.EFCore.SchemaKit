@@ -42,7 +42,7 @@ public sealed class OwnOperatorKeyLiveTests
         (Expression<Func<Satchel, string>> Key, string Holds)[] keys =
         [
             (x => x.Data + "1", "\\x27ff1"), (x => "1" + x.Data, "1\\x27ff"), (x => "1" + (x.Data + x.Code), "1\\x27ffz"), (x => (x.MaybeData ?? x.Data) + "1", "\\x27ff1"),
-            (x => x.Bits + "1", "1011"), (x => "a" + x.Bits, "a101"), (x => "1" + (x.Bits + x.Code), "1101z"),
+            (x => x.Bits + "1", "1011"), (x => "a" + x.Bits, "a101"), (x => "1" + (x.Bits + x.Code), "1101z"), (x => "a" + (x.Bits + x.Code), "a101z"),
             (x => x.Words + "1", "'cat' 'dog':21"), (x => "a" + x.Words, "a'cat' 'dog':2"), (x => "1" + (x.Words + x.Code), "1'cat' 'dog':2z"),
             (x => x.Asked + "1", "'a'1"), (x => "a" + x.Asked, "a'a'"), (x => "1" + (x.Asked + x.Code), "1'a'z"),
             (x => x.Pairs + "1", "\"k\"=>\"v\"1"), (x => "a" + x.Pairs, "a\"k\"=>\"v\""), (x => "1" + (x.Pairs + x.Code), "1\"k\"=>\"v\"z"),

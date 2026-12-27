@@ -1840,7 +1840,9 @@ what is still missing: `[SchemaFunction]`).
   the same `jsonb`. In a condition they are refused (#518). Beside a text column the server makes a text of it, EF Core's
   query is served, and no text moved, a `byte[]`'s four forms among them. An array is cast beside a literal and behind a number,
   and rejected then (42P17); beside a text it stays the array the query has. Nothing is cast where a string in an `ltree` stands in the
-  concatenation. `OwnOperatorKeyGridLiveTests` holds it for every operand beside every other, two and three in a row: the key is the text
+  concatenation, nor are bits beside a literal of their two digits with a text column behind them: such a key held the text and served
+  the query (`Bits_beside_a_literal_of_their_digits_are_left_where_a_text_column_stands_behind`; the value grid's `bit(4)` found it, on
+  the server alone). `OwnOperatorKeyGridLiveTests` holds it for every operand beside every other, two and three in a row: the key is the text
   of each joined, or rejected, or joined by another operand's operator as before, and every cast but an array's is needed. **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the

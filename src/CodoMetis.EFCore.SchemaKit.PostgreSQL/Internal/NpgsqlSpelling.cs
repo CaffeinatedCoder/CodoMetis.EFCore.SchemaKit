@@ -226,10 +226,15 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // what stands further back, where there is a text on the left. An array is no text there either, "Text" || "Tags" is a
     // text[] in the query too. Behind a number no query runs, and the number is a text already, so the array is cast. The server
     // takes no array's text into an index (42P17), and rejects what was silent. A text in front of an ltree is joined with a
-    // dot, where the server rejected the operand it was before.
+    // dot, where the server rejected the operand it was before. And bits joined to a literal of their two digits are the digits
+    // the texts have: a text column behind them makes a text of that, which is right and what the query has, so it stays.
     private static void CastWhatIsJoinedByItsOwn(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")))
+            return;
+
+        var digits = operands.TakeWhile(operand => IsBits(operand) || IsDigits(operand)).Count();
+        if (digits >= 2 && digits < operands.Count && operands[digits] is { IsValue: false } behind && IsText(behind) && !IsReadAsJson(behind))
             return;
 
         // One that can be null is written so already, and stays the same text.
@@ -240,6 +245,10 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
                 && (IsAStringToCSharp(other) ? other.IsValue || type is "jsonb" && IsReadAsJson(other) || other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type) : type == AnArray))
                 written[i] = Text(operand);
         }
+
+        static bool IsBits(SpelledOperand operand) => operand is { CanBeNull: false, StoreType: { } storeType } && !IsAStringToCSharp(operand) && OwnTypeOf(storeType) is "bit" or "bit varying";
+
+        static bool IsDigits(SpelledOperand operand) => operand.IsValue && IsAStringToCSharp(operand) && operand.Sql.Trim('\'').All(digit => digit is '0' or '1');
 
         static string? OwnTypeOf(string storeType)
             => storeType.EndsWith(AnArray, StringComparison.Ordinal) ? AnArray : HasItsOwnToCSharp.FirstOrDefault(type => PgKeyTypes.IsNamed(storeType, type));

@@ -161,7 +161,7 @@ public sealed class JoinedConditionGridLiveTests
 
             var operands = Operands();
             List<string> wrong = [], leftOver = [];
-            var (asked, refused, silent) = (0, 0, 0);
+            var (asked, refused, silent, others) = (0, 0, 0, 0);
 
             foreach (var parts in from a in operands from b in operands from c in operands.Select(o => ((Expression, string?)?)o).Prepend(null)
                                   select c is { } third ? new[] { a, b, third } : [a, b])
@@ -192,7 +192,10 @@ public sealed class JoinedConditionGridLiveTests
                 if (answer == "right") wrong.Add($"{joined}: refused, and right on the server as {text}");
 
                 // The way out: each that is named as SQL.
-                var followed = parts.Select(part => part.Item2 is { } asSql && (message.Contains($"'{part.Item1}' is stored as", StringComparison.Ordinal) || message.Contains($"'{part.Item1}' is stated as", StringComparison.Ordinal))
+                bool Named(Expression operand) => message.Contains($"'{operand}' is stored as", StringComparison.Ordinal) || message.Contains($"'{operand}' is stated as", StringComparison.Ordinal);
+                static bool IsAMember((Expression Operand, string? AsSql) part) => part.AsSql?.Contains("{Doc}", StringComparison.Ordinal) == true;
+
+                var followed = parts.Select(part => part.Item2 is { } asSql && Named(part.Item1)
                     ? Expression.Call(Raw, Expression.Constant(asSql)) : part.Item1).Aggregate((left, right) => Expression.Add(left, right, Concat));
                 if (Refusal(followed) is { } again) { wrong.Add($"{joined}: refused again as {followed}: {again}"); continue; }
 
@@ -202,6 +205,9 @@ public sealed class JoinedConditionGridLiveTests
                     case "right": break;
                     case not "right" when overTwoTypes: break;
                     case "otherwise": wrong.Add($"{joined}: with the way out another text, {after}"); break;
+                    // Rejected with a text column in the place of each piece of SQL too: it is another operand the server rejects.
+                    case var code when parts.Any(IsAMember) && Answer(Written(parts.Select(part => Named(part.Item1) ? Expression.Property(X, nameof(Folio.T)) : part.Item1)
+                        .Aggregate((left, right) => Expression.Add(left, right, Concat))), []) == code: others++; break;
                     case var code: leftOver.Add($"{joined}: {code} as {after}"); break;
                 }
             }
@@ -214,7 +220,7 @@ public sealed class JoinedConditionGridLiveTests
             // Loud, and a record: a json that can be null has no || of its own and is not named. Behind two pieces of SQL by
             // hand, which may be two jsonb, it gets no cast (#673), and the empty text is no json.
             Assert.IsNotEmpty(leftOver);
-            Assert.IsEmpty(leftOver.Where(row => !row.Contains("+ x.NJ): 22P02", StringComparison.Ordinal)), string.Join("\n", leftOver));
+            Assert.IsEmpty(leftOver.Where(row => !row.Contains("+ x.NJ): 22P02", StringComparison.Ordinal)), $"{leftOver.Count} beside {others}, {asked} asked, {refused} refused\n" + string.Join("\n", leftOver));
         }
         finally
         {

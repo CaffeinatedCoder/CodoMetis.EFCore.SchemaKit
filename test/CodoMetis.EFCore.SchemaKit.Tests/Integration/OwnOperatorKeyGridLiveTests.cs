@@ -144,12 +144,14 @@ public sealed class OwnOperatorKeyGridLiveTests
                 if (answer != expected && !IsRejected(answer) && !IsAsBefore(parts.Select(part => part.Name).ToList(), answer))
                     wrong.Add($"{joined}: {written} is {answer}, and not {expected}");
 
-                // Every cast of such a column by itself, but an array's, of which no index holds the text.
+                // Every cast of such a column by itself. Not asked of a key the server rejects as it is written, nor beside an array
+                // that is cast as well: no index holds an array's text (42P17).
+                if (IsRejected(answer) || parts.Take(2).Any(part => part.Name is "Tags" or "Numbers")) continue;
                 foreach (Match cast in Regex.Matches(written, "\"(?<column>Data|Bits|Four|Je|Words|Asked|Pairs)\"(?<cast>::text)"))
                 {
                     casts++;
                     var without = written.Remove(cast.Groups["cast"].Index, cast.Groups["cast"].Length);
-                    if (Answer(without) is var before && before == answer) wrong.Add($"{joined}: {written} has a cast it does not need, {without} is the same");
+                    if (Answer(without) is var before && before == answer && !HoldsTheSameDigits(parts.Select(part => part.Name).ToList())) wrong.Add($"{joined}: {written} has a cast it does not need, {without} is the same");
                 }
             }
 
@@ -164,6 +166,13 @@ public sealed class OwnOperatorKeyGridLiveTests
             server.Execute($"DROP DATABASE \"{name}\" WITH (FORCE)");
         }
     }
+
+    /// <summary>
+    /// Two bit strings are joined to the digits their texts have. The first has its cast all the same, since a number behind them
+    /// has no operator otherwise (#656); beside a literal of the two digits it has none
+    /// (<c>Bits_beside_a_literal_of_their_digits_are_left_where_a_text_column_stands_behind</c>).
+    /// </summary>
+    private static bool HoldsTheSameDigits(List<string> parts) => parts.Take(2).All(name => name is "Bits" or "Four");
 
     /// <summary>
     /// What is joined by an operator of another operand's, as before: a string in a <c>jsonb</c> or an <c>ltree</c>, which a key joins as

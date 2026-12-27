@@ -2930,7 +2930,7 @@ bit(4) BitArray
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N") || "Text")
 bit varying BitArray
   values: 1 = B0101 | 2 = B1111 | 3 = B0000 | 4 = B | 5 = B101
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -2972,7 +2972,7 @@ bit varying BitArray
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N") || "Text")
 point NpgsqlPoint
   values: 1 = (0,0) | 2 = (-1.5,0.1) | 3 = (Infinity,1)
   every condition of a text: refused SchemaKitStrings.TextOfAValue

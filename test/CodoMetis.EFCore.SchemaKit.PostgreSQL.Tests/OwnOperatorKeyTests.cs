@@ -76,6 +76,24 @@ public sealed class OwnOperatorKeyTests
             (x => x.Data + Sql.Raw<string>("'\\x00'::bytea"), "\"Data\" || coalesce(('\\x00'::bytea), '')"));
 
     /// <summary>
+    /// Bits joined to a literal of their two digits are the digits of the two texts, and a text behind them makes a text of
+    /// that. Such a key held the lambda's text and served the query, so it is written as it was.
+    /// </summary>
+    [TestMethod]
+    public void Bits_beside_a_literal_of_their_digits_are_left_where_a_text_column_stands_behind()
+        => Hold(
+            (x => "1" + (x.Bits + x.Code), "('1' || \"Bits\") || \"Code\""),
+            (x => x.Bits + "01" + x.Nick, "(\"Bits\" || '01') || coalesce(\"Nick\", '')"),
+            (x => x.Bits + "1" + x.Bits + x.Code, "((\"Bits\" || '1') || \"Bits\") || \"Code\""),
+            // No text behind, another literal, a digit that is none, or a member with its quotes.
+            (x => x.Bits + "1" + x.Bits, "(\"Bits\"::text || '1') || \"Bits\""),
+            (x => x.Bits + "1" + "a", "(\"Bits\"::text || '1') || 'a'"),
+            (x => "2" + (x.Bits + x.Code), "('2' || \"Bits\"::text) || \"Code\""),
+            (x => x.Bits + "1" + x.Papers.J, "(\"Bits\"::text || '1') || (\"Papers\" -> 'J')"),
+            // The bytes are none.
+            (x => x.Data + "1" + x.Code, "(\"Data\"::text || '1') || \"Code\""));
+
+    /// <summary>
     /// The query over an array and a text column has the array too. Behind a number no query runs, and the number is a text
     /// already, so the array took it as an element: it is cast, and the server takes no such text into an index.
     /// </summary>

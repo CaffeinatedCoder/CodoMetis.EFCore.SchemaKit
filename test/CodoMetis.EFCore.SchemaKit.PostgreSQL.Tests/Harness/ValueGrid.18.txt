@@ -442,10 +442,6 @@ bytea Byte[] | key C + (number + text) [index]: row 5 is "text 7z", and "text \\
 bytea Byte[] | key number + (C + text) [index]: row 1 is "text 7\\xz", and "text \\x00000007z" in the query
 bytea Byte[] | key (text + number) + C [index]: row 5 is "text z7", and "text z7\\x" in the query
 bytea Byte[] | key C + (C + text) [index]: row 1 is "text \\x\\xz", and "text \\xz" in the query
-bytea Byte[] | key N + "a" [index]: is a bytea and no text
-bytea Byte[] | key "a" + N [index]: is a bytea and no text
-bytea Byte[] | key N + "1" [index]: is a bytea and no text
-bytea Byte[] | key "1" + N [index]: is a bytea and no text
 bytea Byte[] | key number + (N + text) [index]: row 1 is "text 7\\xz", and "text \\x00000007z" in the query
 bytea Byte[] | key N + (N + text) [index]: row 1 is "text \\x\\xz", and "text \\xz" in the query
 uuid Guid: every value
@@ -846,17 +842,8 @@ jsonb JsonDocument: every value
 jsonb JsonDocument: joined as jsonb with itself, a literal, a literal in front
 jsonb JsonDocument: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
 jsonb JsonDocument | key C + text [index]: row 5 is "text z", and "text " in the query
-jsonb JsonDocument | key N + "a" [index]: 22P02
-jsonb JsonDocument | key "a" + N [index]: 22P02
-jsonb JsonDocument | key N + "1" [index]: is a jsonb and no text
-jsonb JsonDocument | key "1" + N [index]: is a jsonb and no text
 jsonb JsonElement: every value
 jsonb JsonElement: joined as jsonb with itself, a literal, a literal in front
-jsonb JsonElement | key N + "a" [index]: 22P02
-jsonb JsonElement | key "a" + N [index]: 22P02
-jsonb JsonElement | key N + "1" [index]: row 1 is "jsonb [{\"a\": 1}, 1]", and "text {\"a\": 1}1" in the query
-jsonb JsonElement | key "1" + N [index]: row 1 is "jsonb [1, {\"a\": 1}]", and "text 1{\"a\": 1}" in the query
-jsonb JsonElement | key "1" + (N + text) [index]: row 1 is "text [1, {\"a\": 1}]z", and "text 1{\"a\": 1}z" in the query
 xml String: 1 2 3 4
 xml String: EF Core has no query that runs for C + (C + text), C + C, N + (N + text), N + N
 xml String | C == 1 [index exclusion guard]: 42883
@@ -973,10 +960,6 @@ bit(4) BitArray | key number + (C + text) [index]: serves no query EF Core write
 bit(4) BitArray | key (text + number) + C [index]: serves no query EF Core writes
 bit(4) BitArray | key C + (C + text) [index]: serves no query EF Core writes
 bit(4) BitArray | key "1" + (C + text) [index]: serves no query EF Core writes
-bit(4) BitArray | key N + "a" [index]: 22P02
-bit(4) BitArray | key "a" + N [index]: 22P02
-bit(4) BitArray | key N + "1" [index]: is a bit varying and no text
-bit(4) BitArray | key "1" + N [index]: is a bit varying and no text
 bit(4) BitArray | key N + (N + text) [index]: serves no query EF Core writes
 bit varying BitArray: every value
 bit varying BitArray: joined as bit varying with itself, a literal, a literal in front
@@ -985,10 +968,6 @@ bit varying BitArray | key C + text [index]: row 6 is "text z", and "text " in t
 bit varying BitArray | key text + C [index]: serves no query EF Core writes
 bit varying BitArray | key C + (number + text) [index]: serves no query EF Core writes
 bit varying BitArray | key (text + number) + C [index]: serves no query EF Core writes
-bit varying BitArray | key N + "a" [index]: 22P02
-bit varying BitArray | key "a" + N [index]: 22P02
-bit varying BitArray | key N + "1" [index]: is a bit varying and no text
-bit varying BitArray | key "1" + N [index]: is a bit varying and no text
 point NpgsqlPoint: every value
 point NpgsqlPoint | C == 1 [index exclusion guard]: 42883
 point NpgsqlPoint | C == 2 [index exclusion guard]: 42883
@@ -1059,10 +1038,6 @@ tsvector NpgsqlTsVector | key text + C [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key C + (number + text) [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key (text + number) + C [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key C + (C + text) [index]: row 1 is "text 'cat' 'dog':2'cat' 'dog':2z", and "text 'cat' 'dog':2,4z" in the query
-tsvector NpgsqlTsVector | key N + "a" [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key "a" + N [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key N + "1" [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key "1" + N [index]: is a tsvector and no text
 tsvector NpgsqlTsVector | key N + (N + text) [index]: row 1 is "text 'cat' 'dog':2'cat' 'dog':2z", and "text 'cat' 'dog':2,4z" in the query
 tsquery NpgsqlTsQuery: every value
 tsquery NpgsqlTsQuery: joined as tsquery with itself, a literal, a literal in front
@@ -1071,10 +1046,6 @@ tsquery NpgsqlTsQuery | key C + text [index]: row 3 is "text z", and "text " in 
 tsquery NpgsqlTsQuery | key text + C [index]: serves no query EF Core writes
 tsquery NpgsqlTsQuery | key C + (number + text) [index]: serves no query EF Core writes
 tsquery NpgsqlTsQuery | key (text + number) + C [index]: serves no query EF Core writes
-tsquery NpgsqlTsQuery | key N + "a" [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key "a" + N [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key N + "1" [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key "1" + N [index]: is a tsquery and no text
 oid UInt32: every value
 xid UInt32: every value
 xid UInt32 | C == 3 [index exclusion guard]: 42883
@@ -1624,15 +1595,15 @@ integer[] Int32[] | key C + (C + text) [index]: 42P17
 integer[] Int32[] | key "1" + (C + text) [index]: 42P17
 integer[] Int32[] | key N + text [index]: 42883, as the query is
 integer[] Int32[] | key text + N [index]: 42883, as the query is
-integer[] Int32[] | key N + "a" [index]: 22P02
-integer[] Int32[] | key "a" + N [index]: 22P02
-integer[] Int32[] | key N + "1" [index]: 22P02
-integer[] Int32[] | key "1" + N [index]: 22P02
+integer[] Int32[] | key N + "a" [index]: 42P17
+integer[] Int32[] | key "a" + N [index]: 42P17
+integer[] Int32[] | key N + "1" [index]: 42P17
+integer[] Int32[] | key "1" + N [index]: 42P17
 integer[] Int32[] | key N + (number + text) [index]: 42P17
-integer[] Int32[] | key number + (N + text) [index]: 42883
+integer[] Int32[] | key number + (N + text) [index]: 42P17
 integer[] Int32[] | key (text + number) + N [index]: 42883, as the query is
-integer[] Int32[] | key N + (N + text) [index]: 42883, as the query is
-integer[] Int32[] | key "1" + (N + text) [index]: 22P02
+integer[] Int32[] | key N + (N + text) [index]: 42P17
+integer[] Int32[] | key "1" + (N + text) [index]: 42P17
 bigint[] Int64[]: every value
 bigint[] Int64[]: joined as bigint[] with itself, a literal, a literal in front, a number, a number in front
 bigint[] Int64[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1649,15 +1620,15 @@ bigint[] Int64[] | key C + (C + text) [index]: 42P17
 bigint[] Int64[] | key "1" + (C + text) [index]: 42P17
 bigint[] Int64[] | key N + text [index]: 42883, as the query is
 bigint[] Int64[] | key text + N [index]: 42883, as the query is
-bigint[] Int64[] | key N + "a" [index]: 22P02
-bigint[] Int64[] | key "a" + N [index]: 22P02
-bigint[] Int64[] | key N + "1" [index]: 22P02
-bigint[] Int64[] | key "1" + N [index]: 22P02
+bigint[] Int64[] | key N + "a" [index]: 42P17
+bigint[] Int64[] | key "a" + N [index]: 42P17
+bigint[] Int64[] | key N + "1" [index]: 42P17
+bigint[] Int64[] | key "1" + N [index]: 42P17
 bigint[] Int64[] | key N + (number + text) [index]: 42P17
-bigint[] Int64[] | key number + (N + text) [index]: 42883
+bigint[] Int64[] | key number + (N + text) [index]: 42P17
 bigint[] Int64[] | key (text + number) + N [index]: 42883, as the query is
-bigint[] Int64[] | key N + (N + text) [index]: 42883, as the query is
-bigint[] Int64[] | key "1" + (N + text) [index]: 22P02
+bigint[] Int64[] | key N + (N + text) [index]: 42P17
+bigint[] Int64[] | key "1" + (N + text) [index]: 42P17
 ltree[] LTree[]: every value
 ltree[] LTree[]: joined as ltree[] with itself, a literal, a literal in front
 ltree[] LTree[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1675,14 +1646,14 @@ text[] String[] | key number + (C + text) [index]: 42P17
 text[] String[] | key (text + number) + C [index]: 42P17
 text[] String[] | key C + (C + text) [index]: 42P17
 text[] String[] | key "1" + (C + text) [index]: 42P17
-text[] String[] | key N + "a" [index]: 22P02
-text[] String[] | key "a" + N [index]: 22P02
-text[] String[] | key N + "1" [index]: 22P02
-text[] String[] | key "1" + N [index]: 22P02
+text[] String[] | key N + "a" [index]: 42P17
+text[] String[] | key "a" + N [index]: 42P17
+text[] String[] | key N + "1" [index]: 42P17
+text[] String[] | key "1" + N [index]: 42P17
 text[] String[] | key N + (number + text) [index]: 42P17
-text[] String[] | key number + (N + text) [index]: is a text[] and no text
+text[] String[] | key number + (N + text) [index]: 42P17
 text[] String[] | key N + (N + text) [index]: 42P17
-text[] String[] | key "1" + (N + text) [index]: 22P02
+text[] String[] | key "1" + (N + text) [index]: 42P17
 citext[] String[]: every value
 citext[] String[]: joined as citext[] with itself, a literal, a literal in front
 citext[] String[]: joined as text[] with a text, a text in front
@@ -1698,14 +1669,14 @@ citext[] String[] | key number + (C + text) [index]: 42P17
 citext[] String[] | key (text + number) + C [index]: 42P17
 citext[] String[] | key C + (C + text) [index]: 42P17
 citext[] String[] | key "1" + (C + text) [index]: 42P17
-citext[] String[] | key N + "a" [index]: 22P02
-citext[] String[] | key "a" + N [index]: 22P02
-citext[] String[] | key N + "1" [index]: 22P02
-citext[] String[] | key "1" + N [index]: 22P02
+citext[] String[] | key N + "a" [index]: 42P17
+citext[] String[] | key "a" + N [index]: 42P17
+citext[] String[] | key N + "1" [index]: 42P17
+citext[] String[] | key "1" + N [index]: 42P17
 citext[] String[] | key N + (number + text) [index]: 42P17
-citext[] String[] | key number + (N + text) [index]: is a text[] and no text
+citext[] String[] | key number + (N + text) [index]: 42P17
 citext[] String[] | key N + (N + text) [index]: 42P17
-citext[] String[] | key "1" + (N + text) [index]: 22P02
+citext[] String[] | key "1" + (N + text) [index]: 42P17
 uuid[] Guid[]: every value
 uuid[] Guid[]: joined as uuid[] with itself, a literal, a literal in front
 uuid[] Guid[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1722,15 +1693,15 @@ uuid[] Guid[] | key C + (C + text) [index]: 42P17
 uuid[] Guid[] | key "1" + (C + text) [index]: 42P17
 uuid[] Guid[] | key N + text [index]: 42883, as the query is
 uuid[] Guid[] | key text + N [index]: 42883, as the query is
-uuid[] Guid[] | key N + "a" [index]: 22P02, as the query is
-uuid[] Guid[] | key "a" + N [index]: 22P02, as the query is
-uuid[] Guid[] | key N + "1" [index]: 22P02, as the query is
-uuid[] Guid[] | key "1" + N [index]: 22P02, as the query is
+uuid[] Guid[] | key N + "a" [index]: 42P17
+uuid[] Guid[] | key "a" + N [index]: 42P17
+uuid[] Guid[] | key N + "1" [index]: 42P17
+uuid[] Guid[] | key "1" + N [index]: 42P17
 uuid[] Guid[] | key N + (number + text) [index]: 42P17
-uuid[] Guid[] | key number + (N + text) [index]: 42883
+uuid[] Guid[] | key number + (N + text) [index]: 42P17
 uuid[] Guid[] | key (text + number) + N [index]: 42883, as the query is
-uuid[] Guid[] | key N + (N + text) [index]: 42883, as the query is
-uuid[] Guid[] | key "1" + (N + text) [index]: 22P02, as the query is
+uuid[] Guid[] | key N + (N + text) [index]: 42P17
+uuid[] Guid[] | key "1" + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[]: every value
 daterange[] NpgsqlRange<DateOnly>[]: joined as daterange[] with itself, a literal, a literal in front
 daterange[] NpgsqlRange<DateOnly>[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1757,15 +1728,15 @@ daterange[] NpgsqlRange<DateOnly>[] | key C + (C + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key "1" + (C + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key N + text [index]: 42883, as the query is
 daterange[] NpgsqlRange<DateOnly>[] | key text + N [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key N + "a" [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key "a" + N [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key N + "1" [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key "1" + N [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + "a" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "a" + N [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key N + "1" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + N [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key N + (number + text) [index]: 42P17
-daterange[] NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key (text + number) + N [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | literal 2 [select]: is [[01/02/2026,02/02/2026)], as the parameter is
 daterange[] NpgsqlRange<DateOnly>[] | literal 3 [select]: is [[01/02/2026,02/02/2026), [01/01/1753,01/02/2026)], as the parameter is
 point[] NpgsqlPoint[]: every value
@@ -1814,15 +1785,15 @@ point[] NpgsqlPoint[] | key C + (C + text) [index]: 42P17
 point[] NpgsqlPoint[] | key "1" + (C + text) [index]: 42P17
 point[] NpgsqlPoint[] | key N + text [index]: 42883, as the query is
 point[] NpgsqlPoint[] | key text + N [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key N + "a" [index]: 22P02
-point[] NpgsqlPoint[] | key "a" + N [index]: 22P02
-point[] NpgsqlPoint[] | key N + "1" [index]: 22P02
-point[] NpgsqlPoint[] | key "1" + N [index]: 22P02
+point[] NpgsqlPoint[] | key N + "a" [index]: 42P17
+point[] NpgsqlPoint[] | key "a" + N [index]: 42P17
+point[] NpgsqlPoint[] | key N + "1" [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + N [index]: 42P17
 point[] NpgsqlPoint[] | key N + (number + text) [index]: 42P17
-point[] NpgsqlPoint[] | key number + (N + text) [index]: 42883
+point[] NpgsqlPoint[] | key number + (N + text) [index]: 42P17
 point[] NpgsqlPoint[] | key (text + number) + N [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key N + (N + text) [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key "1" + (N + text) [index]: 22P02
+point[] NpgsqlPoint[] | key N + (N + text) [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + (N + text) [index]: 42P17
 json[] String[]: 1 2
 json[] String[]: joined as json[] with itself, a literal, a literal in front
 json[] String[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1864,15 +1835,15 @@ json[] String[] | key C + (C + text) [index]: 42P17
 json[] String[] | key "1" + (C + text) [index]: 42P17
 json[] String[] | key N + text [index]: 42883, as the query is
 json[] String[] | key text + N [index]: 42883, as the query is
-json[] String[] | key N + "a" [index]: 22P02
-json[] String[] | key "a" + N [index]: 22P02
-json[] String[] | key N + "1" [index]: 22P02
-json[] String[] | key "1" + N [index]: 22P02
+json[] String[] | key N + "a" [index]: 42P17
+json[] String[] | key "a" + N [index]: 42P17
+json[] String[] | key N + "1" [index]: 42P17
+json[] String[] | key "1" + N [index]: 42P17
 json[] String[] | key N + (number + text) [index]: 42P17
-json[] String[] | key number + (N + text) [index]: 42883
+json[] String[] | key number + (N + text) [index]: 42P17
 json[] String[] | key (text + number) + N [index]: 42883, as the query is
-json[] String[] | key N + (N + text) [index]: 42883, as the query is
-json[] String[] | key "1" + (N + text) [index]: 22P02
+json[] String[] | key N + (N + text) [index]: 42P17
+json[] String[] | key "1" + (N + text) [index]: 42P17
 hstore Dictionary<String, String>: every value
 hstore Dictionary<String, String>: joined as hstore with itself, a literal, a literal in front
 hstore Dictionary<String, String>: EF Core has no query that runs for C + "a", "a" + C, C + "1", "1" + C, number + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), "1" + (N + text)
@@ -1881,12 +1852,7 @@ hstore Dictionary<String, String> | key text + C [index]: serves no query EF Cor
 hstore Dictionary<String, String> | key C + (number + text) [index]: row 4 is "text 7z", and "text " in the query
 hstore Dictionary<String, String> | key (text + number) + C [index]: serves no query EF Core writes
 hstore Dictionary<String, String> | key C + (C + text) [index]: row 2 is "text \"a\"=>\"1\", \"b\"=>\"it's\"\"a\"=>\"1\", \"b\"=>\"it's\"z", and "text \"a\"=>\"1\", \"b\"=>\"it's\"z" in the query
-hstore Dictionary<String, String> | key N + "a" [index]: 42601, as the query is
-hstore Dictionary<String, String> | key "a" + N [index]: 42601
-hstore Dictionary<String, String> | key N + "1" [index]: 42601, as the query is
-hstore Dictionary<String, String> | key "1" + N [index]: 42601
 hstore Dictionary<String, String> | key N + (N + text) [index]: row 2 is "text \"a\"=>\"1\", \"b\"=>\"it's\"\"a\"=>\"1\", \"b\"=>\"it's\"z", and "text \"a\"=>\"1\", \"b\"=>\"it's\"z" in the query
-hstore Dictionary<String, String> | key "1" + (N + text) [index]: 42601
 ltree LTree: every value
 ltree LTree: joined as ltree with itself, a literal, a literal in front, a text, a text in front
 ltree String: 1 2 3
