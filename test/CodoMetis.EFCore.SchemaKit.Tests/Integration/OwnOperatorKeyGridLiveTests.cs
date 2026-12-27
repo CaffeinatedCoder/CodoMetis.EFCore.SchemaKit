@@ -173,8 +173,8 @@ public sealed class OwnOperatorKeyGridLiveTests
                 if (answer != expected && before == expected && !IsRejected(expected)) wrong.Add($"{joined}: {written} is {answer}, and was right");
                 if (answer == expected || IsRejected(answer)) continue;
                 if (answer == before && IsJoinedByAnother(names)) asBefore++;
-                // Behind a member read as JSON that is merged with what stands beside it a JsonElement has the cast of the query (#747).
-                else if (names is [_, _, "Je" or "El" or "Ej"] && names.Take(2).Contains("Json") && JoinedKeys.InTheQuery(context, Expression.Lambda<Func<Trunk, string>>(joined, X)) is { } cast && Answer(cast) == answer) inTheQuery++;
+                // Behind a string that is a jsonb or read as one, and merged with what stands beside it, a JsonElement has the cast of the query (#747, #768).
+                else if (names is [_, _, "Je" or "El" or "Ej"] && names.Take(2).Any(name => name is "Json" or "B") && JoinedKeys.InTheQuery(context, Expression.Lambda<Func<Trunk, string>>(joined, X)) is { } cast && Answer(cast) == answer) inTheQuery++;
                 // The text is an element of the array behind it in EF Core's query too.
                 else if (inFrontOfAnArray && JoinedKeys.InTheQuery(context, Expression.Lambda<Func<Trunk, string>>(joined, X)) is { } query && Answer(query) == answer) inTheQuery++;
                 // C# has no + for a number and what is no string either. With a string behind the two it has, and ArrayKeyGridLiveTests asks the query.
