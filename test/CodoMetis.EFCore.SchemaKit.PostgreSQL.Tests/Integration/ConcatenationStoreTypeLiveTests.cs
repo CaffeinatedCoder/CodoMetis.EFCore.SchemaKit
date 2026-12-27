@@ -309,7 +309,7 @@ public sealed class ConcatenationStoreTypeLiveTests
     /// <summary>
     /// A record (#705): the text of a <c>bytea</c> depends on the session's <c>bytea_output</c>, though PostgreSQL calls the cast
     /// immutable. A unique index over it takes the same bytes twice from a session with another setting, and EF Core's query
-    /// finds the row its own session's text names.
+    /// orders by the text of its own session.
     /// </summary>
     [TestMethod]
     public void A_key_that_joins_bytes_is_their_text_under_the_sessions_bytea_output()
@@ -327,8 +327,9 @@ public sealed class ConcatenationStoreTypeLiveTests
         connection.Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, insert, 2));
         CollectionAssert.AreEqual(new[] { "1" }, connection.Column("SELECT count(DISTINCT \"Data\")::text FROM blobs"));
 
-        // The text EF Core's query compares in each session, over one and the same bytes.
-        var query = context.Set<Blob>().Where(x => x.Id == 1).Select(x => x.Data + x.Code).ToQueryString();
+        // The text EF Core's query orders by in each session, over one and the same bytes. It has no query that reads that text.
+        var ordered = context.Set<Blob>().OrderBy(x => x.Data + x.Code).Select(x => x.Id).ToQueryString();
+        var query   = $"SELECT {ordered[(ordered.IndexOf("ORDER BY ", StringComparison.Ordinal) + 9)..]} FROM blobs AS b WHERE \"Id\" = 1";
         CollectionAssert.AreEqual(new[] { "'\\377z" }, connection.Column(query));
         connection.Execute("SET bytea_output = 'hex'");
         CollectionAssert.AreEqual(new[] { "\\x27ffz" }, connection.Column(query));
