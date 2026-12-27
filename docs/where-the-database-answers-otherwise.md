@@ -158,9 +158,8 @@ is rejected with a message that says how:
   happens for a time beside a `date`, for a fraction a `datetime` rounds, for seconds beside a
   `smalldatetime`, and for more digits than a `datetime2(3)`, `datetimeoffset(3)` or `time(3)` has.
   Two values you may use on purpose are among them: `TimeOnly.MaxValue` beside PostgreSQL's `time`,
-  and `DateTime.MaxValue` beside SQL Server's `date`. A member of a JSON document is not judged: a condition
-  with that noon beside a member you gave the type `date` is about the whole day
-  ([#726](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/726)).
+  and `DateTime.MaxValue` beside SQL Server's `date`. A value beside a member of a
+  JSON document is not rejected. [On PostgreSQL](#on-postgresql) says what happens to it.
 - **A value your column cannot hold,** such as `DateTime.MinValue` beside SQL Server's `datetime`, which
   begins in 1753, 25 hours beside a `time`, or a `DateTimeOffset` with a date beside PostgreSQL's
   `timetz`. Your model fails to build in the same way. So does a `double` nearer to zero than
