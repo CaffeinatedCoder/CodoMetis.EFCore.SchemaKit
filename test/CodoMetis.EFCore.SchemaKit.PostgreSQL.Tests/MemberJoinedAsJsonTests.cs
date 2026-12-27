@@ -7,7 +7,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 /// <summary>
 /// A <c>string</c> member of a JSON document that states <c>json</c> or <c>jsonb</c> (issue 693, decided by the maintainer on
 /// 2026-12-26): it is read as JSON, with the quotes JSON has around a text, in EF Core's query too. Joined it is refused in a
-/// condition and left in a key. <c>MemberJoinedAsJsonLiveTests</c> follows the way out to the rows.
+/// condition and left in a key. <c>OwnOperatorKeyLiveTests</c> follows the way out to the rows.
 /// </summary>
 [TestClass]
 public sealed class MemberJoinedAsJsonTests
@@ -56,6 +56,8 @@ public sealed class MemberJoinedAsJsonTests
         var merged = Refusal(x => x.Doc + x.Papers.J + x.MaybeDoc == "a");
         StringAssert.Contains(merged, "not as texts: 'x.Doc' is stored as jsonb and 'x.MaybeDoc' is stored as jsonb. The");
         StringAssert.Contains(merged, "'x.Papers.J' is stated as json. The");
+        // The columns first, since the way out of the members ends the message.
+        StringAssert.EndsWith(merged, WayOut);
         StringAssert.Contains(Refusal(x => x.Papers.J + x.Papers.K + x.MaybeDoc == "a"), "'x.MaybeDoc' is stored as jsonb.");
 
         foreach (var where in new Expression<Func<Satchel, bool>>[]

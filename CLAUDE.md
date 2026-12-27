@@ -1836,14 +1836,19 @@ what is still missing: `[SchemaFunction]`).
   a widening, where the query has a cast around the inner `COALESCE`.
   **What is no string and has a `||` of its own is cast in a key where the server would join it by that one** (#705,
   rule 4, decided by the maintainer on 2026-12-26, `CastWhatIsJoinedByItsOwn`): a `bytea`, a bit string, a `tsvector`, a
-  `tsquery`, an `hstore` and a `JsonElement` among the first two operands, beside a literal, which took its type, or beside a string stored as
-  the same `jsonb`. In a condition they are refused (#518). Beside a text column the server makes a text of it, EF Core's
-  query is served, and no text moved, a `byte[]`'s four forms among them. An array is cast beside a literal and behind a number,
-  and rejected then (42P17); beside a text it stays the array the query has. Nothing is cast where a string in an `ltree` stands in the
-  concatenation, nor are bits beside a literal of their two digits with a text column behind them: such a key held the text and served
-  the query (`Bits_beside_a_literal_of_their_digits_are_left_where_a_text_column_stands_behind`; the value grid's `bit(4)` found it, on
-  the server alone). `OwnOperatorKeyGridLiveTests` holds it for every operand beside every other, two and three in a row: the key is the text
-  of each joined, or rejected, or joined by another operand's operator as before, and every cast but an array's is needed. **A `string` member stated `json` or `jsonb` is read
+  `tsquery`, an `hstore`, a `JsonDocument` and a `JsonElement` among the first two operands, beside a literal, which took its type. A
+  member of a document too, by `MemberStoreType`, and one stated `json` as a `jsonb`, since `->` makes one of it. Beside a string
+  stored as `jsonb`, or a member read as one, a `JsonElement` alone is cast, as the query casts it; a `JsonDocument` is not, and the
+  key is the query's (#688, `A_JsonDocument_beside_a_jsonb_is_what_the_query_has`). In a condition they are refused (#518).
+  **Only a key that did not hold its lambda's text, or was rejected, may move, and none from rejected to silent.** So three things are left:
+  what stands beside a text column, a `byte[]`'s four forms among them; bits beside a literal of their two digits, and a `bytea`, an
+  `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
+  right, and where a query runs it serves it; the value grid's `bit(4)` found the first on the server alone); and what stands in
+  front of an array or a string in an `ltree`, where the server rejected the operand and would take a text as an element or with a dot
+  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast). An array is cast beside a literal and
+  behind a number, and rejected then (42P17); beside a text it stays the array the query has. `OwnOperatorKeyGridLiveTests` holds
+  it for every operand beside every other, two and three in a row, and asks what each key was without the rule's casts: it is the text
+  of each joined, or rejected, or what it was, and no cast is one the key did not need. **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first

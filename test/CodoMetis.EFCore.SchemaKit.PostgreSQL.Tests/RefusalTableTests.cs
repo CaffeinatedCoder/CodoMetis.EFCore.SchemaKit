@@ -224,8 +224,9 @@ public sealed class RefusalTableTests
             Corrected = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "a", name: "ix")])),
         },
 
-        // And a member of a document that states json, as preview.7 wrote it too (#693).
-        new("SchemaKitStrings.MembersJoinedAsJson", "a condition over a member stated json joined, from preview.7")
+        // And a member of a document that states json (#693). The template is written by hand as this package had it before the
+        // refusal: no published snapshot of the fixtures holds one.
+        new("SchemaKitStrings.MembersJoinedAsJson", "a condition over a member stated json joined, as it was written before")
         {
             Snapshot = () => Leaving.Written(Npgsql, Satchels(m => m.DeclarePostgresUnchecked(
                 [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix", Where = new Predicate(SqlTemplate.FromPlaceholders("({Code} || {Papers.J}) = 'a'")) }]))),

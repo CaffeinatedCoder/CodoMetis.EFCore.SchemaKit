@@ -220,38 +220,64 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     }
 
     // What is no string to C# and has a || of its own is a text by a cast, as it is where it can be null (#705). A literal beside
-    // it took its type, and "Doc" || '1' was the jsonb [{"a": 1}, 1] in an index of a lambda that has {"a": 1}1; a string stored
-    // as the same type was merged with it. The query casts a JsonElement, and runs for none of the others beside a literal.
+    // it took its type, and "Doc" || '1' was the jsonb [{"a": 1}, 1] in an index of a lambda that has {"a": 1}1. A JsonElement
+    // is cast beside a string that is a jsonb too, as the query casts it; a JsonDocument is not, and neither is the key.
     // Beside a text column the server makes a text of it by itself, and the query's key has no cast: it stays as it is, with
     // what stands further back, where there is a text on the left. An array is no text there either, "Text" || "Tags" is a
     // text[] in the query too. Behind a number no query runs, and the number is a text already, so the array is cast. The server
     // takes no array's text into an index (42P17), and rejects what was silent. A text in front of an ltree is joined with a
-    // dot, where the server rejected the operand it was before. And bits joined to a literal of their two digits are the digits
-    // the texts have: a text column behind them makes a text of that, which is right and what the query has, so it stays.
+    // dot, and one in front of an array is an element of it, where the server rejected the operand it was before: there only
+    // a JsonElement is cast, as the query has it.
     private static void CastWhatIsJoinedByItsOwn(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
-        if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")))
+        if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")) || HoldsTheTextAsItIs(operands))
             return;
 
-        var digits = operands.TakeWhile(operand => IsBits(operand) || IsDigits(operand)).Count();
-        if (digits >= 2 && digits < operands.Count && operands[digits] is { IsValue: false } behind && IsText(behind) && !IsReadAsJson(behind))
-            return;
+        var inFrontOfAnArray = operands.Skip(2).Any(operand => !operand.CanBeNull && OwnTypeOf(operand) is AnArray);
 
         // One that can be null is written so already, and stays the same text.
         for (var i = 0; i < 2; i++)
         {
             var (operand, other) = (operands[i], operands[1 - i]);
-            if (operand is { StoreType: { } storeType } && !IsAStringToCSharp(operand) && OwnTypeOf(storeType) is { } type
-                && (IsAStringToCSharp(other) ? other.IsValue || type is "jsonb" && IsReadAsJson(other) || other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type) : type == AnArray))
+            var isJsonElement = operand.Type == typeof(System.Text.Json.JsonElement);
+            if (OwnTypeOf(operand) is not { } type || inFrontOfAnArray && !isJsonElement && type is not AnArray)
+                continue;
+
+            // Beside a string column a member is a text already: the column has a cast itself (#673).
+            if (IsAStringToCSharp(other)
+                    ? other.IsValue || (type is not "jsonb" || isJsonElement)
+                      && (type is "jsonb" && IsReadAsJson(other) || operand.StoreType is not null && other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type))
+                    : type is AnArray)
                 written[i] = Text(operand);
         }
+    }
 
-        static bool IsBits(SpelledOperand operand) => operand is { CanBeNull: false, StoreType: { } storeType } && !IsAStringToCSharp(operand) && OwnTypeOf(storeType) is "bit" or "bit varying";
+    // Beside a literal that adds nothing but its own characters the operator of the type makes what the texts are joined to,
+    // and a text column behind them makes a text of that. Such a key was right, and what the query has where one runs, so it
+    // stays: bits beside a literal of their two digits, however many, and one of the others beside the empty text.
+    private static bool HoldsTheTextAsItIs(IReadOnlyList<SpelledOperand> operands)
+    {
+        var digits = operands.TakeWhile(operand => IsBits(operand) || IsLiteralOf(operand, digit => digit is '0' or '1')).ToList();
+        var empty  = operands.TakeWhile(operand => IsLeftByTheEmptyText(operand) || IsLiteralOf(operand, _ => false)).ToList();
+        return IsATextBehind(digits.Count) || empty.Count(IsLeftByTheEmptyText) == 1 && IsATextBehind(empty.Count);
 
-        static bool IsDigits(SpelledOperand operand) => operand.IsValue && IsAStringToCSharp(operand) && operand.Sql.Trim('\'').All(digit => digit is '0' or '1');
+        bool IsATextBehind(int count) => count >= 2 && count < operands.Count && operands[count] is { IsValue: false } behind && IsText(behind) && !IsReadAsJson(behind);
 
-        static string? OwnTypeOf(string storeType)
-            => storeType.EndsWith(AnArray, StringComparison.Ordinal) ? AnArray : HasItsOwnToCSharp.FirstOrDefault(type => PgKeyTypes.IsNamed(storeType, type));
+        static bool IsBits(SpelledOperand operand) => !operand.CanBeNull && OwnTypeOf(operand) is "bit" or "bit varying";
+
+        static bool IsLeftByTheEmptyText(SpelledOperand operand) => !operand.CanBeNull && OwnTypeOf(operand) is "bytea" or "tsvector" or "tsquery" or "hstore";
+
+        // All of its characters, so the empty text too. The quotes around it are not among them.
+        static bool IsLiteralOf(SpelledOperand operand, Func<char, bool> character) => operand.IsValue && IsAStringToCSharp(operand) && operand.Sql[1..^1].All(character);
+    }
+
+    // By what the server is handed: a member of a document that is stated json is read as a jsonb.
+    private static string? OwnTypeOf(SpelledOperand operand)
+    {
+        if (IsAStringToCSharp(operand) || (operand.StoreType ?? (NpgsqlSchemaDialect.IsReadAsJson(operand.MemberStoreType) ? "jsonb" : operand.MemberStoreType)) is not { } storeType)
+            return null;
+
+        return storeType.EndsWith(AnArray, StringComparison.Ordinal) ? AnArray : HasItsOwnToCSharp.FirstOrDefault(type => PgKeyTypes.IsNamed(storeType, type));
     }
 
     private const string AnArray = "[]";

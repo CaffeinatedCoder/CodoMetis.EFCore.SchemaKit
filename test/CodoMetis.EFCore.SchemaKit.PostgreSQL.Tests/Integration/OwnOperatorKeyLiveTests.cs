@@ -20,18 +20,24 @@ public sealed class OwnOperatorKeyLiveTests
 {
     private static NpgsqlConnection Satchels(LiveDatabase database, params Satchel[] rows)
     {
-        using var context = new SatchelContext(_ => [], database.ConnectionString);
+        using var context = new SatchelContext(_ => [], database.ConnectionString, saving: true);
         context.Database.EnsureCreated();
         context.AddRange(rows);
         context.SaveChanges();
-        return database.Open();
+        var connection = database.Open();
+        connection.Execute("""UPDATE satchels SET "Papers" = "Papers" || '{"Bits": "110", "Body": {"c": 3}, "Text": [4]}'""");
+        return connection;
     }
 
 #pragma warning disable CS0618 // The two words are parsed right.
     private static Satchel Full(int id) => new()
     {
         Id = id, Data = [0x27, 0xff], Bits = new BitArray([true, false, true]), Body = JsonElement.Parse("{\"a\": 1}"), Words = NpgsqlTsVector.Parse("'cat' 'dog':2"), Pairs = new() { ["k"] = "v" }, Tags = ["p", "q"],
-        Doc = "[1]", Path = "a.b", Code = "z", Total = 5, Papers = new() { Plain = "p", J = "w", K = "k", Xml = "<x/>", Slip = new() { J = "s" } },
+        Sheet = JsonDocument.Parse("{\"b\": 2}"), Doc = "[1]", Path = "a.b", Code = "z", Total = 5,
+        Papers = new()
+        {
+            Plain = "p", J = "w", K = "k", Xml = "<x/>", Slip = new() { J = "s" }, Data = [0x27, 0xff],
+        },
     };
 #pragma warning restore CS0618
 
@@ -47,6 +53,11 @@ public sealed class OwnOperatorKeyLiveTests
             (x => x.Asked + "1", "'a'1"), (x => "a" + x.Asked, "a'a'"), (x => "1" + (x.Asked + x.Code), "1'a'z"),
             (x => x.Pairs + "1", "\"k\"=>\"v\"1"), (x => "a" + x.Pairs, "a\"k\"=>\"v\""), (x => "1" + (x.Pairs + x.Code), "1\"k\"=>\"v\"z"),
             (x => x.Body + "1", "{\"a\": 1}1"), (x => "a" + x.Body, "a{\"a\": 1}"), (x => "1" + (x.Body + x.Code), "1{\"a\": 1}z"), (x => x.Body + x.Doc, "{\"a\": 1}[1]"),
+            // A member of a document (#705), and a JsonDocument.
+            (x => x.Papers.Data + "1", "\\x27ff1"), (x => x.Papers.Bits + "1", "1101"), (x => x.Papers.Body + "1", "{\"c\": 3}1"), (x => "1" + (x.Papers.Text + x.Code), "1[4]z"), (x => x.Papers.Body + x.Papers.J, "{\"c\": 3}\"w\""),
+            (x => x.Sheet + "1", "{\"b\": 2}1"),
+            // Without a cast: the empty text adds nothing.
+            (x => x.Data + "" + x.Code, "\\x27ffz"), (x => x.Pairs + "" + x.Code, "\"k\"=>\"v\"z"), (x => x.Words + "" + x.Code, "'cat' 'dog':2z"), (x => x.Asked + "" + x.Code, "'a'z"), (x => x.Papers.Data + "" + x.Code, "\\x27ffz"),
         ];
 
         using var database = new LiveDatabase();
@@ -60,21 +71,24 @@ public sealed class OwnOperatorKeyLiveTests
             Assert.AreEqual("text " + holds, connection.Column($"SELECT concat(pg_typeof({stored}), ' ', {stored}) FROM satchels").Single(), key.ToString());
             Assert.IsTrue(Uses(connection, $"SELECT \"Id\" FROM satchels WHERE {context.Key("ix_key")} = 'a'"), key.ToString());
 
-            // A JsonElement alone has a query beside a literal.
-            if (key.ToString().Contains("x.Body", StringComparison.Ordinal))
+            // A JsonElement alone has a query beside a literal, and an hstore beside the empty one.
+            if (key.ToString() is var text && (text.Contains(".Body", StringComparison.Ordinal) || text.Contains("x.Papers.Text", StringComparison.Ordinal) || text.Contains("x.Pairs + \"\"", StringComparison.Ordinal)))
                 Assert.IsTrue(Uses(connection, context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString()), key.ToString());
             connection.Execute("DROP INDEX ix_key");
         }
     }
 
-    /// <summary>The keys over a <c>byte[]</c> beside a text column, which stay as they are written, serve EF Core's query.</summary>
+    /// <summary>
+    /// The keys over a <c>byte[]</c> beside a text column, which stay as they are written, serve EF Core's query, and so do those over a
+    /// <c>JsonDocument</c> beside a string in a <c>jsonb</c>, which the query merges too (#688).
+    /// </summary>
     [TestMethod]
-    public void Over_bytes_beside_a_text_column_the_index_serves_the_query_EF_Core_writes()
+    public void What_stays_as_it_is_written_serves_the_query_EF_Core_writes()
     {
         using var database = new LiveDatabase();
         using var connection = Satchels(database, Full(1));
         connection.Execute("SET enable_seqscan = off; SET enable_bitmapscan = off");
-        foreach (var key in new Expression<Func<Satchel, string>>[] { x => x.Data + x.Code, x => x.Code + x.Data, x => x.Data + (x.Total + x.Code), x => x.Code + x.Total + x.Data })
+        foreach (var key in new Expression<Func<Satchel, string>>[] { x => x.Data + x.Code, x => x.Code + x.Data, x => x.Data + (x.Total + x.Code), x => x.Code + x.Total + x.Data, x => x.Doc + x.Sheet, x => x.Sheet + (x.Doc + x.Code), x => x.Papers.J + x.Sheet })
         {
             using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix_key")], database.ConnectionString);
             connection.Execute(context.Statements().Single(sql => sql.Contains("INDEX ix_key ", StringComparison.Ordinal)));

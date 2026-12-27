@@ -19,7 +19,9 @@ public sealed class Satchel
     public byte[] Data { get; set; } = [];
     public byte[]? MaybeData { get; set; }
     public BitArray Bits { get; set; } = new(0);
+    public BitArray? MaybeBits { get; set; }
     public JsonElement Body { get; set; }
+    public JsonDocument Sheet { get; set; } = JsonDocument.Parse("{}");
     public NpgsqlTsVector Words { get; set; } = NpgsqlTsVector.Empty;
     public NpgsqlTsQuery Asked { get; set; } = new NpgsqlTsQueryLexeme("a");
     public Dictionary<string, string> Pairs { get; set; } = [];
@@ -50,6 +52,12 @@ public sealed class SatchelPapers
     /// <summary>Stated <c>xml</c>, and read as a text.</summary>
     public string Xml { get; set; } = "";
     public SatchelSlip Slip { get; set; } = new();
+    public byte[] Data { get; set; } = [];
+    public BitArray Bits { get; set; } = new(0);
+    public JsonElement Body { get; set; } = JsonElement.Parse("{}");
+
+    /// <summary>Stated <c>json</c>, and read as a <c>jsonb</c> all the same.</summary>
+    public JsonElement Text { get; set; } = JsonElement.Parse("{}");
 }
 
 public sealed class SatchelSlip
@@ -59,12 +67,13 @@ public sealed class SatchelSlip
 }
 
 /// <summary>The satchels with what is declared on them: a model for each context.</summary>
-public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDeclaration<Satchel>>> declare, string? connection = null, bool guarded = false, string stated = "json") : DbContext
+public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDeclaration<Satchel>>> declare, string? connection = null, bool guarded = false, string stated = "json", bool saving = false) : DbContext
 {
     public static void Columns(ModelBuilder modelBuilder, string stated = "json") => modelBuilder.Entity<Satchel>(satchel =>
     {
         satchel.ToTable("satchels").Property(x => x.Id).ValueGeneratedNever();
         satchel.Property(x => x.Bits).HasColumnType("bit varying");
+        satchel.Property(x => x.MaybeBits).HasColumnType("bit varying");
         satchel.Property(x => x.Doc).HasColumnType("jsonb");
         satchel.Property(x => x.MaybeDoc).HasColumnType("jsonb");
         satchel.Property(x => x.Path).HasColumnType("ltree");
@@ -76,6 +85,8 @@ public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDecl
             papers.Property(x => x.K).HasColumnType("jsonb");
             papers.Property(x => x.Nj).HasColumnType("json");
             papers.Property(x => x.Xml).HasColumnType("xml");
+            papers.Property(x => x.Bits).HasColumnType("bit varying");
+            papers.Property(x => x.Text).HasColumnType("json");
             papers.ComplexProperty(x => x.Slip, slip => slip.Property(x => x.J).HasColumnType("json"));
         });
     });
@@ -88,6 +99,8 @@ public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDecl
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         Columns(modelBuilder, stated);
+        // EF Core has nothing that writes these two types into a document, and fails on them in SaveChanges.
+        if (saving) modelBuilder.Entity<Satchel>().ComplexProperty(x => x.Papers, papers => papers.Ignore(x => x.Bits).Ignore(x => x.Body).Ignore(x => x.Text));
         modelBuilder.HasPostgresExtension("hstore").HasPostgresExtension("ltree");
         if (guarded) modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
         modelBuilder.Entity<Satchel>().DeclarePostgres(pg => [.. declare(pg)]);
