@@ -139,17 +139,21 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\""),
             (x => x.Doc + letter, "\"Doc\" || '9'"));
 
-        foreach (var (key, written) in new (Expression<Func<Paper, string>>, string)[]
+        foreach (var (doc, key, written) in new (string, Expression<Func<Paper, string>>, string)[]
                  {
-                     (x => x.Code + (object)x.Other, "({Code} || {Other})"), (x => (object)x.Other + x.Code, "({Other} || {Code})"), (x => x.Code + (object)x.Other + (object)x.Doc, "(({Code} || {Other}) || {Doc})"),
-                     (x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), (x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other} || {Doc}) || {Doc})"),
-                     (x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other} || '1') || {Doc}) || {Code})"), (x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                     ("jsonb", x => x.Code + (object)x.Other, "({Code} || {Other})"), ("jsonb", x => (object)x.Other + x.Code, "({Other} || {Code})"), ("jsonb", x => x.Code + (object)x.Other + (object)x.Doc, "(({Code} || {Other}) || {Doc})"),
+                     // One that can be null is a text already, an ltree as well.
+                     ("jsonb", x => x.Code + (object?)x.Maybe + (object)x.Other, "(({Code} || coalesce({Maybe}::text, '')) || {Other})"),
+                     ("jsonb", x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), ("jsonb", x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other} || {Doc}) || {Doc})"),
+                     ("jsonb", x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other} || '1') || {Doc}) || {Code})"), ("jsonb", x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                     ("ltree", x => (object)x.Other + (x.Code + (object)x.Doc), "(({Other}::text || {Code}) || {Doc}::text)"),
                  })
         {
             using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), m => m.Entity<Paper>(paper =>
             {
-                paper.Property(x => x.Doc).HasColumnType("jsonb");
+                paper.Property(x => x.Doc).HasColumnType(doc);
                 paper.Property(x => x.Other).HasColumnType("ext.path");
+                paper.Property(x => x.Maybe).HasColumnType("ltree");
                 paper.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
             }));
             Assert.AreEqual(written, ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString(), key.ToString());
@@ -184,6 +188,8 @@ public sealed class CastInTheQueryKeyTests
     public void An_array_the_lambda_casts_to_object_leaves_the_key_as_it_was()
         => Hold(
             (x => x.Code + x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\"::text"),
+            // The query over an hstore joins no text to it, and the server rejects the key as before (#727).
+            (x => x.Pairs + ((object)x.Page + x.Code) + x.Tags, "((\"Pairs\" || \"Page\") || \"Code\") || \"Tags\""),
             (x => x.Code + (object)x.Tags, "\"Code\" || \"Tags\""),
             (x => x.Code + (object)x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\""),
             (x => x.Code + (object)x.Path + (object)x.Tags, "(\"Code\" || \"Path\") || \"Tags\""));

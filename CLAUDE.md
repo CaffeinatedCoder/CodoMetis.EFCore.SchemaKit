@@ -1956,9 +1956,10 @@ what is still missing: `[SchemaFunction]`).
   text too, so that one always has it. Which operands the query casts is the kernel's to say, `SpelledOperand.IsCastInTheQuery`, since only the lambda's groups show it:
   what is boxed or converted by hand has no type mapping and takes that of what it is joined to, a text beside a string and that one's type beside a class the lambda does
   not convert, `"Total"::bytea`, or no cast where the two are stored alike, `x.Sheet + x.Doc + (object)x.Doc`; a type of a stated length, a `varchar(20)` or a `bit(4)`, gives way to
-  the one beside it (`An_operand_of_a_key_says_whether_the_query_casts_it_to_a_text`). The compiler writes no conversion of a class that the lambda does not state, so
+  the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
   `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
-  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows; alone a domain over an `ltree` that the lambda converts is written as it was, a record (`A_key_that_moves_has_every_cast_of_the_query`).
+  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows; alone a domain over an `ltree` that the lambda converts is written as it was (#769), and so is a character or a
+  number beside merged `jsonb` columns without either (#768; `A_key_that_moves_has_every_cast_of_the_query`).
   In front of an array the rule of #727 decides, and an array converted by hand leaves the key as it was, both #756's. `CastInTheQueryKeyGridLiveTests` holds it for
   every operand beside every other, two and three in a row: a key moved only where the server rejected it or its index served no query, by the planner's word, and holds what the query has, or C#'s text where that is what #706 keeps.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
