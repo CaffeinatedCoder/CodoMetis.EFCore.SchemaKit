@@ -71,7 +71,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (body is null)
                 continue;
 
-            var check = new Check(lambda.Symbol.Parameters[0], spelling, context.Compilation, context.ReportDiagnostic);
+            var isReported = false;
+            var check = new Check(lambda.Symbol.Parameters[0], spelling, context.Compilation, Report);
             if (condition)
             {
                 check.Condition(body);
@@ -85,8 +86,17 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             if (!RoleRules.Check(role, lambda.Symbol.Parameters[0], body, context.ReportDiagnostic))
             {
                 check.Translated(body, condition);
-                if (!condition)
+
+                // Said only where nothing else is: a lambda with a method outside the tables is refused for that,
+                // and what is left of it is read once that is gone (#755).
+                if (!condition && !isReported)
                     check.KeyReadsTheRow(body);
+            }
+
+            void Report(Diagnostic diagnostic)
+            {
+                isReported = true;
+                context.ReportDiagnostic(diagnostic);
             }
         }
     }

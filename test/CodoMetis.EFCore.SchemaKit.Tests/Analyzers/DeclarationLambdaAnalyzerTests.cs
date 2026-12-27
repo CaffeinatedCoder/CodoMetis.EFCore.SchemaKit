@@ -641,6 +641,33 @@ public sealed class DeclarationLambdaAnalyzerTests
     }
 
     /// <summary>
+    /// A key whose <c>??</c> ends at a value has the words of its own descriptor under <c>SK2019</c>, and one error: where
+    /// another rule refuses the lambda, or a role takes a property alone, that is what is said (#755).
+    /// </summary>
+    [TestMethod]
+    [DataRow("(\"PostgreSQL\")", "\"s\" ?? x.Other", "SK2019", "a ?? ends at its first operand that is not null, and the property behind it is never read. Drop the value in front of the property, or write it behind the property")]
+    [DataRow("(\"PostgreSQL\")", "\"b\" + (\"s\" ?? x.Other)", "SK2019", "If one value for every row is meant, write a value alone (x => 1).")]
+    [DataRow("(\"PostgreSQL\")", "(\"s\" ?? x.Other)!.ToUpperInvariant()", "SK2005", "ToUpperInvariant")]
+    [DataRow("(\"PostgreSQL\")", "(\"s\" ?? x.Other) == \"a\"", "SK2019", "has no translation in a declaration where a value stands")]
+    [DataRow("(\"PostgreSQL\", Role = \"Path\")", "\"s\" ?? x.Other", "SK2012", "is more than one property")]
+    public async Task A_key_whose_coalesce_ends_at_a_value_is_reported_once_and_in_its_own_words(string marker, string key, string id, string words)
+    {
+        var source = string.Join("\n",
+            "#nullable enable",
+            "using System; using System.Linq.Expressions;",
+            "namespace CodoMetis.EFCore.SchemaKit { [AttributeUsage(AttributeTargets.Parameter)] internal sealed class DeclarationLambdaAttribute(string spelling) : Attribute { public string? Role { get; set; } } }",
+            $"namespace Consumer {{ using CodoMetis.EFCore.SchemaKit; {NullModel}",
+            "public static class Rows {",
+            $"static LambdaExpression E<T>([DeclarationLambda{marker}] Expression<Func<Texts, T>> e) => e;",
+            $"public static LambdaExpression Row() => E(x => {key});",
+            "} }");
+
+        var diagnostics = await Analyzed(source);
+        Assert.AreEqual(id, string.Join(",", diagnostics.Select(d => d.Id)));
+        StringAssert.Contains(diagnostics.Single().GetMessage(System.Globalization.CultureInfo.InvariantCulture), words);
+    }
+
+    /// <summary>
     /// Each refusal of a filter's form has its own id, as the issue lists them: an OR, something
     /// computed, two properties, a value first; and a lambda that is more than a path is
     /// <c>SK2012</c>. Reported once, on the part that is refused.

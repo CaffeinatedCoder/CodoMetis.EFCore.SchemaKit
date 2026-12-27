@@ -78,6 +78,19 @@ public sealed class PgIndexDeclarationTests
 
         var refusal = Assert.ThrowsExactly<ArgumentException>(() => Pg.BTree(x => x.RoleId, include: [x => x.Note!.ToLower()]));
         StringAssert.Contains(refusal.Message, "x => x.Note.ToLower()");
+
+        // And what the kernel refuses as a key too, whose own words say what a key may be instead (#755).
+        var note = "none";
+        Refused(x => note ?? x.Note);
+        Refused(x => 1);
+        Refused(x => x.Note!.Normalize());
+
+        static void Refused(System.Linq.Expressions.Expression<Func<RoleGrant, object?>> include)
+        {
+            var refusal = Assert.ThrowsExactly<ArgumentException>(() => Pg.BTree(x => x.RoleId, include: [include]));
+            StringAssert.StartsWith(refusal.Message, "include: takes properties");
+            Assert.AreEqual("include", refusal.ParamName);
+        }
     }
 
     /// <summary>The translator's refusal reaches the declaration: nothing is stored that no SQL was written for.</summary>
