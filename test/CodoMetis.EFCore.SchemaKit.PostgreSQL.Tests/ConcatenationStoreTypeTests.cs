@@ -145,12 +145,11 @@ public sealed class ConcatenationStoreTypeTests
     {
         (Expression<Func<Letter, string>> Key, string Written)[] rows =
         [
-            // Two jsonb are one type, also where one is a JsonElement to C#.
-            (x => x.Doc + x.Body, "({Doc} || {Body})"),
-            (x => x.Doc + (x.Body + x.Code), "(({Doc} || {Body}) || {Code})"),
-            (x => x.Body + (x.Doc + x.Code), "(({Body} || {Doc}) || {Code})"),
+            // Two jsonb are one type. One that is a JsonElement to C# is cast (#705, OwnOperatorKeyTests).
+            (x => x.Doc + x.Doc, "({Doc} || {Doc})"),
+            (x => x.Doc + (x.Doc + x.Code), "(({Doc} || {Doc}) || {Code})"),
 
-            // A member of a document is read as a text, whatever type it states.
+            // A member of a document is read as a text, whatever type it states but json (#693), and has no cast.
             (x => x.Extra.Note + x.Total, "({Extra.Note} || {Total})"),
             (x => x.Total + (x.Extra.Note + x.Code), "(({Total} || {Extra.Note}) || {Code})"),
             (x => x.Code + x.Extra.Hint, "({Code} || coalesce({Extra.Hint}, ''))"),

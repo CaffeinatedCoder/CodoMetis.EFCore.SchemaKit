@@ -29,7 +29,7 @@ public sealed class GoldenCorpusTests
 
     private static readonly EpochCorpus Corpus = new("CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", Current, lineBreak: " ", Models);
 
-    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function, delete guards, and a value operator inside itself.</summary>
+    /// <summary>The corpus: members of a JSON document of every kind, the 32 indexes 5.x built of every shape, exclusion constraints, the row guard's function, delete guards, a value operator inside itself, and concatenations of what is no text.</summary>
     private static IEnumerable<(string Name, DbContext Context)> Models()
     {
         yield return (nameof(JsonModels.EveryMember), Contexts.Of<JsonModels.EveryMember>());
@@ -62,6 +62,13 @@ public sealed class GoldenCorpusTests
 
         // A negative interval of more than a day (#665), and the ones that keep the mapping's text.
         yield return (nameof(IntervalModels) + "." + nameof(IntervalModels.Turns), Contexts.Of<IntervalModels.Turns>());
+
+        // A key that joins what is no string and has a || of its own, beside a literal and beside a text column (#705), and a member read as JSON (#693).
+        yield return (nameof(SatchelContext), new SatchelContext(pg =>
+        [
+            pg.BTree(x => x.Data + "a"), pg.BTree(x => x.Data + x.Code), pg.BTree(x => x.Bits + "1"), pg.BTree(x => x.Words + "a"), pg.BTree(x => x.Asked + "a"), pg.BTree(x => x.Pairs + "a"),
+            pg.BTree(x => x.Body + "1"), pg.BTree(x => "1" + (x.Body + x.Code)), pg.BTree(x => x.Body + x.Doc), pg.BTree(x => x.Code + x.Papers.J), pg.BTree(x => x.Tags + x.Code),
+        ]));
     }
 
     [TestMethod]

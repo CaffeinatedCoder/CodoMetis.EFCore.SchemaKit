@@ -107,6 +107,10 @@ is rejected with a message that says how:
   A `jsonb` or a vector next to a text column is joined as text, as in C#, and works without it. If your
   column has a domain over one of these types, nothing in your model says so and the condition is not
   rejected, so write the text as SQL there too.
+- **A `string` in a JSON document whose column type you state as `json` or `jsonb`, joined to a text,** as in
+  `x.Code + x.Papers.Slip == "…"`. PostgreSQL reads it as JSON, with quotes around the text. Your model
+  fails to build (`NotSupportedException`). Read the member as a text:
+  `x.Code + Sql.Raw<string>("{Papers} ->> 'Slip'") == "…"`. A cast to `text` keeps the quotes.
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for
@@ -136,5 +140,6 @@ is rejected with a message that says how:
 
 Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
 `LambdaOverARowLiveTests`, `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
-`vector`, `halfvec` and a domain over one, and `CutValueTests`, `SqlServerCutValueTests` and
-`ValueGridLiveTests` for the values a column cuts or cannot hold.
+`vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`, and
+`CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
+cannot hold.
