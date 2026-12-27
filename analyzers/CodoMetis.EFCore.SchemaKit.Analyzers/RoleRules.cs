@@ -205,7 +205,7 @@ internal static class RoleRules
             // The package evaluates the value where the lambda is written and passes a null over.
             // Only a value the code says is none is one here.
             if (!Operations.Reads(node, entity))
-                return ValueRules.Of(node).CanBeNull ? Side.NullValue : Side.Value;
+                return IsANull(node) ? Side.NullValue : Side.Value;
 
             for (var current = node; ;)
             {
@@ -221,6 +221,21 @@ internal static class RoleRules
 
                 current = target;
             }
+        }
+
+        // The package's IsNull asks the value under the conversions, before an operator of the consumer's own has
+        // made another of it (#743, #764). A null that C# throws for on the way out is no value.
+        private static bool IsANull(IOperation node)
+        {
+            node = Operations.AsCompiled(node);
+            if (node.ConstantValue.HasValue || node is not IConversionOperation { IsTryCast: false, Type: { } to } conversion)
+                return ValueRules.Of(node).CanBeNull;
+
+            var isAsked = conversion.Conversion is { IsUserDefined: true, MethodSymbol: { } made } && !ValueRules.IsLifted(made, conversion.Operand.Type);
+            if (!isAsked && to.IsValueType && !TypeRules.IsNullable(to) && ValueRules.Of(conversion.Operand).CanBeNull)
+                return false;
+
+            return IsANull(conversion.Operand);
         }
 
         private static bool HoldsRaw(IOperation node)
