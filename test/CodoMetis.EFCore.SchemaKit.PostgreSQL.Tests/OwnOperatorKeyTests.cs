@@ -149,7 +149,7 @@ public sealed class OwnOperatorKeyTests
             (x => x.Body + x.Code, "\"Body\" || \"Code\""),
             (x => x.Bits + x.Code, "\"Bits\" || \"Code\""),
             // SQL written by hand is whatever it says.
-            (x => x.Data + Sql.Raw<string>("'\\x00'::bytea"), "\"Data\" || coalesce(('\\x00'::bytea), '')"));
+            (x => x.Data + Sql.Raw<string>("'\\x00'::bytea"), "\"Data\" || coalesce((E'\\\\x00'::bytea), '')"));
 
     /// <summary>
     /// Bits joined to a literal of their two digits are the digits of the two texts, and a text behind them makes a text of

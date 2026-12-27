@@ -150,6 +150,12 @@ Create the object again with two migrations:
 Apply both together, in any way you like. The check then says `Present`
 (`Two_migrations_put_right_what_the_idempotent_script_built_before`).
 
+The same two migrations put right an object with a backslash in its text, such as
+`where: x => x.Path == @"c:\temp"`, that was created while `standard_conforming_strings` was off. Versions
+before `11.0.0-rc.1` left it to that setting whether PostgreSQL read a backslash or a tab. A migration
+you have already scaffolded keeps its old text
+(`An_object_built_with_a_backslash_taken_for_an_escape_is_different_and_two_migrations_put_it_right`).
+
 Good to know:
 
 - **Look for rows the object should have rejected.** A unique index with the wrong text let

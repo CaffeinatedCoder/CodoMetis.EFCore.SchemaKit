@@ -28,27 +28,37 @@ public sealed class LineBreakLiveTests
         return context.GetService<IMigrator>().GenerateScript(options: options);
     }
 
-    private static void Run(LiveDatabase database, string script)
+    private static NpgsqlConnection Open(LiveDatabase database, string session)
     {
-        using var connection = database.Open();
+        NpgsqlConnection connection = new(database.ConnectionString + session);
+        connection.Open();
+        return connection;
+    }
+
+    private static void Run(LiveDatabase database, string script, string session)
+    {
+        using var connection = Open(database, session);
         foreach (var statement in Regex.Split(script, @"\r?\n\s*\r?\n").Select(s => s.Trim()).Where(s => s.Length > 0))
             connection.Execute(statement);
     }
 
-    private static LiveDatabase ByCommands<TModel>() where TModel : ITestModel
+    // What a connection string has for a session that reads a backslash in a plain literal as an escape (#737).
+    private const string WithEscapes = ";Options=-c standard_conforming_strings=off";
+
+    private static LiveDatabase ByCommands<TModel>(string session = "") where TModel : ITestModel
     {
         LiveDatabase database = new();
-        using var context = LineBreakSteps<TModel>.Of(database.ConnectionString);
+        using var context = LineBreakSteps<TModel>.Of(database.ConnectionString + session);
         context.Database.Migrate();
         return database;
     }
 
-    private static LiveDatabase ByScript<TModel>(MigrationsSqlGenerationOptions options) where TModel : ITestModel
+    private static LiveDatabase ByScript<TModel>(MigrationsSqlGenerationOptions options, string session = "") where TModel : ITestModel
     {
         LiveDatabase database = new();
         var script = Script<TModel>(options);
-        Run(database, script);
-        if (options.HasFlag(MigrationsSqlGenerationOptions.Idempotent)) Run(database, script);
+        Run(database, script, session);
+        if (options.HasFlag(MigrationsSqlGenerationOptions.Idempotent)) Run(database, script, session);
         return database;
     }
 
@@ -84,13 +94,13 @@ public sealed class LineBreakLiveTests
         return Indexes(database);
     }
 
-    private static IEnumerable<(string Way, Dictionary<string, string> Indexes)> EveryWay<TModel>() where TModel : ITestModel
+    private static IEnumerable<(string Way, Dictionary<string, string> Indexes)> EveryWay<TModel>(string session = "") where TModel : ITestModel
     {
-        using var commands = ByCommands<TModel>();
+        using var commands = ByCommands<TModel>(session);
         yield return ("commands", Indexes(commands));
-        using var plain = ByScript<TModel>(MigrationsSqlGenerationOptions.Default);
+        using var plain = ByScript<TModel>(MigrationsSqlGenerationOptions.Default, session);
         yield return ("plain script", Indexes(plain));
-        using var idempotent = ByScript<TModel>(MigrationsSqlGenerationOptions.Idempotent);
+        using var idempotent = ByScript<TModel>(MigrationsSqlGenerationOptions.Idempotent, session);
         yield return ("idempotent script", Indexes(idempotent));
     }
 
@@ -109,25 +119,140 @@ public sealed class LineBreakLiveTests
             Assert.AreEqual(definition, indexes[name], $"{name}, {way}");
     }
 
+    /// <summary>
+    /// A literal with a backslash, applied in a session with <c>standard_conforming_strings</c> off (#737):
+    /// every way builds the index the condition means where the setting is on, form by form. The premise
+    /// is asked too. Sent as it was written until then, each literal without a prefix is another text
+    /// there or none at all, and each form that has always been written as it is means the same in both.
+    /// </summary>
+    [TestMethod]
+    public void Every_path_builds_the_object_a_backslash_means_also_where_a_session_takes_it_for_an_escape()
+    {
+        var written = AsWritten(LineBreakModels.Backslashes);
+        Assert.HasCount(LineBreakModels.Backslashes.Length, written);
+
+        foreach (var (way, indexes) in EveryWay<LineBreakModels.BackslashForms>(WithEscapes))
+        foreach (var (name, definition) in written)
+            Assert.AreEqual(definition, indexes[name], $"{name}, {way}");
+
+        using LiveDatabase database = new();
+        database.Create<LineBreakModels.Bare>();
+        using (var connection = Open(database, WithEscapes))
+            foreach (var form in LineBreakModels.Backslashes)
+                try
+                {
+                    connection.Execute($"CREATE INDEX ix_{form.Name} ON role_grants (\"RoleId\") WHERE {form.Sql}");
+                }
+                catch (PostgresException refused) when (refused.SqlState is "42601")
+                {
+                }
+
+        var plain = Indexes(database);
+        foreach (var form in LineBreakModels.Backslashes)
+            Assert.AreEqual(LineBreakModels.BackslashesAsTheyAre.Contains(form), plain.GetValueOrDefault($"ix_{form.Name}") == written[$"ix_{form.Name}"], form.Name);
+    }
+
+    /// <summary>
+    /// What the lambdas are for: in a session of either kind every way leaves the objects
+    /// <c>EnsureCreated()</c> builds, the verifier is clean, the row with the backslash is held by each of
+    /// the three, the row with a tab in its place goes, and the planner takes each index for the query
+    /// EF Core writes.
+    /// </summary>
+    [TestMethod]
+    [DataRow("", DisplayName = "standard_conforming_strings on")]
+    [DataRow(WithEscapes, DisplayName = "standard_conforming_strings off")]
+    public void A_text_with_a_backslash_guards_after_every_way(string session)
+    {
+        using var created = new LiveDatabase();
+        using (var context = Contexts.Of<LineBreakModels.BackslashScenario>(created.ConnectionString)) context.Database.EnsureCreated();
+        using var ensured = new LiveDatabase();
+        using (var context = Contexts.Of<LineBreakModels.BackslashScenario>(ensured.ConnectionString + session)) context.Database.EnsureCreated();
+        using var commands = ByCommands<LineBreakModels.BackslashScenario>(session);
+        using var plain = ByScript<LineBreakModels.BackslashScenario>(MigrationsSqlGenerationOptions.Default, session);
+        using var idempotent = ByScript<LineBreakModels.BackslashScenario>(MigrationsSqlGenerationOptions.Idempotent, session);
+
+        foreach (var database in new[] { ensured, commands, plain, idempotent })
+        {
+            CollectionAssert.AreEqual(created.Indexes(), database.Indexes());
+            CollectionAssert.AreEqual(created.Exclusions(), database.Exclusions());
+            CollectionAssert.AreEqual(Triggers(created), Triggers(database));
+            foreach (var each in new[] { "", WithEscapes })
+            {
+                using var verified = Contexts.Of<LineBreakModels.BackslashScenario>(database.ConnectionString + each);
+                var report = verified.Database.VerifySchemaKitAsync().GetAwaiter().GetResult();
+                Assert.IsTrue(report.IsClean, string.Join("\n", report.NotPresent));
+            }
+
+            using var context = Contexts.Of<LineBreakModels.BackslashScenario>(database.ConnectionString);
+            StringAssert.Contains(Plan(database, context.Set<RoleGrant>().Where(x => x.GranteeId == 1 && x.Note == @"c:\temp").ToQueryString()), "ux_path");
+            StringAssert.Contains(Plan(database, context.Set<RoleGrant>().Where(x => x.Note!.Replace(@"\t", "/") == "y").ToQueryString()), "ix_path");
+            StringAssert.Contains(Plan(database, context.Set<Person>().Where(x => x.Prefs.Nick == "y").ToQueryString()), "ix_nick");
+            StringAssert.Contains(Plan(database, context.Set<Person>().Where(x => x.Name == "y" && x.Prefs.Address.City == "Berlin").ToQueryString()), "ix_city");
+
+            Row(database, 1, @"c:\\temp");
+            Row(database, 1, @"c:\temp");
+            Row(database, 1, @"c:\temp");
+            Assert.AreEqual("23P01 ex_path", Refused(database, d => Row(d, 2, @"c:\\temp")));
+            database.Execute("ALTER TABLE role_grants DROP CONSTRAINT ex_path");
+            Assert.AreEqual("23505 ux_path", Refused(database, d => Row(d, 1, @"c:\\temp")));
+            Assert.AreEqual("23514 rc_path", Refused(database, d => d.Execute(@"DELETE FROM role_grants WHERE ""Note"" = E'c:\\temp'")));
+            database.Execute(@"DELETE FROM role_grants WHERE ""Note"" = E'c:\temp'");
+        }
+
+        static void Row(LiveDatabase database, int grantee, string note)
+            => database.Execute($"""INSERT INTO role_grants ("GranteeId", "RoleId", "Period", "Note") VALUES ({grantee}, 1, '[2026-01-01,2026-01-10)', E'{note}')""");
+    }
+
+    /// <summary>
+    /// What an earlier version's migration built in a session with the setting off: the text was written as a plain
+    /// literal, so each object is another one, the verifier says so, and the next diff is empty. A migration
+    /// without the declarations and one with them put it right.
+    /// </summary>
+    [TestMethod]
+    public void An_object_built_with_a_backslash_taken_for_an_escape_is_different_and_two_migrations_put_it_right()
+    {
+        static List<string> OfThePath(IEnumerable<string> statements) => [.. statements.Where(sql => new[] { "ux_path", "ex_path", "rc_path" }.Any(name => sql.Contains(name, StringComparison.Ordinal)))];
+        var (create, drop) = (OfThePath(Contexts.Diff<LineBreakModels.Bare, LineBreakModels.BackslashScenario>().Sql()), OfThePath(Contexts.Diff<LineBreakModels.BackslashScenario, LineBreakModels.Bare>().Sql()));
+        Assert.HasCount(3, create);
+        Assert.HasCount(3, drop);
+
+        using LiveDatabase database = new();
+        database.Create<LineBreakModels.BackslashScenario>();
+        foreach (var statement in drop) database.Execute(statement);
+        using (var connection = Open(database, WithEscapes))
+            foreach (var statement in create) connection.Execute(statement.Replace(@"E'c:\\temp'", @"'c:\temp'", StringComparison.Ordinal));
+
+        var found = NotPresent<LineBreakModels.BackslashScenario>(database);
+        Assert.HasCount(3, found);
+        foreach (var each in found) Assert.IsInstanceOfType<CatalogFinding.Different>(each.Finding, each.ToString());
+
+        foreach (var statement in drop.Concat(create)) database.Execute(statement);
+        Assert.IsEmpty(NotPresent<LineBreakModels.BackslashScenario>(database));
+    }
+
     // Each text that is a value, or a value with a name.
     private static readonly string[] Texts =
     [
         "'x'", "'x\ny'", "'x\r\ny'", "'c:\\'", "'c:\\\nd\\'", "'it''s\nb'", "'\n'''", "'a\u2028b'", "'$EF$'", "E'x\\'y\nz'", "E'\\\\'", "E'\\\\\\\\\nq'", "E'a\\\nb'",
         "E'\\x4\nb'", "E'x\ny\\x4'", "E'x\ny\\x'", "'41'", "u&'\\0061\nb'", "E'x\ny\\1'", "E'x\ny\\12'", "E'x\ny\\\\1'", "'1'", "'12'", "E'\\u0041\n'", "e'\\n\n'", "$$a\nb$$", "$t$'\n\\'$t$", "$ä$x\n'$ä$", "$EF$x$EF$",
+        "'c:\\temp'", "'\\101'", "N'a\\tb'", "N'it''s \\d'", "N'$EF$\\'", "N'x'", "1 AS \"n\\tm\"",
         "U&'\\0061\nb'", "U&'a''\nb\\\\'", "1 AS \"n\nm\"", "1 AS \"n\\\n$EF$\"", "1 AS U&\"\\0061\nb\"", "1 AS\"n\nm\"",
     ];
 
     /// <summary>
     /// The rewriting itself, against the server as the judge of every two texts in a row, joined in
     /// each way a statement joins them: what it takes as written it takes with the same names and
-    /// values as it is carried, also once every line is indented, as the idempotent script does.
+    /// values as it is carried, also once every line is indented, as the idempotent script does, and
+    /// in a session that reads a backslash in a plain literal as an escape. There the server refuses a
+    /// literal of code points, whatever it holds (0A000).
     /// </summary>
     [TestMethod]
     public void Every_two_texts_mean_the_same_to_the_server_as_they_are_carried()
     {
         using LiveDatabase database = new();
-        using var connection = database.Open();
-        string? Read(string sql)
+        using var usual = database.Open();
+        using var withEscapes = Open(database, WithEscapes);
+        string? Read(string sql, NpgsqlConnection connection)
         {
             using var command = new NpgsqlCommand(sql, connection) { AllResultTypesAreUnknown = true };
             try
@@ -149,11 +274,13 @@ public sealed class LineBreakLiveTests
         foreach (var between in new[] { " || ", "\n", " -- it's \u2028 $EF$\n", ", ", " /* \n $EF$ */ ," })
         {
             var sql = $"SELECT {first}{between}{second}";
-            if (Read(sql) is not { } meant) continue;
+            // A line break in a national text, or in one it goes on with, is SK4001 and written as it was.
+            if (PgCarried.NotCarried(sql).Count > 0 || Read(sql, usual) is not { } meant) continue;
 
             taken++;
             var carried = PgCarried.Statement(sql);
-            if (Read(carried.Replace("\n", "\n    ", StringComparison.Ordinal)) != meant || carried.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') || carried.Contains("$EF$", StringComparison.Ordinal))
+            var indented = carried.Replace("\n", "\n    ", StringComparison.Ordinal);
+            if (Read(indented, usual) != meant || Read(indented, withEscapes) != (carried.Contains("u&'", StringComparison.OrdinalIgnoreCase) ? null : meant) || carried.AsSpan().ContainsAny('\u0085', '\u2028', '\u2029') || carried.Contains("$EF$", StringComparison.Ordinal))
                 wrong.Add($"{sql}\n   carried: {carried}");
         }
 
