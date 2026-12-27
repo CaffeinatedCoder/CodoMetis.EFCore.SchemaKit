@@ -270,10 +270,12 @@ internal static class SqlServerStrings
     /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
     /// <param name="storeType">The column's type.</param>
     /// <param name="left">What the column holds of the value.</param>
-    /// <param name="isBelow">Whether that is less than the value: which operator keeps the rows an order is about.</param>
+    /// <param name="isBelow">Whether that is less than the value: which operators keep the rows an order is about.</param>
     public static string ColumnCuts(string value, string storeType, string left, bool isBelow)
         => $"a column of the type '{storeType}' does not hold {value}: {left} is left of it there. Write {left} instead"
-           + (isBelow ? $", and <= in place of < for the rows below {value}." : $", and >= in place of > for the rows above {value}.");
+           + (isBelow
+               ? $", which is below {value}: with <= in place of <, and with > in place of >=."
+               : $", which is above {value}: with >= in place of >, and with < in place of <=.");
 
     public static string MomentNotReached(string value, string storeType, string reach)
         => $"a column of the type '{storeType}' holds a moment from {reach}, and {value} is none, so SQL Server takes no filter with it (Msg 10612). "

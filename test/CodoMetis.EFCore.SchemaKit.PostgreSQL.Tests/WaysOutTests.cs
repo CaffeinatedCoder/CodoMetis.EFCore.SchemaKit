@@ -120,8 +120,11 @@ public sealed class WaysOutTests
         // ── A value the column cannot hold ──
         Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE \"At\" > TIME '23:00:00';"),
         Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE \"Day\" = DATE '2026-01-02';"),
-        Row("ColumnCuts", "and <= in place of < for the rows below 2026-01-02T03:04:05", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE \"Day\" <= DATE '2026-01-02';"),
-        Row("ColumnCuts", "and >= in place of > for the rows above -00:00:01.0000001",
+        Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE \"Day\" <= DATE '2026-01-02';"),
+        Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE \"Day\" > DATE '2026-01-02';"),
+        Row("ColumnCuts", "and with < in place of <=",
+            Both(Where(x => x.At <= new TimeSpan(-10000001)), Interval), Both(Where(x => x.At < TimeSpan.FromSeconds(-1)), Interval), "WHERE \"At\" < INTERVAL '-00:00:01';", Both(Cabins, Interval)),
+        Row("ColumnCuts", "with >= in place of >",
             Both(Where(x => x.At > new TimeSpan(-10000001)), Interval), Both(Where(x => x.At >= TimeSpan.FromSeconds(-1)), Interval), "WHERE \"At\" >= INTERVAL '-00:00:01';", Both(Cabins, Interval)),
         Row("TimeOfAnotherDay", "Write 0001-01-02T03:04:05+00:00 instead",
             Where(x => x.Hour == new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)), Where(x => x.Hour == new DateTimeOffset(1, 1, 2, 3, 4, 5, TimeSpan.Zero)), "WHERE \"Hour\" = TIMETZ '03:04:05+0';"),

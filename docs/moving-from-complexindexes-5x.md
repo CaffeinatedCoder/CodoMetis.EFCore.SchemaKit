@@ -940,8 +940,7 @@ what only shows when the code runs, such as a variable that holds null:
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a
   `timestamp with time zone`, a `TimeSpan` of 25 hours for a `time`, or a `DateTime` with a time of day for a `date`.
-  5.x compared the column with what was left of the value, the whole day in the last case. The message
-  says what to write instead
+  The message says what to write instead
   (`The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows`,
   [#696](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/696)).
 - **A `circle`, a `box` or a `path` compared with a value.** PostgreSQL's `=` compares their size. Write

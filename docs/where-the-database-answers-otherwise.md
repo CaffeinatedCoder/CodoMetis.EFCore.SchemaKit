@@ -89,13 +89,15 @@ is rejected with a message that says how:
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for
-  example, compare with 2 January by `<=`.
+  example, compare with 2 January by `<=`, and for the rows from that noon on, by `>`.
   On PostgreSQL this happens for a time beside a `date`, for a fraction finer than a microsecond, for a
   third decimal of `money`, and for a text longer than 63 bytes beside a `name`. On SQL Server it
   happens for a time beside a `date`, for a fraction a `datetime` rounds, for seconds beside a
   `smalldatetime`, and for more digits than a `datetime2(3)`, `datetimeoffset(3)` or `time(3)` has.
   Two values you may use on purpose are among them: `TimeOnly.MaxValue` beside PostgreSQL's `time`,
-  and `DateTime.MaxValue` beside SQL Server's `date`.
+  and `DateTime.MaxValue` beside SQL Server's `date`. A member of a JSON document is not judged: a condition
+  with that noon beside a member you gave the type `date` is about the whole day
+  ([#726](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/726)).
 - **A value your column cannot hold,** such as `DateTime.MinValue` beside SQL Server's `datetime`, which
   begins in 1753, 25 hours beside a `time`, or a `DateTimeOffset` with a date beside PostgreSQL's
   `timetz`. Your model fails to build in the same way. So does a `double` nearer to zero than

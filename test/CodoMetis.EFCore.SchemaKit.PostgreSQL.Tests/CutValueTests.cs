@@ -36,6 +36,7 @@ public sealed class Mooring
     public decimal Rate { get; set; }
     public string Short { get; set; } = "";
     public NpgsqlCircle Zone { get; set; }
+    public NpgsqlCircle Reserve { get; set; }
     public NpgsqlCircle[] Zones { get; set; } = [];
     public NpgsqlBox Area { get; set; }
     public NpgsqlPath Route { get; set; } = new(new NpgsqlPoint(0, 0));
@@ -93,7 +94,7 @@ public sealed class CutValueTests
     [TestMethod]
     public void The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows()
     {
-        const string day = "a column of the type 'date' does not hold 2026-01-02T12:00:00: 2026-01-02T00:00:00 is left of it there. Write 2026-01-02T00:00:00 instead, and <= in place of < for the rows below 2026-01-02T12:00:00.";
+        const string day = "a column of the type 'date' does not hold 2026-01-02T12:00:00: 2026-01-02T00:00:00 is left of it there. Write 2026-01-02T00:00:00 instead, which is below 2026-01-02T12:00:00: with <= in place of <, and with > in place of >=.";
         foreach (var kind in new[] { "INDEX", "TABLE", "TRIGGER" })
             Assert.AreEqual(Said("Day", day), Refused(x => x.Day == Noon, kind));
         Assert.AreEqual(Said("Day", day), Refused(x => x.Day != Noon));
@@ -108,18 +109,36 @@ public sealed class CutValueTests
         static string Fraction(string type, string zone = "")
             => $"a column of the type '{type}' does not hold 2026-01-02T12:00:00.0000001{zone}: 2026-01-02T12:00:00{zone} is left of it there. Write 2026-01-02T12:00:00{zone} instead";
         StringAssert.StartsWith(Refused(x => x.At == Tick), Said("At", Fraction("timestamp")));
-        StringAssert.StartsWith(Refused(x => x.Whole == Tick), Said("Whole", Fraction("timestamp(0) without time zone")));
         StringAssert.StartsWith(Refused(x => x.Seen == utc), Said("Seen", Fraction("timestamptz")));
         StringAssert.StartsWith(Refused(x => x.Zoned == new DateTimeOffset(utc)), Said("Zoned", Fraction("timestamptz", "+00:00")));
         StringAssert.StartsWith(Refused(x => x.Span == new NpgsqlRange<DateTime>(Tick, Tick.AddDays(1))), Said("Span", Fraction("tsrange")));
         StringAssert.StartsWith(Refused(x => x.Spans == new[] { new NpgsqlRange<DateTime>(Noon, Tick) }), Said("Spans", Fraction("tsmultirange")));
 
+        // Npgsql cuts toward 2000, so what is left of a moment before it is above it.
+        var before = new DateTime(1999, 12, 31, 12, 0, 0).AddTicks(1234567);
+        const string cut = "does not hold 1999-12-31T12:00:00.1234567: 1999-12-31T12:00:00.123457 is left of it there. Write 1999-12-31T12:00:00.123457 instead";
+        Assert.AreEqual(Said("At", $"a column of the type 'timestamp' {cut}, which is above 1999-12-31T12:00:00.1234567: with >= in place of >, and with < in place of <=."), Refused(x => x.At >= before));
+        Assert.AreEqual(Said("Span", $"a column of the type 'tsrange' {cut}."), Refused(x => x.Span == new NpgsqlRange<DateTime>(before, Noon)));
+        // The zone does not decide it, but the moment does: this one is of 1999 where 2000 has begun in the zone.
+        StringAssert.Contains(Refused(x => x.Zoned == new DateTimeOffset(new DateTime(2000, 1, 1, 0, 30, 0).AddTicks(1), TimeSpan.FromHours(2))), ": 2000-01-01T00:30:00.000001+02:00 is left of it there.");
+        StringAssert.Contains(Refused(x => x.Hour == new DateTimeOffset(new DateTime(1, 1, 2, 12, 0, 0).AddTicks(1), TimeSpan.Zero)), ": 0001-01-02T12:00:00+00:00 is left of it there.");
+
+        // A column whose precision keeps less than a microsecond is compared with every one its literal has.
+        const string literal = "and its literal has no more than microseconds: ";
+        Assert.AreEqual(
+            Said("Whole", $"a column of the type 'timestamp(0) without time zone' does not hold 2026-01-02T12:00:00.1234567, {literal}2026-01-02T12:00:00.123456 is left of it in the literal. Write 2026-01-02T12:00:00.123456 instead, which is below 2026-01-02T12:00:00.1234567: with <= in place of <, and with > in place of >=."),
+            Refused(x => x.Whole < Noon.AddTicks(1234567)));
+        StringAssert.Contains(Refused(x => x.Whole == before), $"{literal}1999-12-31T12:00:00.123456 is left of it in the literal.");
+        StringAssert.Contains(RefusedBeside(new TimeOnly(1234567), "time(0) without time zone"), $"{literal}00:00:00.123456 is left of it in the literal.");
+        StringAssert.Contains(RefusedBeside(new TimeSpan(1234567), "interval(5)"), $"{literal}00:00:00.1234560 is left of it in the literal.");
+        StringAssert.Contains(RefusedBeside(new TimeSpan(1234567), "interval(6)"), ": 00:00:00.1234560 is left of it there.");
+
         // What is left of a value below zero is above it.
         Assert.AreEqual(
-            Said("Lasts", "a column of the type 'interval' does not hold -00:00:01.0000001: -00:00:01 is left of it there. Write -00:00:01 instead, and >= in place of > for the rows above -00:00:01.0000001."),
+            Said("Lasts", "a column of the type 'interval' does not hold -00:00:01.0000001: -00:00:01 is left of it there. Write -00:00:01 instead, which is above -00:00:01.0000001: with >= in place of >, and with < in place of <=."),
             Refused(x => x.Lasts == new TimeSpan(-TimeSpan.TicksPerSecond - 1)));
         Assert.AreEqual(
-            Said("Price", "a column of the type 'money' does not hold 1.235: 1.24 is left of it there. Write 1.24 instead, and >= in place of > for the rows above 1.235."),
+            Said("Price", "a column of the type 'money' does not hold 1.235: 1.24 is left of it there. Write 1.24 instead, which is above 1.235: with >= in place of >, and with < in place of <=."),
             Refused(x => x.Price > 1.235m));
 
         // A bound, an element and a name are in no order of their own.
@@ -134,6 +153,36 @@ public sealed class CutValueTests
             Refused(x => x.Price == 92233720368547758.08m));
         Assert.AreEqual(Said("Hour", "a column of the type 'timetz' holds a time and no day, and is read as a time of 0001-01-02, so no row holds 2026-01-02T12:00:00+02:00. Write 0001-01-02T12:00:00+02:00 instead."),
             Refused(x => x.Hour == new DateTimeOffset(Noon, TimeSpan.FromHours(2))));
+    }
+
+    // The spelling by itself, for a type no property of the model here has.
+    private static string RefusedBeside(object value, string storeType, string literal = "a literal")
+        => Assert.ThrowsExactly<NotSupportedException>(() => PgSchema.Spelling.ColumnLiteral(value, storeType, literal), $"{value} beside {storeType}").Message;
+
+    /// <summary>Each bound of a range and each range of a multirange is cut like a value of its own, whichever type it is of.</summary>
+    [TestMethod]
+    public void Each_bound_of_every_range_is_judged()
+    {
+        var (time, span, zoned) = (new TimeOnly(12, 0), TimeSpan.FromHours(12), new DateTimeOffset(Noon, TimeSpan.Zero));
+        foreach (var (whole, cut, storeType, left) in new (object, object[], string, string)[]
+                 {
+                     (new[] { new NpgsqlRange<DateTime>(Noon.Date, Noon.Date.AddDays(1)) }, [new[] { new NpgsqlRange<DateTime>(Noon, Noon.Date.AddDays(1)) }, new[] { new NpgsqlRange<DateTime>(Noon.Date.AddDays(-1), Noon) }], "datemultirange", "2026-01-02T00:00:00"),
+                     (new NpgsqlRange<DateTimeOffset>(zoned, zoned.AddDays(1)), [new NpgsqlRange<DateTimeOffset>(zoned.AddTicks(1), zoned.AddDays(1)), new NpgsqlRange<DateTimeOffset>(zoned.AddDays(-1), zoned.AddTicks(1))], "tstzrange", "2026-01-02T12:00:00+00:00"),
+                     (new NpgsqlRange<TimeSpan>(span, span * 2), [new NpgsqlRange<TimeSpan>(span + new TimeSpan(1), span * 2), new NpgsqlRange<TimeSpan>(TimeSpan.Zero, span + new TimeSpan(1))], "intervalrange", "12:00:00"),
+                     (new NpgsqlRange<TimeOnly>(time, time.AddHours(1)), [new NpgsqlRange<TimeOnly>(time.Add(new TimeSpan(1)), time.AddHours(1)), new NpgsqlRange<TimeOnly>(TimeOnly.MinValue, time.Add(new TimeSpan(1)))], "timerange", "12:00:00"),
+                 })
+        {
+            Assert.AreEqual("a literal", PgSchema.Spelling.ColumnLiteral(whole, storeType, "a literal"));
+            foreach (var value in cut) StringAssert.EndsWith(RefusedBeside(value, storeType), $": {left} is left of it there. Write {left} instead.");
+        }
+    }
+
+    /// <summary>Two columns compared with each other hold no value of the lambda's, and are compared as before (#700).</summary>
+    [TestMethod]
+    public void Two_shapes_compared_with_each_other_are_taken_as_before()
+    {
+        Assert.AreEqual("\"Zone\" = \"Reserve\"", Where(x => x.Zone == x.Reserve));
+        Assert.AreEqual("\"Zone\" <> \"Reserve\"", Where(x => x.Zone != x.Reserve));
     }
 
     [TestMethod]
@@ -165,6 +214,10 @@ public sealed class CutValueTests
         Assert.AreEqual("\"Zoned\" = TIMESTAMPTZ 'infinity'", Where(x => x.Zoned == DateTimeOffset.MaxValue));
         Assert.AreEqual("\"Day\" <> DATE '-infinity'", Where(x => x.Day != DateTime.MinValue));
         StringAssert.Contains(Where(x => x.Span == new NpgsqlRange<DateTime>(Noon, DateTime.MaxValue)), "\"infinity\"");
+
+        // With Npgsql's switch for infinity off the literal is a day, and the moment is cut like any other. The switch is the process's.
+        StringAssert.Contains(RefusedBeside(DateTime.MaxValue, "date", "DATE '9999-12-31'"), "9999-12-31T00:00:00 is left of it there.");
+        StringAssert.Contains(RefusedBeside(DateTimeOffset.MaxValue, "timestamptz", "TIMESTAMPTZ '9999-12-31T23:59:59.999999Z'"), "9999-12-31T23:59:59.999999+00:00 is left of it there.");
     }
 
     /// <summary>Where the literal is the whole value the condition is C#'s, whatever the column rounds: nothing is refused, and no text moves.</summary>
@@ -226,6 +279,10 @@ public sealed class CutValueTests
         Hold(x => x.Day, Noon, day => day.Date, day => day.Date.AddDays(1));
         Hold(x => x.At, Tick, at => at.AddTicks(-1), at => at.AddTicks(9));
         Hold(x => x.At, Noon.AddTicks(1234567), at => at.AddTicks(-7), at => at.AddTicks(3));
+        // Npgsql cuts toward 2000, and a moment before it is a later one in the column.
+        Hold(x => x.At, new DateTime(1999, 12, 31, 12, 0, 0).AddTicks(1234567), at => at.AddTicks(3), at => at.AddTicks(-7));
+        Hold(x => x.Seen, DateTime.SpecifyKind(new DateTime(1969, 7, 20).AddTicks(9), DateTimeKind.Utc), at => at.AddTicks(1), at => at.AddTicks(-9));
+        Hold(x => x.Zoned, new DateTimeOffset(1999, 12, 31, 12, 0, 0, TimeSpan.Zero).AddTicks(1), at => at.AddTicks(9), at => at.AddTicks(-1));
         Hold(x => x.Clock, TimeOnly.MaxValue, time => new TimeOnly(time.Ticks - 9), time => new TimeOnly(time.Ticks - 19));
         Hold(x => x.Lasts, new TimeSpan(-TimeSpan.TicksPerSecond - 1), time => new TimeSpan(time.Ticks + 1), time => new TimeSpan(time.Ticks - 9));
         Hold(x => x.Lasts, TimeSpan.MaxValue, time => new TimeSpan(time.Ticks - 7), _ => TimeSpan.MinValue + new TimeSpan(8));
@@ -233,8 +290,18 @@ public sealed class CutValueTests
         Hold(x => x.Price, 1.225m, _ => 1.23m, _ => 1.22m);
         Hold(x => x.Price, -1.235m, _ => -1.24m, _ => -1.23m);
 
-        // The first part of a timestamp(0) that is refused although it keeps no microsecond: what is left of it is a whole second there too.
-        Hold(x => x.Whole, Tick, at => at.AddTicks(-1), at => at.AddSeconds(1).AddTicks(-1));
+        // A timestamp(0) rounds what is saved to it, and the message names what the literal has.
+        Hold(x => x.Whole, Noon.AddTicks(1234567), _ => Noon, _ => Noon.AddSeconds(1), Noon.AddTicks(1234560));
+        Hold(x => x.Whole, Noon.AddTicks(5000001), _ => Noon.AddSeconds(1), _ => Noon, Noon.AddTicks(5000000));
+
+        var before = new DateTime(1999, 12, 31, 12, 0, 0).AddTicks(1234567);
+        using (var saving = Context(connection: database.ConnectionString))
+        {
+            saving.Add(new Mooring { Id = 9, Seen = DateTime.UnixEpoch, Zoned = DateTimeOffset.UnixEpoch, Hour = new DateTimeOffset(1, 1, 2, 0, 0, 0, TimeSpan.Zero), Due = new Due(Noon.Date), Span = new NpgsqlRange<DateTime>(before, Noon) });
+            saving.SaveChanges();
+        }
+
+        Assert.AreEqual("1999-12-31 12:00:00.123457", connection.Column("SELECT lower(\"Span\")::text FROM moorings WHERE \"Id\" = 9").Single(), "The bound the message names.");
 
         // A name is cut between two characters, and the text of a message is the one the server keeps.
         foreach (var name in new[] { new string('x', 64), new string('x', 62) + "łł", new string('x', 61) + "\U0001F600", string.Concat(Enumerable.Repeat("ł", 40)) })
@@ -243,7 +310,7 @@ public sealed class CutValueTests
             Assert.AreEqual(left, connection.Column($"SELECT '{name}'::name::text").Single());
         }
 
-        void Hold<T>(Expression<Func<Mooring, T>> property, T value, Func<T, T> held, Func<T, T> beside) where T : struct, IComparable<T>
+        void Hold<T>(Expression<Func<Mooring, T>> property, T value, Func<T, T> held, Func<T, T> beside, T? named = null) where T : struct, IComparable<T>
         {
             var set = (System.Reflection.PropertyInfo)((MemberExpression)property.Body).Member;
             connection.Execute("DELETE FROM moorings");
@@ -268,13 +335,11 @@ public sealed class CutValueTests
             Assert.AreNotEqual(read[0], read[2], "The premise: a row beside it.");
 
             var message = Refused(Compared(ExpressionType.LessThan, value));
-            StringAssert.Contains(message, $": {CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal.ValueText.Of(read[0])} is left of it there.");
-            var isBelow = message.Contains("<= in place of <", StringComparison.Ordinal);
-
-            foreach (var (asked, node) in new[] { (ExpressionType.LessThan, isBelow ? ExpressionType.LessThanOrEqual : ExpressionType.LessThan), (ExpressionType.GreaterThan, isBelow ? ExpressionType.GreaterThan : ExpressionType.GreaterThanOrEqual) })
+            StringAssert.Contains(message, $": {CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal.ValueText.Of(named ?? read[0])} is left of it {(named is null ? "there" : "in the literal")}.");
+            foreach (var (asked, node) in Advice.Of(message))
             {
-                var wanted = rows.Where((_, at) => asked is ExpressionType.LessThan ? read[at].CompareTo(value) < 0 : read[at].CompareTo(value) > 0).Select(row => row.Id.ToString());
-                CollectionAssert.AreEqual(wanted.ToList(), connection.Column($"SELECT \"Id\"::text FROM moorings WHERE {Where(Compared(node, read[0]))} ORDER BY \"Id\"").ToList(), $"{set.Name} {asked} {value}");
+                var wanted = rows.Where((_, at) => Advice.Holds(asked, read[at], value)).Select(row => row.Id.ToString());
+                CollectionAssert.AreEqual(wanted.ToList(), connection.Column($"SELECT \"Id\"::text FROM moorings WHERE {Where(Compared(node, named ?? read[0]))} ORDER BY \"Id\"").ToList(), $"{set.Name} {asked} {value}");
             }
 
             Expression<Func<Mooring, bool>> Compared(ExpressionType node, T with)

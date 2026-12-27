@@ -1680,14 +1680,17 @@ what is still missing: `[SchemaFunction]`).
   `Hold` of `CutValueTests` or `SqlServerCutValueTests`, which ask the server that the value a message names
   is the one the column holds and that the operator it names keeps the rows. On SQL Server that is what
   SqlClient saves, which cuts a `datetime2(3)` where the server rounds, and leaves a `datetime2(0)` to the server
-  (`The_server_rounds_and_SqlClient_cuts_but_for_a_column_without_a_fraction`). **The operator is not told
-  to the spelling,** so `>` is refused where it was right. A `timestamp(0)`, a `time(0)` and an `interval(0)`
-  of PostgreSQL are refused a tenth of a microsecond too: the literal has none, and `12:00:00.0000001`
-  was the whole second. **The price** is `TimeOnly.MaxValue` beside PostgreSQL's `time` and
+  (`The_server_rounds_and_SqlClient_cuts_but_for_a_column_without_a_fraction`), and on PostgreSQL what Npgsql
+  sends, which cuts a moment toward 2000, so that one of 1999 becomes a later one. **The operator is not told
+  to the spelling,** so `>` is refused where it was right, and the message names two operators for each side
+  the value left is on, since `>=` followed as it is takes a row more than the lambda. A `timestamp(0)`, a
+  `time(0)` and an `interval(0)` of PostgreSQL are refused a tenth of a microsecond too, and the message names
+  what the literal has, not what the column rounds to: `12:00:00.0000001` was the whole second. **The price** is `TimeOnly.MaxValue` beside PostgreSQL's `time` and
   `DateTime.MaxValue` beside SQL Server's `date`; PostgreSQL's infinity keeps `DateTime.MaxValue`, by the
   literal's word, since Npgsql has a switch for it. A letter a `varchar`'s code page lacks is the
   database's and on the page. Not judged: a type under a name EF Core or Npgsql does not map, a domain and an
-  alias type among them, and NodaTime's types.
+  alias type among them, NodaTime's types (#712), and a member of a JSON document (#726): `ColumnLiteral` is
+  not asked for one.
 - **A value beside a `circle`, a `box` or a `path` is refused by the same method** (#700): PostgreSQL's
   `=` compares their size, and `~=` is the operator for the first two. Two such columns compared with each
   other are not covered.

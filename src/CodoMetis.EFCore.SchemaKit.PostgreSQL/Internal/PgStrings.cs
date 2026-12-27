@@ -60,11 +60,19 @@ internal static class PgStrings
 
     /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
     /// <param name="storeType">The column's type.</param>
-    /// <param name="left">What the column holds of the value.</param>
-    /// <param name="order">Which operator keeps the rows an order is about, where the value is compared by one: below or above it.</param>
-    public static string ColumnCuts(string value, string storeType, string left, bool? order)
-        => $"a column of the type '{storeType}' does not hold {value}: {left} is left of it there. Write {left} instead"
-           + (order switch { null => ".", true => $", and <= in place of < for the rows below {value}.", false => $", and >= in place of > for the rows above {value}." });
+    /// <param name="left">What the column holds of the value, or its literal where the column keeps fewer digits than that.</param>
+    /// <param name="isBelow">Whether that is less than the value, where the two have an order: which operators keep the rows.</param>
+    /// <param name="keepsFewer">Whether the column's precision keeps fewer digits than its literal has.</param>
+    public static string ColumnCuts(string value, string storeType, string left, bool? isBelow, bool keepsFewer)
+        => $"a column of the type '{storeType}' does not hold {value}"
+           + (keepsFewer ? $", and its literal has no more than microseconds: {left} is left of it in the literal." : $": {left} is left of it there.")
+           + $" Write {left} instead"
+           + isBelow switch
+           {
+               null  => ".",
+               true  => $", which is below {value}: with <= in place of <, and with > in place of >=.",
+               false => $", which is above {value}: with >= in place of >, and with < in place of <=.",
+           };
 
     public static string TimeOfAnotherDay(string value, string storeType, string left)
         => $"a column of the type '{storeType}' holds a time and no day, and is read as a time of 0001-01-02, so no row holds {value}. Write {left} instead.";

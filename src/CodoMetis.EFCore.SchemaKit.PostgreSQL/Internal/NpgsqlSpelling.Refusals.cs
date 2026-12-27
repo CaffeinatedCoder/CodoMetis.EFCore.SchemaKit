@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Text;
+using System.Text.RegularExpressions;
 using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
@@ -50,18 +51,23 @@ internal sealed partial class NpgsqlSpelling
                 return PgStrings.EqualByTheNumberOfPoints;
         }
 
-        if (IsWrittenAsInfinity(part, literal) || LeftOf(part, type) is not { } left || left.Equals(part)) return null;
+        // A timestamp(3) rounds what is saved to it, and its literal is compared with every microsecond it has.
+        var keepsFewer = part is not (string or decimal) && FewerThanMicroseconds().IsMatch(storeType);
+        if (IsWrittenAsInfinity(part, literal) || LeftOf(part, type, keepsFewer) is not { } left || left.Equals(part)) return null;
 
         // A name has no order in C#, and an element or a bound none of its own.
-        bool? order = isTheValue && part is not string ? Comparer.DefaultInvariant.Compare(left, part) < 0 : null;
-        return PgStrings.ColumnCuts(ValueText.Of(part), storeType, ValueText.Of(left), order);
+        bool? isBelow = isTheValue && part is not string ? Comparer.DefaultInvariant.Compare(left, part) < 0 : null;
+        return PgStrings.ColumnCuts(ValueText.Of(part), storeType, ValueText.Of(left), isBelow, keepsFewer);
     }
 
-    // What the column holds of a value; null for a type that cuts none. PostgreSQL's types of time keep microseconds.
-    private static object? LeftOf(object part, string? type) => part switch
+    // What the column holds of a value once Npgsql has saved it, or its literal; null for a type that cuts none.
+    // PostgreSQL's types of time keep microseconds.
+    private static object? LeftOf(object part, string? type, bool ofTheLiteral) => part switch
     {
-        DateTime moment       => type is "date" or "daterange" or "datemultirange" ? moment.Date : new DateTime(Microseconds(moment.Ticks), moment.Kind),
-        DateTimeOffset moment => new DateTimeOffset(Microseconds(moment.Ticks), moment.Offset),
+        DateTime moment when type is "date" or "daterange" or "datemultirange" => moment.Date,
+
+        DateTime moment       => new DateTime(ofTheLiteral ? Microseconds(moment.Ticks) : moment.Ticks - SinceTheEpoch(moment.Ticks), moment.Kind),
+        DateTimeOffset moment => moment.AddTicks(ofTheLiteral || type is "time with time zone" ? -(moment.Ticks % TimeSpan.TicksPerMicrosecond) : -SinceTheEpoch(moment.UtcTicks)),
         TimeOnly time         => new TimeOnly(Microseconds(time.Ticks)),
         TimeSpan time         => new TimeSpan(Microseconds(time.Ticks)),
         decimal amount        => type is "money" ? Cents(amount) : null,
@@ -72,6 +78,14 @@ internal sealed partial class NpgsqlSpelling
     private static readonly DateTime ReadAsOf = new(1, 1, 2);
 
     private static long Microseconds(long ticks) => ticks - ticks % TimeSpan.TicksPerMicrosecond;
+
+    // Npgsql sends a moment as the microseconds since 2000 and cuts toward that, so that one before it becomes a later one.
+    private static long SinceTheEpoch(long ticks) => (ticks - Epoch.Ticks) % TimeSpan.TicksPerMicrosecond;
+
+    private static readonly DateTime Epoch = new(2000, 1, 1);
+
+    [GeneratedRegex(@"\(\s*[0-5]\s*\)", RegexOptions.CultureInvariant)]
+    private static partial Regex FewerThanMicroseconds();
 
     private static decimal Cents(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
 

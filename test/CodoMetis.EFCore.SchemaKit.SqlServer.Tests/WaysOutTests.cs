@@ -168,8 +168,11 @@ public sealed class WaysOutTests
 
         // ── A value the column does not hold ──
         Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE [Day] = ''2026-01-02''"),
-        Row("ColumnCuts", "and <= in place of < for the rows below 2026-01-02T03:04:05", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE [Day] <= ''2026-01-02''"),
-        Row("ColumnCuts", "and >= in place of > for the rows above 2026-01-02T03:04:05.002",
+        Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE [Day] <= ''2026-01-02''"),
+        Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE [Day] > ''2026-01-02''"),
+        Row("ColumnCuts", "and with < in place of <=",
+            Where(x => x.Old <= new DateTime(2026, 1, 2, 3, 4, 5, 2)), Where(x => x.Old < new DateTime(2026, 1, 2, 3, 4, 5, 3)), "WHERE [Old] < ''2026-01-02T03:04:05.003''"),
+        Row("ColumnCuts", "with >= in place of >",
             Where(x => x.Old > new DateTime(2026, 1, 2, 3, 4, 5, 2)), Where(x => x.Old >= new DateTime(2026, 1, 2, 3, 4, 5, 3)), "WHERE [Old] >= ''2026-01-02T03:04:05.003''"),
         Row("MomentNotReached", "Compare it with a moment between the two", Where(x => x.Old != DateTime.MinValue), Where(x => x.Old != new DateTime(1753, 1, 1)), "WHERE [Old] <> ''1753-01-01T00:00:00.000''"),
         Row("MomentNotReached", "or give the property the type 'datetime2'",

@@ -82,7 +82,7 @@ public sealed class SqlServerCutValueTests
     private static string Said(string path, string reason) => $"A value compared with '{path}' on Mooring cannot be written as that column stores it: {reason}";
 
     private static string Cut(string type, string value, string left, bool isBelow = true)
-        => $"a column of the type '{type}' does not hold {value}: {left} is left of it there. Write {left} instead, and {(isBelow ? "<= in place of < for the rows below" : ">= in place of > for the rows above")} {value}.";
+        => $"a column of the type '{type}' does not hold {value}: {left} is left of it there. Write {left} instead, which is {(isBelow ? $"below {value}: with <= in place of <, and with > in place of >=." : $"above {value}: with >= in place of >, and with < in place of <=.")}";
 
     [TestMethod]
     public void The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows()
@@ -229,10 +229,10 @@ public sealed class SqlServerCutValueTests
         List<string> wrong = [];
         Hold(x => x.Day, [Noon, Noon.AddHours(11.99), DateTime.MaxValue]);
         // Each millisecond of a tenth of a second, whose three hundredths repeat, and the fractions around the middle of two.
-        Hold(x => x.Old, [.. Enumerable.Range(0, 100).Select(ms => Noon.AddMilliseconds(ms)), .. Enumerable.Range(0, 40).Select(step => Noon.AddTicks(step * 2500 + 1)), new DateTime(9999, 12, 31, 23, 59, 59, 998), DateTime.MaxValue]);
+        Hold(x => x.Old, [.. Enumerable.Range(0, 100).Select(ms => Noon.AddMilliseconds(ms)), .. Enumerable.Range(0, 40).Select(step => Noon.AddTicks(step * 2500 + 1)), new DateTime(1799, 12, 31, 12, 0, 0, 2), new DateTime(1999, 12, 31, 12, 0, 0, 2), new DateTime(9999, 12, 31, 23, 59, 59, 998), DateTime.MaxValue]);
         Hold(x => x.Small, [Noon.AddSeconds(29), Noon.AddSeconds(30), Noon.AddSeconds(31), Noon.AddSeconds(29.5), Noon.AddSeconds(29.9989), Noon.AddSeconds(29.9999), new DateTime(2079, 6, 6, 23, 59, 20)]);
         Hold(x => x.Whole, [Noon.AddMilliseconds(499), Noon.AddMilliseconds(500), Noon.AddTicks(4999999), DateTime.MaxValue]);
-        Hold(x => x.Milli, [Noon.AddTicks(4999), Noon.AddTicks(5000), Noon.AddTicks(9999), DateTime.MaxValue]);
+        Hold(x => x.Milli, [Noon.AddTicks(4999), Noon.AddTicks(5000), Noon.AddTicks(9999), new DateTime(1999, 12, 31).AddTicks(9999), DateTime.MaxValue]);
         Hold(x => x.Zoned, [new DateTimeOffset(Noon.AddMilliseconds(49), TimeSpan.FromHours(2)), new DateTimeOffset(Noon.AddMilliseconds(50), TimeSpan.FromHours(-2)), DateTimeOffset.MaxValue]);
         Hold(x => x.Second, [new TimeOnly(2, 3, 4, 499), new TimeOnly(2, 3, 4, 500), TimeOnly.MaxValue]);
         Hold(x => x.Tenth, [new TimeSpan(0, 2, 3, 4, 49), new TimeSpan(0, 2, 3, 4, 50), TimeSpan.FromDays(1) - new TimeSpan(1)]);
@@ -276,13 +276,12 @@ public sealed class SqlServerCutValueTests
                 if (!message.Contains($": {ValueText.Of(read[i])} is left of it there.", StringComparison.Ordinal)) wrong.Add($"{set.Name}: the column holds {ValueText.Of(read[i])} of {ValueText.Of(value)}, and the message says {message}");
                 if (i % 10 != 0 && i % 10 != 1) continue;
 
-                var isBelow = message.Contains("<= in place of <", StringComparison.Ordinal);
-                foreach (var (asked, node) in new[] { (ExpressionType.LessThan, isBelow ? ExpressionType.LessThanOrEqual : ExpressionType.LessThan), (ExpressionType.GreaterThan, isBelow ? ExpressionType.GreaterThan : ExpressionType.GreaterThanOrEqual) })
+                foreach (var (asked, node) in Advice.Of(message))
                 {
                     var followed = Compared(node, read[i]);
                     connection.Execute(Create(followed));
                     connection.Execute("DROP INDEX probe ON moorings");
-                    var wanted = string.Join(",", Enumerable.Range(0, values.Length).Where(at => asked is ExpressionType.LessThan ? read[at].CompareTo(value) < 0 : read[at].CompareTo(value) > 0).Select(at => at + 1));
+                    var wanted = string.Join(",", Enumerable.Range(0, values.Length).Where(at => Advice.Holds(asked, read[at], value)).Select(at => at + 1));
                     var found = string.Join(",", connection.Column($"SELECT CAST([Id] AS varchar(9)) FROM moorings WHERE {Where(followed)} ORDER BY [Id]"));
                     if (wanted != found) wrong.Add($"{set.Name} {asked} {ValueText.Of(value)}: {wanted} in C#, and {found} with {Where(followed)}");
                 }
