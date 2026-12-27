@@ -177,6 +177,13 @@ public sealed class WaysOutTests
         Declaring("ConvertedInsideAKey", "or write the key over what is stored as SQL with the property's path",
             Declared(pg => [pg.BTree(x => x.Extra ?? x.A, name: "ix")]), Declared(pg => [pg.BTree(x => Sql.Raw<string>("coalesce({Extra}, '5')"), name: "ix")]), "((coalesce(\"Extra\", '5')));"),
 
+        // ── A key that has one value for every row ──
+        OfAKey("KeyReadsNothing", "Drop the value in front of the property", x => "none" ?? x.T, x => x.T!, "\"T\""),
+        OfAKey("KeyReadsNothing", "or write it behind the property", x => "none" ?? x.T, x => x.T ?? "none", "(coalesce(\"T\", 'none'))"),
+        Declaring("KeyReadsNothing", "write a value alone",
+            Declared(pg => [pg.Unique(x => (int?)1 ?? x.N, where: x => x.A == 5, name: "ix")]), Declared(pg => [pg.Unique(x => 1, where: x => x.A == 5, name: "ix")]),
+            "CREATE UNIQUE INDEX ix ON wares ((1)) WHERE \"A\" = 5;"),
+
         // ── A document ──
         Condition("PathEndsOnDocument", "compare one of its members", x => x.Papers == new Papers(), x => x.Papers.Rank == 5, "(CAST(\"Papers\" ->> 'Rank' AS integer)) = 5"),
 

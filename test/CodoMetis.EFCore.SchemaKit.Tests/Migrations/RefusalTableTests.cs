@@ -419,7 +419,7 @@ public sealed class RefusalTableTests
         ("A lambda, refused where it is written or when its model is finalized: what is stored is SQL.",
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
-            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnCodeThrew", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
+            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnCodeThrew", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "CharacterComparedWithANumber", "CodeOfAChar", "TwoKindsUnderObject", "NumberMadeAnother", "NotFiniteBesideAnInteger",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "MembersJoinedAsJson", "LiteralNotTranslated",

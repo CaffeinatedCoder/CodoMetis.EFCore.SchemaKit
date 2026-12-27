@@ -224,6 +224,16 @@ public sealed class RefusalTableTests
             Corrected = Papers(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "a", name: "ix")])),
         },
 
+        // A key whose ?? ends at a value (#662), as the published 11.0.0-preview.7 stored it and created the index.
+        new("SchemaKitStrings.KeyReadsNothing", "a text in front of a ?? as a key, from preview.7")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Declared(On(new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders("coalesce('s', {T})")))))),
+            Refused = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => "s" ?? x.T, name: "ix")])),
+            Without = Folders,
+            Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => x.T ?? "s", name: "ix")])),
+            Drops = ["ix"],
+        },
+
         // And a member of a document that states json (#693). The template is written by hand as this package had it before the
         // refusal: no published snapshot of the fixtures holds one.
         new("SchemaKitStrings.MembersJoinedAsJson", "a condition over a member stated json joined, as it was written before")
