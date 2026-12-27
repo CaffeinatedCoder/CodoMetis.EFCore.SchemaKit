@@ -25,6 +25,10 @@ The migration adds `btree_gist` when an element needs it, then the constraint, a
 database gets its extensions some other way, call `modelBuilder.SuppressExtensionCreation()`:
 no migration then creates an extension, and each one has to be there before the migration runs.
 
+PostgreSQL does not check a row that has a null in an element compared with `Equal`. With
+`pg.Equal(x => x.RoomId).Overlaps(x => x.Period)`, two bookings without a room may overlap. To have
+them checked, put a value in place of the null, one that no room has: `pg.Equal(x => x.RoomId ?? 0)`.
+
 An index goes into the same list:
 
 ```csharp

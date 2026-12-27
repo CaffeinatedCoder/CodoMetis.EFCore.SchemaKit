@@ -9,6 +9,9 @@
              project never disables EF1001; InternalApiConventionTests holds it to that.
              SK9001 is the kernel's experimental contract, which the read model is still part of. -->
         <NoWarn>$(NoWarn);EF1001;SK9001;1591</NoWarn>
+        <!-- LambdaOverARowLiveTests has the entry point: a switch Npgsql reads once is asked in a
+             process of its own (#735). The test host calls none. -->
+        <GenerateProgramFile>false</GenerateProgramFile>
     </PropertyGroup>
 
     <ItemGroup>

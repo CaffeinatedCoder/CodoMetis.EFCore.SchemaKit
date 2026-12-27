@@ -1,8 +1,15 @@
+using System.Data.SqlTypes;
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 
@@ -146,5 +153,113 @@ public sealed class LambdaOverARowLiveTests
         var row = LedgerLines.Alike.Single(one => one.ToString().Contains("0a0b0c0d", StringComparison.Ordinal));
         Assert.AreEqual("1", row.InCSharp);
         Assert.AreEqual("", InTheDatabase(database, connection, row));
+    }
+
+    /// <summary>A row of a table whose column holds a null the model says nothing of, or a text for one.</summary>
+    private sealed class Person
+    {
+        public int Id { get; set; }
+        public string? Nick { get; set; }
+    }
+
+    private sealed class NullAsBlank() : ValueConverter<string?, string?>(v => v ?? "", v => v == "" ? null : v, convertsNulls: true);
+
+    private sealed class People(string connection, Action<EntityTypeBuilder<Person>> model, Expression<Func<Person, bool>>? where = null) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options)
+            => options.UseSqlServer(connection, o => o.UseSchemaKit()).EnableServiceProviderCaching(false).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Person>(person =>
+        {
+            person.ToTable("people").Property(x => x.Id).ValueGeneratedNever();
+            person.Property(x => x.Nick).HasMaxLength(50);
+            model(person);
+            if (where is not null) person.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: where, name: "IX_people")]);
+        });
+
+        public string Rows(Expression<Func<Person, bool>> condition) => string.Join(",", Set<Person>().Where(condition).Select(x => x.Id).ToList().Order());
+
+        public string InCSharp(Expression<Func<Person, bool>> condition) => string.Join(",", Set<Person>().AsNoTracking().AsEnumerable().Where(condition.Compile()).Select(x => x.Id).Order());
+    }
+
+    /// <summary>The rows the declared index covers, by the filter the server holds.</summary>
+    private static string Covered(LiveDatabase database, Action<EntityTypeBuilder<Person>> model, Expression<Func<Person, bool>> condition)
+    {
+        using var context = new People(database.ConnectionString, model, condition);
+        database.Execute(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql().Single(sql => sql.Contains("IX_people", StringComparison.Ordinal)));
+        var filter = database.Column("SELECT filter_definition FROM sys.indexes WHERE name = 'IX_people'").Single();
+        database.Execute("DROP INDEX [IX_people] ON [people]");
+        return string.Join(",", database.Column($"SELECT [Id] FROM [people] WHERE {filter} ORDER BY [Id]"));
+    }
+
+    /// <summary>A record of the page (#739): a converter that converts nulls leaves none in the column, and a null test asks the column. EF Core's query answers alike.</summary>
+    [TestMethod]
+    public void With_a_converter_that_converts_nulls_no_row_is_null()
+    {
+        static void Model(EntityTypeBuilder<Person> person) => person.Property(x => x.Nick).HasConversion(new NullAsBlank());
+
+        using var database = new LiveDatabase();
+        using var context = new People(database.ConnectionString, Model);
+        context.Database.EnsureCreated();
+        context.AddRange(new Person { Id = 1, Nick = "a" }, new Person { Id = 2 }, new Person { Id = 3, Nick = "b" });
+        context.SaveChanges();
+
+        foreach (var (condition, inCSharp, inTheDatabase) in new (Expression<Func<Person, bool>>, string, string)[] { (x => x.Nick == null, "2", ""), (x => x.Nick != null, "1,3", "1,2,3"), (x => x.Nick == "a", "1", "1") })
+        {
+            Assert.AreEqual(inCSharp, context.InCSharp(condition), condition.ToString());
+            Assert.AreEqual(inTheDatabase, context.Rows(condition), condition.ToString());
+            Assert.AreEqual(inTheDatabase, Covered(database, Model, condition), condition.ToString());
+        }
+
+        Assert.AreEqual("2", Covered(database, Model, x => Sql.Raw<bool>("{Nick} = ''")));
+    }
+
+    /// <summary>
+    /// A record of the page (#736): for a table somebody else makes, the condition is written for the column the model says.
+    /// The row with a null it says there is none of is left out, in EF Core's query too, which cannot read that row.
+    /// </summary>
+    [TestMethod]
+    public void On_a_table_excluded_from_migrations_the_condition_is_the_models_and_not_the_tables()
+    {
+        static void Model(EntityTypeBuilder<Person> person)
+        {
+            person.ToTable("people", table => table.ExcludeFromMigrations());
+            person.Property(x => x.Nick).IsRequired();
+        }
+
+        using var database = new LiveDatabase();
+        database.Execute("CREATE TABLE [people] ([Id] int PRIMARY KEY, [Nick] nvarchar(50) NULL); INSERT INTO [people] VALUES (1, N'a'), (2, N'b'), (3, NULL)");
+        using var context = new People(database.ConnectionString, Model);
+
+        Assert.AreEqual("2", Covered(database, Model, x => x.Nick != "a"));
+        Assert.AreEqual("2", context.Rows(x => x.Nick != "a"));
+        Assert.ThrowsExactly<SqlNullValueException>(() => context.Set<Person>().ToList());
+    }
+
+    /// <summary>
+    /// A record of the page (#722): <c>LOWER</c> and <c>UPPER</c> go by the collation, and a Turkish one has its own small letter for I.
+    /// EF Core's query answers alike.
+    /// </summary>
+    [TestMethod]
+    public void ToLower_and_ToUpper_follow_the_collation()
+    {
+        foreach (var (collation, lower, upper) in new[] { ("Turkish_100_CS_AS", "", ""), ("Latin1_General_100_CS_AS", "1", "2") })
+        {
+            using var database = new LiveDatabase(collation);
+            using var context = new Lines(database.ConnectionString);
+            context.Database.EnsureCreated();
+            using var connection = database.Open();
+
+            foreach (var (row, inTheDatabase) in new[]
+                     {
+                         (new RowCase(x => x.Code.ToLower() == "title", new Line { Code = "TITLE" }, new Line { Code = "x" }), lower),
+                         (new RowCase(x => x.Code.ToUpper() == "TITLE", new Line { Code = "x" }, new Line { Code = "title" }), upper),
+                     })
+            {
+                Assert.AreNotEqual("", row.InCSharp);
+                Assert.AreEqual(inTheDatabase, InTheDatabase(database, connection, row), $"{row} under {collation}");
+                Assert.AreEqual(inTheDatabase, string.Join(",", context.Set<Line>().Where(row.Condition).Select(x => x.Id)), $"EF Core's query, {row} under {collation}");
+            }
+        }
     }
 }

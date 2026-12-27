@@ -20,7 +20,7 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
-public sealed class LambdaOverARowLiveTests
+public sealed partial class LambdaOverARowLiveTests
 {
     private static NpgsqlConnection Lines(LiveDatabase database)
     {

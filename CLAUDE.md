@@ -4836,7 +4836,11 @@ in scope:
 - **`docs/where-the-database-answers-otherwise.md` is a list of records** (#551): each point is a row
   of `LambdaOverARowLiveTests`, in the package's tests of the database it is about, and goes when the
   row fails; the one about a document is in `IntervalLiteralTests`. A new difference between a condition and C# gets its row first and then its point; one a
-  consumer can write another way is refused instead, as #518, #549 and #550 are.
+  consumer can write another way is refused instead, as #518, #549 and #550 are. Which of the two a silent
+  difference is, EF Core's query on the same database says (#715, #729): it answers as the object does, and
+  the difference is a point, or it does not, and the difference is a defect. So a row is asked of the query
+  too (`LambdaOverARowLiveTests.AsTheQuery.cs`), with the value a constant, as a lambda has it; one that needs
+  a switch or a time zone of the process runs in the `Main` there, which the test starts.
 - **Write only what is measured.** A statement about what a migration does names the test that
   shows it, or is left out.
 - **The voice of a page a consumer reads is the skill `plain-docs`,** and the README and the

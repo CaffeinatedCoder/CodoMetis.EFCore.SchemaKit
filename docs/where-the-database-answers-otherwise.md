@@ -1,14 +1,15 @@
 # Where the database answers otherwise than C#
 
-You write a condition as a lambda, and the database evaluates it as SQL. For most rows the two agree.
-SchemaKit takes care of nulls, for example: `x => x.Status != "Draft"` also covers a row without a
-status, as in C#.
+A lambda you declare means what the same lambda means in an EF Core query on your database. This page
+lists where that is not what C# answers.
 
-For a few values the database has rules of its own, and this page lists them. The SQL is the one EF
-Core writes for the same lambda in a query, so your queries follow the same rules. The exceptions are
-values EF Core's query has as another one on PostgreSQL: a `float` such as `0.1f`, and a negative
-`TimeSpan` of more than a day. SchemaKit writes the value your lambda has. Put it in a variable, and
-your query has it too.
+For most rows the two agree. SchemaKit takes care of nulls, for example: `x => x.Status != "Draft"`
+also covers a row without a status, as in C#. For a few values the database has rules of its own, and
+your queries follow the same ones.
+
+For two kinds of value EF Core's query on PostgreSQL has another one than you wrote: a `float` such as
+`0.1f`, and a negative `TimeSpan` of more than a day. SchemaKit writes the value your lambda has. Put
+it in a variable, and your query has it too.
 
 It matters most where the condition decides what your database keeps:
 
@@ -23,20 +24,42 @@ On a SQL Server with its default collation this index also covers a row whose `R
 A [row guard](row-guards.md) works the same way: it keeps the rows the database finds the condition
 true for.
 
+## On PostgreSQL and on SQL Server
+
+- **On a table you exclude from migrations, your condition is written for the column your model
+  describes.** Over a `citext` column that is a plain `string` in your model, `==` passes over case, and
+  over a column with nulls under a required property, `!=` leaves out the rows with null. Describe the
+  column as it is, with `HasColumnType` and a nullable property, and look for its type on this page.
+- **If your value converter converts nulls, `== null` is true for no row** and `!= null` for every row.
+  A converter with `convertsNulls: true` saves something else for a null, such as an empty text. Compare
+  with that, as SQL: `Sql.Raw<bool>("{Nick} = ''")`.
+
 ## On PostgreSQL
 
 - **`Trim()` removes four characters,** a blank, a tab, a line feed and a carriage return. C# removes
   every character it calls white space, such as a no-break space or a vertical tab. If your data may
   hold those, trim the value in your application before you save it.
 - **`Length` counts an emoji as one character.** C# counts two for one such as U+1F600.
+- **`ToLower()` and `ToUpper()` follow the locale of your database.** In a database with the locale `C`
+  they change the letters A to Z alone. A unique index over `x.Name.ToLower()` then accepts both `ÄRZTE`
+  and `ärzte`. Give the column a collation that knows your letters: `UseCollation("und-x-icu")` on the
+  property. With that one, `ToUpper()` makes `SS` of a `ß`, which C# leaves as it is.
 - **A `char` is ordered by the column's collation.** In C#, `'B' < 'a'` is true. Under an English
   collation it is false.
 - **`==` on text can pass over case,** if you give the column a collation that is not deterministic.
   Under any other collation two texts are equal when they have the same characters, as in C#.
-- **`==` on a `citext` column passes over case.** `x.Handle == "abc"` is also true for `ABC`.
+- **Under a collation that is not deterministic, `Replace` passes over case too** on PostgreSQL 18:
+  `x.Code.Replace("A", "b")` also replaces an `a`. PostgreSQL 16 rejects a condition with it (0A000). To
+  replace the capital letter alone on both, write
+  `Sql.Raw<string>("{Code} COLLATE \"C\"").Replace("A", "b")`.
+- **`==` on a `citext` column passes over case.** `x.Handle == "abc"` is also true for `ABC`. `Replace`
+  does the same: `x.Handle.Replace("a", "z")` also replaces an `A`. To replace the small letter alone,
+  write `Sql.Raw<string>("{Handle}::text").Replace("a", "z")`.
 - **A `character(n)` column fills a text up with blanks.** You save `abc` in a `character(5)` and EF Core
   reads `abc` with two blanks behind it. `==` passes over those blanks. When you join the property to a
-  text, the blanks are gone.
+  text, the blanks are gone, and `Length`, `ToLower()`, `ToUpper()`, `Substring` and `Replace` work without
+  them too: `x.Code.Length == 5` is false for that row. Call `Trim()` first to get C#'s answer:
+  `x.Code.Trim().Length == 3`.
 - **A `string` in a `jsonb` column has its own blanks.** You save `{"a":1}` and
   read `{"a": 1}`. `==` compares the JSON, so it is true for both.
 - **A `string` in a `jsonpath` column gets quotes around its names.** You save `$.a` and read `$."a"`. When you
@@ -59,6 +82,18 @@ true for.
   hours forward, which is minus 22 hours. `==` with that value finds the row, and also one that holds
   minus 22 hours. `<` and `>` compare it as minus 22 hours. If you need such a value in a condition,
   keep it in a column of its own.
+- **A member of a JSON document is compared as the type you give it.** EF Core saves a `Cash` of `1.234`
+  with all its digits, also if you wrote `HasPrecision(10, 2)`, and PostgreSQL reads it as `1.23`. So
+  `x.Doc.Cash == 1.23m` is true for that row, and a unique index over `x.Doc.Cash` rejects `1.234` beside
+  `1.231` (23505). Leave the precision out, or round the value before you save it. Do that for a
+  `TimeOnly` as well: the document has seven digits of a second, and PostgreSQL compares six.
+- **A value beside such a member is cut to the member's type.** In a row guard, noon on 2 January beside a
+  member with the type `date` is true for the whole day, and `1.234m` beside one with the type `money` is
+  true for `1.23`. Compare with a value the type can hold.
+- **If you set `Npgsql.EnableLegacyTimestampBehavior`, a `DateTime` without a kind is written as UTC**
+  beside a `timestamp with time zone`, and EF Core reads your rows in local time. Give the value its kind:
+  `new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Local)`. The migration then has the offset of the
+  machine you run `migrations add` on.
 
 ## On SQL Server
 
@@ -80,6 +115,8 @@ you meet there. The others matter if you write a package of your own that uses
 - **`Length` does not count blanks at the end.**
 - **`Replace` follows the collation too.** Under one that passes over case, `Replace("A", "b")` also
   replaces an `a`.
+- **`ToLower()` and `ToUpper()` follow the collation.** Under a Turkish one, the small letter of `I` is `ı`,
+  so `x.Code.ToLower() == "title"` is false for `TITLE`.
 - **The text of a `Guid` has capital letters.** C# writes small ones. Under a collation that tells case
   apart, `x.Code + x.Key` is then another text than in C#.
 
