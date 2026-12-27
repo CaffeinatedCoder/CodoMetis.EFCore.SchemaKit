@@ -60,7 +60,7 @@ public sealed class AnalyzerGridTests
     ];
 
     private static readonly string[] KeySlots =
-        ["x.NCount ?? V", "x.NAmount ?? V", "x.NStatus ?? V", "x.NGuid ?? V", "x.NStr ?? V", "x.Str + V", "x.Str.Substring(1, V)", "x.Str.Replace(\"a\", V)",
+        ["V", "x.NCount ?? V", "x.NAmount ?? V", "x.NStatus ?? V", "x.NGuid ?? V", "x.NStr ?? V", "x.Str + V", "x.Str.Substring(1, V)", "x.Str.Replace(\"a\", V)",
          // A value where nothing of the row may be left in the key (#662).
          "V ?? x.NStr", "V ?? x.NCount", "V ?? x.Count", "V ?? x.NGuid", "V ?? (object)x.Count", "x.NStr ?? V ?? x.Str", "V ?? x.NStr ?? x.Str", "x.Str + (V ?? x.NStr)", "\"b\" + (V ?? x.NStr)", "(V ?? x.NStr)!.ToLower()", "(V ?? x.NStr)!.Length", "(V ?? x.NCount).HasValue", "(V ?? x.NCount)!.Value"];
 
@@ -344,8 +344,9 @@ public sealed class AnalyzerGridTests
         => Hold(CompiledDepthTwo.Value, nameof(ParityRow), "", overflowChecks, atLeast: 17500, besides: AnalyzerGrid.WithoutATable);
 
     // Value objects with an == of their own for another type, on either side, for anything, and behind a conversion to a text;
-    // and types nothing says a kind of (#649, #636). One that C# makes of a text is a row of its own below.
-    private const string OwnModel = Shared
+    // types nothing says a kind of (#649, #636), and types C# makes of a value (#743). Each operator of those hands out
+    // a null wherever its signature leaves room for one, so that what is reported rests on the signature.
+    private static readonly string OwnModel = Shared
         + "public class Ci { public string V { get; set; } = \"\"; public static bool operator ==(Ci? a, string? b) => a?.V == b; public static bool operator !=(Ci? a, string? b) => !(a == b); "
         + "public static bool operator ==(string? b, Ci? a) => a?.V == b; public static bool operator !=(string? b, Ci? a) => !(a == b); "
         + "public static bool operator <(Ci a, string b) => false; public static bool operator >(Ci a, string b) => false; "
@@ -353,11 +354,26 @@ public sealed class AnalyzerGridTests
         + "public struct Shift { public int V { get; set; } public static bool operator ==(Shift a, int b) => a.V == b; public static bool operator !=(Shift a, int b) => !(a == b); } "
         + "public struct ByRef { public int V { get; set; } public static bool operator ==(in ByRef a, in int b) => a.V == b; public static bool operator !=(in ByRef a, in int b) => a.V != b; } "
         + "public class Any { public static bool operator ==(Any? a, object? b) => ReferenceEquals(a, b); public static bool operator !=(Any? a, object? b) => !(a == b); } "
-        + "public class Worded { public static implicit operator string(Worded w) => \"\"; } "
-        + "public class Doc { public string Str { get; set; } = \"\"; public Ci Ci { get; set; } = new(); public Ci? NCi { get; set; } public Shift Shift { get; set; } public Shift? NShift { get; set; } public Any Any { get; set; } = new(); public ByRef ByRef { get; set; } "
+        + "public class Worded { public static implicit operator string(Worded? w) => \"\"; } "
+        + Made("Made", "", "Made", "string", "s is null ? null! : new()") + Made("Taking", "", "Taking", "string?", "new()")
+        + Made("Handed", "[return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(s))] ", "Handed?", "string?", "s is null ? null : new()")
+        + Made("Perhaps", "", "Perhaps?", "string?", "null") + Made("Unsure", "[return: System.Diagnostics.CodeAnalysis.MaybeNull] ", "Unsure", "string?", "null")
+        + Made("Sure", "[return: System.Diagnostics.CodeAnalysis.NotNull] ", "Sure?", "string?", "new()")
+        + "public struct Stamp { public static implicit operator Stamp(int i) => new(); public static bool operator ==(Stamp a, Stamp b) => true; public static bool operator !=(Stamp a, Stamp b) => false; } "
+        + "public struct Late { public static implicit operator Late?(int i) => null; public static bool operator ==(Late a, Late b) => true; public static bool operator !=(Late a, Late b) => false; } "
+        + "public class Coin { public static explicit operator int(Coin c) => 5; public static explicit operator ushort(Coin c) => 5; public static explicit operator DateTime(Coin c) => default; } "
+        + "\n#nullable disable\n" + Made("Silent", "", "Silent", "string", "null") + "\n#nullable enable\n"
+        + "public class Doc { public string Str { get; set; } = \"\"; public string? NStr { get; set; } public Ci Ci { get; set; } = new(); public Ci? NCi { get; set; } public Shift Shift { get; set; } public Shift? NShift { get; set; } public Any Any { get; set; } = new(); public ByRef ByRef { get; set; } "
         + "public Worded Worded { get; set; } = new(); public System.Numerics.BigInteger Big { get; set; } public System.Numerics.BigInteger? NBig { get; set; } public byte[] Bytes { get; set; } = []; "
         + "public System.Net.IPAddress? Ip { get; set; } public int[] Numbers { get; set; } = []; public System.Collections.Generic.IList<string> Tags { get; set; } = []; public Status Status { get; set; } public Status? NStatus { get; set; } "
-        + "public object? Thing { get; set; } public int Count { get; set; } }";
+        + "public object? Thing { get; set; } public int Count { get; set; } "
+        + string.Join(" ", MadeTypes.Select(type => $"public {type}? {type} {{ get; set; }}")) + " }";
+
+    private static string[] MadeTypes => ["Made", "Taking", "Handed", "Perhaps", "Unsure", "Sure", "Stamp", "Late", "Silent"];
+
+    private static string Made(string type, string attributes, string returned, string taken, string body)
+        => $"public class {type} {{ {attributes}public static implicit operator {returned}({taken} s) => {body}; "
+           + $"public static bool operator ==({type} a, {type} b) => ReferenceEquals(a, b); public static bool operator !=({type} a, {type} b) => !(a == b); }} ";
 
     private static readonly Lazy<List<Row>> CompiledOwn = new(() => AnalyzerGrid.Compiling(OwnRows(), "Doc", OwnModel));
 
@@ -381,6 +397,33 @@ public sealed class AnalyzerGridTests
             foreach (var condition in conditions) yield return new Row(true, "x => " + condition.Replace("P", "x." + property).Replace("V", text), captured);
             yield return new Row(false, $"x => (object?)x.{property} ?? {text}", captured);
             yield return new Row(false, $"x => {text} ?? (object?)x.{property}", captured);
+        }
+
+        // A value C# makes another type of, unasked beside a property of that type and under a cast (#743).
+        string[] ofMade = [.. conditions, "V == (P ?? P)", "V != (P ?? P)", "(P ?? V) == P", "(V ?? P) == P", "x.Str + (T)V == \"a\"", "(T)V == P", "(P ?? P) == (T)V", "(object?)P == (object)(T)V", "P != V && x.Str.Replace(\"a\", x.Str) == \"a\""];
+        string[] ofMadeKeys = ["(T)V", "(object)(T)V", "P ?? V", "V ?? P", "P ?? (T)V", "x.Str + (T)V", "(T)(V ?? V)", "(T)V ?? P", "(T)V ?? (T)V"];
+        foreach (var type in MadeTypes)
+        foreach (var (text, captured) in values.Concat([("(int?)5", null), ("(int?)null", null), ("(T?)null", null), ("v", type), ("v", type + "?"), ("v", "bool"), ("(v ? \"a\" : \"b\")", "bool"), ("(v ?? new T())", type + "?"), ("(v ?? new T())", "string?"), ("(\"a\" ?? new T())", null)]))
+        {
+            // A ?? whose left side an operator converts is not evaluated by the factory, which refuses its right side
+            // whatever the operator hands out: passed over where the operator may hand out a null.
+            if (type is "Perhaps" or "Unsure" or "Silent" && text.EndsWith("?? new T())", StringComparison.Ordinal) && captured != type + "?") continue;
+
+            // What is unboxed to another type than its own is no value: C# throws.
+            foreach (var condition in ofMade.Where(IsAValue)) yield return new Row(true, "x => " + OfMade(condition), captured);
+            foreach (var key in ofMadeKeys.Where(IsAValue)) yield return new Row(false, "x => " + OfMade(key), captured);
+
+            bool IsAValue(string slot) => !slot.Contains("(T)", StringComparison.Ordinal) || !(text.Contains("(object)", StringComparison.Ordinal) || captured is "object" or "object?" or "IComparable");
+            string OfMade(string slot) => Regex.Replace(Regex.Replace(slot, @"\bV\b", text), @"\bP\b", "x." + type).Replace("(T)", type is "Stamp" or "Late" ? $"({type}?)" : $"({type})").Replace("(T?)", $"({type}?)").Replace("new T()", $"new {type}()");
+        }
+
+        // And one an operator makes a text or a number of.
+        foreach (var (text, captured) in new[] { ("(string)new Worded()", null), ("(string)v", "Worded"), ("(string)v", "Worded?"), ("(string)(Worded?)null", null), ("(int)new Coin()", null), ("(ushort)v", "Coin"), ("(DateTime)new Coin()", null), ("(DateTime?)v", "Coin"), ("(object)(DateTime)v", "Coin"), ("(Stamp)5", null), ("(Stamp)v", "int"), ("(object)(Stamp)v", "int") })
+        {
+            foreach (var condition in new[] { "x.Str == V", "V == x.Str", "x.Count == V", "V == x.Count", "x.Str + V == \"a\"", "(object)x.Count == (object)V", "(object)x.Str == (object)V", "(object)x.Ip == (object)V", "x.Ci == V", "x.Str.Replace(\"a\", V) == \"b\"", "x.Str.Replace(\"a\", x.NStr ?? V) == \"b\"", "x.Str.Replace(V, \"a\") == \"b\"", "x.Str.Substring(V) == \"b\"" })
+                yield return new Row(true, "x => " + condition.Replace("V", text), captured);
+            foreach (var key in new[] { "V", "(object)V", "x.Str + V", "x.Str ?? V", "V ?? x.Str", "x.Str.Replace(\"a\", V)" })
+                yield return new Row(false, "x => " + key.Replace("V", text), captured);
         }
     }
 
@@ -519,6 +562,19 @@ public sealed class AnalyzerGridTests
     [DataRow("SqlServerSchema.Where<Doc>(x => x.Tag == \"a\")", "SK2006")]
     [DataRow("PgSchema.Where<Doc>(x => x.Tag == new Tag())", "")]
     [DataRow("PgSchema.Where<Doc>(x => x.Made == \"a\")", "")]
+    [DataRow("PgSchema.Where<Doc>(x => (x.Made ?? x.Made) == \"a\")", "SK2010")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => \"a\" == x.Made)", "SK2016")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => x.Made == \"a\")", "")]
+    [DataRow("new PgSchema<Doc>().Key(x => Guid.Empty)", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => Kind.Final)", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => DateTime.UnixEpoch)", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => new { A = 1 })", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => (Made)\"a\")", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => 1)", "")]
+    [DataRow("new PgSchema<Doc>().Key(x => \"a\")", "")]
+    [DataRow("new PgSchema<Doc>().Key(x => true)", "")]
+    [DataRow("new PgSchema<Doc>().Unique(x => 1, where: x => x.Id > 1)", "")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => Guid.Empty)", "SK2012")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Tag == (object)\"a\")", "SK2001")]
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Bytes == (object)\"a\")", "SK2001")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (object)x.Bytes == (object)\"a\")", "SK2001")]
@@ -564,6 +620,7 @@ public sealed class AnalyzerGridTests
     [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => PgSchema.Where<T>(x => x.Code + x.Id == \"a1\")", new[] { "Of<Doc, int>()", "Of<Priced, decimal>()" }, true, DisplayName = "A key of any type in a text")]
     [DataRow("Of<TKey>(TKey key) => PgSchema.Where<Doc>(x => x.Code + key == \"a1\")", new[] { "Of(1)", "Of(1m)" }, true, DisplayName = "A value of any type in a text")]
     [DataRow("Of<TKey>(TKey key) where TKey : struct => new PgSchema<Doc>().Key(x => x.Code + key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type as a literal")]
+    [DataRow("Of<TKey>(TKey key) => new PgSchema<Doc>().Key(x => key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A key that is a value of any type")]
     [DataRow("Of<TKey>(TKey key) where TKey : struct, IFormattable => new PgSchema<Doc>().Key(x => x.Code + (IFormattable)key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type behind an interface")]
     [DataRow("Of<TKey>(TKey key) where TKey : struct => new PgSchema<Doc>().Key(x => x.Code + (ValueType)key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type behind ValueType")]
     [DataRow("Of<T, TKey>(TKey none) where T : class, IHasParent<TKey> where TKey : struct => new PgSchema<T>().Key(x => x.ParentId ?? none)", new[] { "Of<Doc, int>(1)" }, true, DisplayName = "A fallback of any type")]

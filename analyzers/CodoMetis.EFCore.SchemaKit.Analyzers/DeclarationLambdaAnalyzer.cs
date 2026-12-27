@@ -87,6 +87,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             {
                 check.Translated(body, condition);
 
+                // A key that is a value alone is written as a literal too (#752); under a role that takes
+                // a property, it is refused above for being none.
+                if (!condition)
+                    check.Literal(body);
+
                 // Said only where nothing else is: a lambda with a method outside the tables is refused for that,
                 // and what is left of it is read once that is gone (#755).
                 if (!condition && !isReported)
@@ -327,30 +332,35 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             foreach (var child in node.ChildOperations)
             {
                 var value = child is IArgumentOperation argument ? argument.Value : child;
-                if (Reads(value) || IsNull(value) || node is ICoalesceOperation fallback && IsNotFiniteBesideAnInteger(fallback))
-                    continue;
-
-                // A database whose numbers are finite has no literal of another, also where the
-                // number is compared with a property.
-                if (ValueRules.Constants(value).ToList() is var numbers && numbers.TrueForAll(one => one is not null && HasNoLiteral(one, value)))
-                {
-                    var number = numbers[0];
-                    report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), number is double ? "double" : "float",
-                                             $" for {spelling.Provider} where it is NaN or an infinity"));
-                    continue;
-                }
-
-                if (ReferenceEquals(child, compared))
-                    continue;
-
-                // Judged as it is written, without the box around it (ValueRules): a struct in a
-                // concatenation, `x.Str + c`, is the struct to the translator, which evaluates the
-                // box and writes what is in it. What can hold null can be one, which every spelling
-                // writes. An enum too: no spelling has a literal of one, and where it is compared
-                // with a property the mapping writes it and it is passed over above (#410).
-                if (ValueRules.Of(value) is ({ } type, CanBeNull: false) && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
-                    report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ""));
+                if (node is not ICoalesceOperation fallback || !IsNotFiniteBesideAnInteger(fallback))
+                    Literal(value, isCompared: ReferenceEquals(child, compared));
             }
+        }
+
+        // The translator's Literal: a value the spelling has to write, beside what reads the entity or a
+        // key by itself (#752).
+        public void Literal(IOperation value, bool isCompared = false)
+        {
+            if (spelling is null || Reads(value) || IsNull(value))
+                return;
+
+            // A database whose numbers are finite has no literal of another, also where the
+            // number is compared with a property.
+            if (ValueRules.Constants(value).ToList() is var numbers && numbers.TrueForAll(one => one is not null && HasNoLiteral(one, value)))
+            {
+                var number = numbers[0];
+                report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), number is double ? "double" : "float",
+                                         $" for {spelling.Provider} where it is NaN or an infinity"));
+                return;
+            }
+
+            // Judged as it is written, without the box around it (ValueRules): a struct in a
+            // concatenation, `x.Str + c`, is the struct to the translator, which evaluates the
+            // box and writes what is in it. What can hold null can be one, which every spelling
+            // writes. An enum too: no spelling has a literal of one, and where it is compared
+            // with a property the mapping writes it and it is passed over (#410).
+            if (!isCompared && ValueRules.Of(value) is ({ } type, CanBeNull: false) && !spelling.LiteralTypes.Contains(Spelling.Id(type)))
+                report(Diagnostic.Create(Descriptors.Literal, value.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat), ""));
         }
 
         private static bool IsNotFinite(object number)

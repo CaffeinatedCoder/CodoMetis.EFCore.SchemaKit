@@ -103,7 +103,7 @@ internal static class AnalyzerGrid
     {
         var all = rows.Distinct().ToList();
         var wrong = Compilation(Tree(all, model), entity, Markers[0], overflowChecks: true).GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow).ToHashSet();
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow(model)).ToHashSet();
 
         Assert.IsFalse(wrong.Any(line => line < 0 || line >= all.Count), "The grid's frame does not compile.");
         return [.. all.Where((_, i) => !wrong.Contains(i))];
@@ -139,7 +139,7 @@ internal static class AnalyzerGrid
         foreach (var marker in markers)
         {
             var reported = (await Compilation(tree, entity, marker, overflowChecks).WithAnalyzers([new DeclarationLambdaAnalyzer()]).GetAnalyzerDiagnosticsAsync())
-                .ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow, d => d.Id);
+                .ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow(model), d => d.Id);
 
             var refused = refusals[(marker.Spelling, marker.Role)];
             verdicts.AddRange(rows.Select((row, i) => (Row: row, Index: i, refused[i].Answered, refused[i].Refusal)).Where(row => row.Answered)
@@ -249,7 +249,8 @@ internal static class AnalyzerGrid
         return boxed.Where(value => value is null || type.IsInstanceOfType(value)).Concat(type is { IsClass: true, IsAbstract: false } && type.GetConstructor([]) is not null ? [Activator.CreateInstance(type)] : []);
     }
 
-    private const int FirstRow = 3;
+    // Behind the two lines of the frame and those of the model.
+    private static int FirstRow(string model) => 2 + model.Split('\n').Length;
 
     // The compiler binds classes side by side and the methods of one class in turn.
     private const int RowsPerClass = 50;
