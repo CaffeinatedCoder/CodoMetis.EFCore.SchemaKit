@@ -278,18 +278,17 @@ public abstract class SqlSpelling
     public virtual bool IsMeasured(SpelledOperand column) => true;
 
     /// <summary>
-    /// Why the database orders the values of an enum it has a type for otherwise than C# does, and what to do about it; null where it orders
-    /// them alike, which is what this says unless a spelling says otherwise.
+    /// Why the order the database has for the values of an enum it has a type for may be another than C#'s, and what to do about it; null where it
+    /// orders them alike, which is what this says unless a spelling says otherwise.
     /// </summary>
     /// <remarks>
     /// Asked when the model is finalized, for <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over a column that holds an enum as
-    /// itself, and neither as its number nor as its name. The answer is one or more whole sentences for whoever builds the model. The kernel names
+    /// itself, and neither as its number nor as its name. The answer is for the type and not for one model of it, since a model does not say
+    /// which order a database that has the type already has. It is one or more whole sentences for whoever builds the model. The kernel names
     /// the lambda ahead of it, and <see cref="Sql.Unchecked{T}" /> behind it, which takes the comparison as it is.
     /// </remarks>
-    /// <param name="model">The model, which may declare the type: while it is being finalized, and once it is.</param>
-    /// <param name="storeType">The column's store type.</param>
-    /// <param name="values">The literal of each value of the enum as the provider writes it, in the order C# gives them.</param>
-    public virtual string? WhyNotOrdered(IReadOnlyModel model, string storeType, IReadOnlyList<string> values) => null;
+    /// <param name="storeType">The column's store type, the enum type as the model names it.</param>
+    public virtual string? WhyNotOrdered(string storeType) => null;
 
     /// <summary>
     /// Why the database does not compare two operands as C# does, by what each is stored as; null where it

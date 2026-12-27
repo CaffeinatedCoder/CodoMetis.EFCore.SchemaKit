@@ -173,6 +173,8 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
             {
                 "money"         => new object[] { 92233720368547758.07m, -92233720368547758.08m, 92233720368547758.08m },
                 "numeric(10,2)" => [99999999.99m, -99999999.99m, 100000000m],
+                // A float has no 16777217, and saves the number beside it.
+                "real"          => [decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m, 16777217m],
                 _               => [decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m],
             }];
         if (clr == typeof(BigInteger)) return [BigInteger.Zero, new BigInteger(-5), BigInteger.Pow(10, 30)];

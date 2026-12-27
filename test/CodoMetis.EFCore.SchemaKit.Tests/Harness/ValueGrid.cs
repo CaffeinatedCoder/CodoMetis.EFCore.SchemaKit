@@ -972,7 +972,7 @@ internal static class ValueGrid
                 if (kind is null || place.FirstOrDefault(cell => !answers[column.Name][(cell, kind)].IsRefused) is not { } cell) continue;
 
                 // An order over an enum type is the other refusal the marker lifts.
-                var expected = !isOnTheList(column) || column.Clr == typeof(Priority) && place.Key[^1] is ('<' or '>');
+                var expected = !isOnTheList(column) || column.Clr.IsEnum && place.Key[^1] is ('<' or '>');
                 string? refused = null;
                 try
                 {

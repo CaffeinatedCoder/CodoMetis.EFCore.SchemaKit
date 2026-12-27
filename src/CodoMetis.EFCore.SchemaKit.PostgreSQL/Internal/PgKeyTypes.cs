@@ -104,7 +104,7 @@ internal static partial class PgKeyTypes
     /// <remarks>
     /// Every rule that reads what type a column is asks this one (#715, decided by the maintainer on 2026-12-27): an extension is often in a
     /// schema of its own. So a type of the consumer's own that has the name of a built-in or of an extension's type is read as that one.
-    /// Whether a store type is an enum of the model's is another question, whose schema counts (<see cref="EnumOf" />).
+    /// Whether a store type is an enum of the model's is another question, whose schema counts (<see cref="IsAnEnum(IReadOnlyModel, string)" />).
     /// </remarks>
     internal static (string Name, bool IsArray)? BareNameOf(string storeType)
     {
@@ -202,18 +202,14 @@ internal static partial class PgKeyTypes
     /// Whether a store type is an enum a model declares, as <c>MapEnum</c> and
     /// <c>HasPostgresEnum</c> do: <c>mood</c>, <c>ext.mood</c>, <c>"Mood"</c>. Not an array of one.
     /// </summary>
-    internal static bool IsAnEnum(IReadOnlyModel model, string storeType) => EnumOf(model, storeType) is not null;
-
-    /// <summary>Whether a store type is stated by a name alone, in no quotes and without a schema: that is how Npgsql knows a type.</summary>
-    internal static bool IsBare(string storeType) => storeType.AsSpan().IndexOfAny('"', '.') < 0;
-
-    /// <summary>The enum a store type is that the model declares, or null.</summary>
-    internal static PostgresEnum? EnumOf(IReadOnlyModel model, string storeType)
+    internal static bool IsAnEnum(IReadOnlyModel model, string storeType)
         => QualifiedName().Match(storeType.Trim()) is { Success: true } named
            && (named.Groups["schema"].Success ? Unquoted(named.Groups["schema"].Value) : null) is var schema
            && Unquoted(named.Groups["name"].Value) is var name
-               ? model.GetPostgresEnums().FirstOrDefault(declared => declared.Name == name && declared.Schema == schema)
-               : null;
+           && model.GetPostgresEnums().Any(declared => declared.Name == name && declared.Schema == schema);
+
+    /// <summary>Whether a store type is stated by a name alone, in no quotes and without a schema: that is how Npgsql knows a type.</summary>
+    internal static bool IsBare(string storeType) => storeType.AsSpan().IndexOfAny('"', '.') < 0;
 
     // As the server reads a name: in quotes as it stands, and in lower case without them.
     private static string Unquoted(string name)

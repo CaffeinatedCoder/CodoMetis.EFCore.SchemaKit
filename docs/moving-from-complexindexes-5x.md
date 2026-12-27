@@ -975,9 +975,9 @@ what only shows when the code runs, such as a variable that holds null:
   migration has no operations for it
   (`Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it`,
   [#715](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/715)).
-- **An enum mapped with `MapEnum`, compared by `<` or `>`,** when PostgreSQL has its labels in another order
-  than your enum. Use `==`, or put the comparison into `Sql.Unchecked(…)`
-  (`An_order_over_an_enum_is_refused_where_its_labels_are_in_another_order_than_its_values`,
+- **An enum mapped with `MapEnum`, compared by `<` or `>`.** PostgreSQL has an order of its own for it. Use
+  `==`, or put the comparison into `Sql.Unchecked(…)` to keep PostgreSQL's order
+  (`An_order_over_an_enum_type_is_refused_whatever_order_the_model_has_the_labels_in`,
   [#720](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/720)).
 - **A `circle`, a `box` or a `path` compared with a value.** PostgreSQL's `=` compares their size. Write
   `Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")`, or for a path what you need to know about it

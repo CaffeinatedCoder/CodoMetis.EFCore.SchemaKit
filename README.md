@@ -373,8 +373,8 @@ Good to know:
   the lambda, `x.Open` above, keeps the meaning C# gives it.
 - **It changes nothing in your migrations.** The SQL is the same with it and without it, so adding it to
   a lambda you already have makes no migration.
-- **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=` and
-  PostgreSQL has the labels in another order than your enum.
+- **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=`.
+  PostgreSQL has an order of its own for such an enum, and inside `Sql.Unchecked` you take that order.
   [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)
   has the details.
 - **Everything else that is rejected stays rejected inside it,** such as a value your column cuts.

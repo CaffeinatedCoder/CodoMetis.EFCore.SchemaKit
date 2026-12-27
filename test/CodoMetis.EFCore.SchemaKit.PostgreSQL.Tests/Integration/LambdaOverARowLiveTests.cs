@@ -326,14 +326,14 @@ public sealed partial class LambdaOverARowLiveTests
 
     /// <summary>
     /// A record of the page (#720): an enum type is ordered by its labels, which MapEnum has created as high, low, medium. A guard inside <c>Sql.Unchecked</c> keeps
-    /// the rows EF Core's query returns, and lets one with High go. With the labels declared in the order of the values it keeps what C# says, and so does <c>==</c>.
+    /// the rows EF Core's query returns, and lets one with High go. Over a type whose labels were created in the order of the values it keeps what C# says, and so does <c>==</c> over either.
     /// </summary>
     [TestMethod]
     public void An_order_over_an_enum_type_is_the_order_of_its_labels()
     {
         foreach (var (labels, when, kept) in new (string[], System.Linq.Expressions.Expression<Func<Ticket, bool>>, string)[]
                  {
-                     ([], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2"), (["low", "medium", "high"], x => x.Priority > TicketPriority.Low, "2,3"),
+                     ([], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2"), (["low", "medium", "high"], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2,3"),
                      ([], x => x.Priority == TicketPriority.Medium || x.Priority == TicketPriority.High, "2,3"),
                  })
         {

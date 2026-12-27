@@ -12,7 +12,7 @@ public interface ILabelled
     string Tag { get; }
 }
 
-/// <summary>Whose names are in another order than its values once <c>MapEnum</c> has sorted them (#720).</summary>
+/// <summary>An enum in a type of PostgreSQL's, which has an order of its own for it (#720).</summary>
 public enum CabinRank { Low, Medium, High }
 
 public sealed class Cabin : ILabelled
@@ -78,10 +78,6 @@ public sealed class WaysOutTests
 
     private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
         => new($"PgStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
-
-    private static readonly Action<ModelBuilder> OverLow = Where(x => x.Rank > CabinRank.Low);
-
-    private static Action<ModelBuilder> Labels(params string[] labels) => m => m.HasPostgresEnum("cabin_rank", labels);
 
     private static PgIndex.BTree Collated(string? schema, string? name) => new([new BTreeKey(new KeyTarget.Column("T")) { CollationSchema = schema, Collation = name }]) { Name = "ix" };
 
@@ -249,10 +245,8 @@ public sealed class WaysOutTests
         },
 
         // ── The order of an enum type (#720) ──
-        // PostgreSQL has no statement that puts labels in another order, so the project has the type as the way says before it has the index.
-        Row("EnumOrderedOtherwise", "declare them in the order of the values as well", OverLow, Both(OverLow, Labels("low", "medium", "high")), "WHERE \"Rank\" > 'low'::cabin_rank;", Both(Cabins, Labels("low", "medium", "high"))),
-        Row("EnumOfAnUnknownOrder", "Declare the type in the model, with a label for each value in the order of the values", Both(OverLow, Labels("low", "high")), Both(OverLow, Labels("low", "medium", "high")),
-            "WHERE \"Rank\" > 'low'::cabin_rank;", Both(Cabins, Labels("low", "medium", "high"))),
+        Row("OrderOfTheLabels", "Compare the property with each value you mean by ==", Where(x => x.Rank > CabinRank.Low), Where(x => x.Rank == CabinRank.Medium || x.Rank == CabinRank.High),
+            "WHERE (\"Rank\" = 'medium'::cabin_rank OR \"Rank\" = 'high'::cabin_rank);"),
 
         // ── A line break inside a quote ──
         Row("LineBreakInAQuote", "Write that SQL on one line, with the text as an escape string",

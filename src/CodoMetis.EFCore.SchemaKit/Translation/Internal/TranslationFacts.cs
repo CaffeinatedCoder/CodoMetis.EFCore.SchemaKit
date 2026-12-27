@@ -73,7 +73,7 @@ internal abstract class TranslationFacts
     /// </summary>
     public virtual Type? StoredAs(string path) => null;
 
-    /// <summary>Why a database orders an enum it has a type for otherwise than C# does, by the provider's word; null for any other property.</summary>
+    /// <summary>Why the order a database has for an enum it has a type for may be another than C#'s, by the provider's word; null for any other property.</summary>
     public virtual string? WhyNotOrdered(string path, SqlSpelling spelling) => null;
 
     /// <summary>
@@ -101,7 +101,10 @@ internal abstract class TranslationFacts
     /// <summary>What to say where the provider's spelling refuses a value beside the column of a property path, from its reason.</summary>
     public virtual string Refused(string path, string reason) => reason;
 
-    /// <summary>The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything else.</summary>
+    /// <summary>
+    /// The finite float the column of a property path holds for a value, which is the spelling's to write (#127, #664); null for anything
+    /// else, and where C# reads that float back as another value (#761).
+    /// </summary>
     public virtual float? FloatOf(string path, object value) => null;
 
     /// <summary>
@@ -219,14 +222,35 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // precision, where the column holds 0.100000001490116. x.Ratio == 0.1f was true of no row that
     // holds 0.1f (#127), and neither was one that a converter wrote, a value object's 0.1f or a factor's
     // 3.3000002f (#664). EF Core's own query writes the same 0.1, and selects no such row either.
+    // A row that reads back as another value than the lambda has is another matter: a double of 0.1 in a
+    // real comes back as 0.10000000149011612, which C# says is not 0.1, and with the float's digits the row was found.
+    // The mapping's literal is what the query has, and finds none (#761).
     public override float? FloatOf(string path, object value)
     {
         var property = Find(path).Property;
-        var stored = Mapping(property)?.Converter?.ProviderClrType ?? property.ClrType;
+        var converter = Mapping(property)?.Converter;
+        var stored = converter?.ProviderClrType ?? property.ClrType;
         return (Nullable.GetUnderlyingType(stored) ?? stored) == typeof(float) && Held(value, property.ClrType) is { } held
-               && (Mapping(property)?.Converter is { } converter ? converter.ConvertToProvider(held) : held) is float single && float.IsFinite(single)
+               && (converter is not null ? converter.ConvertToProvider(held) : held) is float single && float.IsFinite(single)
+               && !ReadsBackAsAnother(single)
                    ? single
                    : null;
+
+        // Two objects made of one float that are not equal have no value to compare, as a class without an Equals has none. A
+        // float the property has no value for, that of decimal.MaxValue, is no row anybody reads.
+        bool ReadsBackAsAnother(float written)
+        {
+            if (converter is null) return false;
+
+            try
+            {
+                return converter.ConvertFromProvider(written) is { } back && !back.Equals(held) && back.Equals(converter.ConvertFromProvider(written));
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
     }
 
     // The converter stores the member and nothing else, under the conversions the compiler or EF
@@ -459,12 +483,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     // the whole column is asked as the enum it is; one stored as its number or its name is none there, and
     // KeepsOrder judges it.
     public override string? WhyNotOrdered(string path, SqlSpelling spelling)
-    {
-        if (StoredAs(path) is not { IsEnum: true } type || Mapping(Scalar(path).Property) is not RelationalTypeMapping mapping) return null;
-
-        List<string> values = [.. Enum.GetValuesAsUnderlyingType(type).Cast<object>().Distinct().Order().Select(number => mapping.GenerateProviderValueSqlLiteral(Enum.ToObject(type, number)))];
-        return spelling.WhyNotOrdered(entityType.Model, mapping.StoreType, values);
-    }
+        => StoredAs(path) is { IsEnum: true } && Mapping(Scalar(path).Property) is RelationalTypeMapping mapping ? spelling.WhyNotOrdered(mapping.StoreType) : null;
 
     private bool IsMember(string path) => PropertyPaths.Walk(entityType, path, Mapping).JsonNames.Count > 0;
 

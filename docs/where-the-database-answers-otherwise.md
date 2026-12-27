@@ -82,6 +82,9 @@ true for.
   the row, and in C# the two are different.
 - **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
   moment, and `==` is true for them in C#. PostgreSQL calls them two values.
+- **A value your converter rounds covers the row with the rounded one.** With `HasConversion<float>()` a
+  `double` of 16777217 is saved as 16777216, and `x => x.Ratio == 16777217` is true for that row, in your
+  query as well. Compare with a value a `float` holds, or store the property as a `double`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.
@@ -159,19 +162,20 @@ is rejected with a message that says how:
   fails to build (`NotSupportedException`). Read the member as a text:
   `x.Code + Sql.Raw<string>("{Papers} ->> 'Slip'") == "…"`. A cast to `text` keeps the quotes.
 - **An enum mapped with `MapEnum`, compared by `<`, `<=`, `>` or `>=` on PostgreSQL.** PostgreSQL orders an
-  enum by its labels, and `MapEnum` creates them in alphabetical order. With `Low`, `Medium` and `High`
-  that is `high`, `low`, `medium`, so `x.Priority > ShipmentPriority.Low` would leave out `High`, in your query as
-  well. Your model fails to build (`NotSupportedException`) when the two orders differ. If no database has the
-  type yet, declare the labels in the order of your enum beside `MapEnum`:
+  enum by its labels in the order they were created, and `MapEnum` creates them in alphabetical order. With
+  `Low`, `Medium` and `High` that is `high`, `low`, `medium`, so `x.Priority > ShipmentPriority.Low` would leave
+  out `High`, in your query as well. Your model fails to build (`NotSupportedException`). Compare by `==`, which always works:
+  `x.Priority == ShipmentPriority.Medium || x.Priority == ShipmentPriority.High`.
 
-  ```csharp
-  modelBuilder.HasPostgresEnum("priority", ["low", "medium", "high"]);
+  If your database has the labels in the order you want, put the comparison into `Sql.Unchecked(…)`. This
+  shows the order it has:
+
+  ```sql
+  SELECT enum_range(NULL::priority);
   ```
 
-  Do not do this for a type your database already has. The migration would be empty and the database would
-  keep its order, while your model builds as if it had the new one. Compare by `==`, as in
-  `x.Priority == ShipmentPriority.Medium || x.Priority == ShipmentPriority.High`, or put the comparison into `Sql.Unchecked(…)` if you
-  want PostgreSQL's order. `==` and `!=` always work.
+  Your model fails to build even if it declares the labels in the order of your enum. For a type your database already
+  has, the migration for another order is empty and the database keeps the order it had.
 - **A value beside a column type nobody has measured.** A NodaTime `Instant` keeps nanoseconds, and a column of
   PostgreSQL's keeps microseconds, so a condition with a finer value is about the row next to it. An
   `int` you store as `money` is `$5.00` in a text. Your model fails to build (`NotSupportedException`)

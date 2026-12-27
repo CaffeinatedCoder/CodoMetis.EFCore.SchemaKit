@@ -1664,7 +1664,10 @@ what is still missing: `[SchemaFunction]`).
   PostgreSQL compares with a `real` as double precision, true of no row holding `0.1f`.
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
-  index refuses are (`FloatLiteralTests`).
+  index refuses are (`FloatLiteralTests`). **Where C# reads the float back as another value, the mapping writes it**
+  (#761, `ReadsBackAsAnother`): a `double` of 0.1 in a `real` comes back as 0.10000000149011612, which is not 0.1, and with
+  the float's digits the condition was true of that row, where C# and the query say it is not
+  (`A_condition_over_a_column_of_floats_is_true_of_the_rows_that_read_back_as_the_value`).
 - **A literal of the mapping's that the server reads as another value is the spelling's to put right,
   `SqlSpelling.ColumnLiteral`** (#665). Npgsql writes minus (one day, 02:03:04) with the sign on the days
   alone, `INTERVAL '-1 02:03:04'`, 79016 seconds back and not 93784, and `NpgsqlSpelling` writes
@@ -2080,7 +2083,7 @@ what is still missing: `[SchemaFunction]`).
 - **What type a store type is, is asked in one place in each package** (#715, point 8, decided by the maintainer on 2026-12-27): `PgKeyTypes.BareNameOf`, which takes
   off the schema, whatever it is, the quotes and the facets, and `SqlServerStoreTypes.Read`, which takes off brackets, quotes and `sys` alone, since `dbo.Code` is an
   alias type. A rule that compares a store type's text by itself is the defect: `ext.ltree` was no `ltree` to most of them. So a type of one's own named like a
-  built-in is read as that on PostgreSQL, which the page says. Two rules ask more: whether it is an enum of the model's, whose schema counts (`EnumOf`), and how a
+  built-in is read as that on PostgreSQL, which the page says. Two rules ask more: whether it is an enum of the model's, whose schema counts (`IsAnEnum`), and how a
   member of a document is read, which goes by the name Npgsql knows (`NpgsqlSchemaDialect.IsReadAsJson`). **The provider knows a type by its bare name alone**
   and takes the C# type's own mapping under any other: a `TIMESTAMPTZ` beside a `pg_catalog.timestamp`. Where that is another text, the pair is on
   `UnderTheBareNameAlone` and refused. `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
@@ -2092,7 +2095,7 @@ what is still missing: `[SchemaFunction]`).
   key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
 - **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
   packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
-  (#761 is the one there is); one that is C#'s is right, whatever the query's constant is.
+  (there is none); one that is C#'s is right, whatever the query's constant is.
 - **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
   decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
   rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
@@ -2890,11 +2893,13 @@ what is still missing).
   `The_dialect_names_an_operator_as_the_server_stores_it` makes every token of one to three
   operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
   only one. A change to the rule needs the server's word first.
-- **An order over an enum type is taken where the model has the labels in the order of the values** (#720, decided by the maintainer on
-  2026-12-27; `NpgsqlSpelling.WhyNotOrdered`, asked by the kernel through `SqlSpelling.WhyNotOrdered` with the model and the literal of each value). `MapEnum` creates
-  them in alphabetical order, and the server orders by them, in EF Core's query too. A member of a document is asked as well: a guard reads one. **The model is
-  believed:** Npgsql writes nothing for labels in another order, so for a type a database has already the model says one order and the database has the other
-  (`Npgsql_writes_nothing_that_puts_the_labels_of_a_type_in_another_order`), and the message and the page say not to do it there.
+- **An order over an enum type is refused wherever it stands outside `Sql.Unchecked`** (#720, decided by the maintainer on 2026-12-27, with no
+  exception for labels in the order of the values; `PgStrings.OrderOfTheLabels`). The kernel asks `SqlSpelling.WhyNotOrdered` by the store type
+  alone. The server orders by the labels as they were created, in EF Core's query too, and `MapEnum` creates them in alphabetical order. A member of a
+  document is asked as well: a guard reads one. **No model says which order a database has:** for a type that is there already Npgsql writes nothing for
+  labels in another order, so the migration is empty and the model builds
+  (`Npgsql_writes_nothing_that_puts_the_labels_of_a_type_in_another_order`). So the message shows how to ask the database and tells nobody to declare
+  the labels (`An_order_over_an_enum_type_is_refused_whatever_order_the_model_has_the_labels_in`).
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
   statements qualify the table. It claims the name as a constraint of its table and as a
   relation of the schema, under the package's kinds (`PgNameKinds`, #396).

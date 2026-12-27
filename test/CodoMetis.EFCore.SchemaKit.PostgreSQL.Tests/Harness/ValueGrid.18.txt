@@ -2309,28 +2309,19 @@ double precision Decimal | C != 6 [index exclusion guard]: true of 1 2 3 4 5 9 1
 double precision Decimal | N != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
 double precision Decimal | N != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
 double precision Decimal | N != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal: 1 2 3 4 5 6 9
-real Decimal | C == 4 [index exclusion guard]: true of 4, not of none
-real Decimal | C == 5 [index exclusion guard]: true of 5, not of none
-real Decimal | C == 6 [index exclusion guard]: true of 6, not of none
-real Decimal | C != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal | C != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal | C != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal | N != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal | N != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
-real Decimal | N != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal: 1 2 3 4 5 6 9 10
+real Decimal | C == 10 [index exclusion guard]: true of 10, not of none
+real Decimal | C != 10 [index exclusion guard]: true of 1 2 3 4 5 6 9 11, not of 1 2 3 4 5 6 9 10 11
+real Decimal | N != 10 [index exclusion guard]: true of 1 2 3 4 5 6 9 11, not of 1 2 3 4 5 6 9 10 11
 real Double: every value
-real Double | C == 3 [index exclusion guard]: true of 3, not of none
 real Double | C == 4 [index exclusion guard]: true of 4 9, not of none
 real Double | C == 5 [index exclusion guard]: true of 5 8, not of none
 real Double | C == 6 [index exclusion guard]: true of 1 6, not of none
 real Double | C == 7 [index exclusion guard]: true of 7, not of none
-real Double | C != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | C != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | C != 6 [index exclusion guard]: true of 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-real Double | N != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | N != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
 real Double | N != 6 [index exclusion guard]: true of 2 3 4 5 7 8 9, not of 1 2 3 4 5 6 7 8 9 10

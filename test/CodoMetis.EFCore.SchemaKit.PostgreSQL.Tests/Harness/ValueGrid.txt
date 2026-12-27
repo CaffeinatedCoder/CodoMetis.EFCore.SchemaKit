@@ -8596,28 +8596,30 @@ double precision Decimal
   (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
   (C ?? P).Value == *: refused SchemaKitStrings.ValueBesideConverted
 real Decimal
-  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 79228162514264337593543950335 | 8 = -79228162514264337593543950335 | 9 = 0.0000000000000000000000000001
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 79228162514264337593543950335 | 8 = -79228162514264337593543950335 | 9 = 0.0000000000000000000000000001 | 10 = 16777217
   every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
   C == 3: "C" = 5.5
-  C == 4: "C" = 1.2345670461654663
-  C == 5: "C" = 1.2300000190734863
-  C == 6: "C" = 1.2345999479293823
-  C == 7: "C" = 7.922816251426434E+28
-  C == 8: "C" = -7.922816251426434E+28
+  C == 4: "C" = 1.234567
+  C == 5: "C" = 1.23
+  C == 6: "C" = 1.2346
+  C == 7: "C" = 7.9228163E+28
+  C == 8: "C" = -7.9228163E+28
   C == 9: "C" = 1.0000000031710769E-28
+  C == 10: "C" = 16777216
   member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
   N != 3: "N" <> 5.5
-  N != 4: "N" <> 1.2345670461654663
-  N != 5: "N" <> 1.2300000190734863
-  N != 6: "N" <> 1.2345999479293823
-  N != 7: "N" <> 7.922816251426434E+28
-  N != 8: "N" <> -7.922816251426434E+28
+  N != 4: "N" <> 1.234567
+  N != 5: "N" <> 1.23
+  N != 6: "N" <> 1.2346
+  N != 7: "N" <> 7.9228163E+28
+  N != 8: "N" <> -7.9228163E+28
   N != 9: "N" <> 1.0000000031710769E-28
+  N != 10: "N" <> 16777216
   member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
   C < *: refused SchemaKitStrings.OrderOfConverted
   member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
@@ -8632,7 +8634,7 @@ real Double
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.10000000149011612
+  C == 3: "C" = 0.1
   C == 4: "C" = '-Infinity'
   C == 5: "C" = 'Infinity'
   C == 6: "C" = 0
@@ -8642,7 +8644,7 @@ real Double
   member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.10000000149011612
+  N != 3: "N" <> 0.1
   N != 4: "N" <> '-Infinity'
   N != 5: "N" <> 'Infinity'
   N != 6: "N" <> 0

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -27,6 +28,31 @@ public sealed class Gauge
     public int Code { get; set; }
     public Speed Speed { get; set; }
     public float Tens { get; set; }
+}
+
+public readonly record struct Weight(double Value);
+
+/// <summary>A class without an Equals: two of one value are not equal, so nothing says whether one reads back as it was.</summary>
+public sealed class Pace(float value)
+{
+    public float Value { get; } = value;
+}
+
+/// <summary>Numbers that are no float in C#, in columns of floats: by the provider's converter, by one the model states, and by a value object's.</summary>
+public sealed class Scale
+{
+    public int Id { get; set; }
+
+    /// <summary>In a <c>real</c>, which nobody has measured beside a double.</summary>
+    public double Plain { get; set; }
+    public double Stated { get; set; }
+    public decimal Amount { get; set; }
+    public double Tens { get; set; }
+
+    /// <summary>A float, which ten times and back may be another.</summary>
+    public float Factor { get; set; }
+    public Weight Weight { get; set; }
+    public Pace Pace { get; set; } = new(0);
 }
 
 /// <summary>
@@ -208,5 +234,108 @@ public sealed class FloatLiteralTests
         context.Add(new Gauge { Code = 7, Speed = new Speed(speed), Tens = tens });
         var refusal = Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges());
         Assert.AreEqual(index, ((PostgresException)refusal.InnerException!).ConstraintName);
+    }
+
+    private static void Scales(ModelBuilder modelBuilder) => modelBuilder.Entity<Scale>(scale =>
+    {
+        scale.ToTable("scales").Property(x => x.Id).ValueGeneratedNever();
+        scale.Property(x => x.Plain).HasColumnType("real");
+        scale.Property(x => x.Stated).HasConversion<float>();
+        scale.Property(x => x.Amount).HasConversion<float>();
+        scale.Property(x => x.Tens).HasConversion(v => (float)(v * 10), v => v / 10.0);
+        scale.Property(x => x.Factor).HasConversion(v => v * 10, v => v / 10);
+        scale.Property(x => x.Weight).HasConversion(v => (float)v.Value, v => new Weight(v));
+        scale.Property(x => x.Pace).HasConversion(v => v.Value, v => new Pace(v));
+    });
+
+    /// <summary>
+    /// What no float holds is another value once it is read back (#761): 0.1 saved in a <c>real</c> comes back as 0.10000000149011612,
+    /// which C# says is not 0.1. The condition with the float's digits was true of that row, where C# and EF Core's
+    /// query with the constant say it is not. A value the column gives back as it was is written with the float's digits.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void A_condition_over_a_column_of_floats_is_true_of_the_rows_that_read_back_as_the_value()
+    {
+        double[] values = [0.1, 0.1f, 0.5, 0.3, 1.23, 0.47];
+        using var database = new LiveDatabase();
+        using (var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), Scales))
+        {
+            context.Database.EnsureCreated();
+            context.AddRange(values.Select((value, at) => new Scale { Id = at, Plain = value, Stated = value, Amount = (decimal)value, Tens = value, Factor = (float)value, Weight = new Weight(value) }));
+            context.SaveChanges();
+        }
+
+        var found = 0;
+        List<string> wrong = [];
+        foreach (var value in values)
+        {
+            var (amount, weight, factor) = ((decimal)value, new Weight(value), (float)value);
+            Expression<Func<Scale, bool>>[] conditions =
+            [
+                x => x.Plain == value, x => x.Plain != value, x => x.Stated == value, x => x.Stated != value, x => x.Amount == amount, x => x.Amount != amount,
+                x => x.Weight == weight, x => x.Weight != weight, x => x.Factor == factor, x => x.Factor != factor,
+                // Ten times 0.1f is 1 to a float, which is the next test's.
+                .. value == 0.1f ? Array.Empty<Expression<Func<Scale, bool>>>() : [x => x.Tens == value],
+            ];
+            foreach (var (condition, at) in conditions.Select((condition, at) => (condition, at)))
+            {
+                using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
+                {
+                    Scales(modelBuilder);
+                    modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: at < 2 ? condition.InMarker() : condition, name: "ix_scale")]);
+                });
+                var where = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Scale))!.FindDeclaration<PgIndex>("ix_scale")!.Where!.Template.ToString();
+                using var connection = new NpgsqlConnection(database.ConnectionString);
+                connection.Open();
+                var server = string.Join(",", connection.Column($"SELECT \"Id\"::text FROM scales WHERE {where.Replace("{", "\"").Replace("}", "\"")} ORDER BY 1"));
+                var csharp = string.Join(",", context.Set<Scale>().AsNoTracking().ToList().Where(condition.Compile()).Select(x => x.Id).Order());
+                if (server.Length > 0) found++;
+                if (server != csharp) wrong.Add($"{condition} for {value}, {where}: true of {server}, and C# says {csharp}");
+            }
+        }
+
+        Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        Assert.IsGreaterThan(values.Length * 4, found, "The premise: rows are found.");
+    }
+
+    [TestMethod]
+    public void A_float_in_an_object_without_an_Equals_keeps_the_digits_the_column_holds()
+    {
+        var tenth = new Pace(0.1f);
+        using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), modelBuilder =>
+        {
+            Scales(modelBuilder);
+            modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Pace == tenth, name: "ix_scale")]);
+        });
+        Assert.AreEqual("{Pace} = 0.10000000149011612", context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Scale))!.FindDeclaration<PgIndex>("ix_scale")!.Where!.Template.ToString());
+    }
+
+    /// <summary>
+    /// A record of the page (#761): a converter that rounds a value to one a <c>numeric</c> writes as briefly leaves nothing to tell the two
+    /// apart by. 16777217 is saved as 16777216, and the condition and EF Core's query are true of the row where C# is not.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void A_value_a_converter_rounds_finds_the_row_as_EF_Cores_query_does()
+    {
+        Expression<Func<Scale, bool>> condition = x => x.Stated == 16777217;
+        using var database = new LiveDatabase();
+        using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
+        {
+            Scales(modelBuilder);
+            modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.Unique(x => x.Tens, where: condition, name: "ux_scale")]);
+        });
+        context.Database.EnsureCreated();
+        context.Add(new Scale { Id = 1, Stated = 16777217 });
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        Assert.AreEqual(1, context.Set<Scale>().Count(condition));
+        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(condition.Compile()));
+        context.Add(new Scale { Id = 2, Stated = 16777217 });
+        Assert.AreEqual("ux_scale", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
     }
 }

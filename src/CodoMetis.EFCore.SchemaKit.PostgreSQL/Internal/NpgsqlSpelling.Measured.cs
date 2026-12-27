@@ -4,9 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Numerics;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
@@ -146,21 +144,9 @@ internal sealed partial class NpgsqlSpelling
                      && (PgKeyTypes.IsBare(storeType) || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(column.Type)));
 
     // PostgreSQL orders an enum by the order its labels were created in. MapEnum has them created in alphabetical order, so
-    // x.Priority > Priority.Low over high, low, medium is true of medium alone (#720). The label of each value is in its literal,
-    // 'low'::priority, and the order of the labels in the model, which is what the migration creates.
+    // x.Priority > Priority.Low over high, low, medium is true of medium alone (#720). Labels the model declares in the order of
+    // the values are no exception (decided by the maintainer on 2026-12-27): for a type a database has already Npgsql writes nothing
+    // that changes the order, so no model says which one that is.
     /// <inheritdoc />
-    public override string? WhyNotOrdered(IReadOnlyModel model, string storeType, IReadOnlyList<string> values)
-    {
-        List<string?> labels = [.. values.Select(value => Label().Match(value) is { Success: true } label ? label.Groups["label"].Value.Replace("''", "'", StringComparison.Ordinal) : null)];
-        if (labels.Contains(null) || PgKeyTypes.EnumOf(model, storeType) is not { } declared)
-            return PgStrings.EnumOfAnUnknownOrder(storeType);
-
-        List<int> places = [.. labels.Select(label => declared.Labels.ToList().IndexOf(label!))];
-        return places.Contains(-1)                                  ? PgStrings.EnumOfAnUnknownOrder(storeType)
-             : places.Zip(places.Skip(1)).All(two => two.First < two.Second) ? null
-             :                                                        PgStrings.EnumOrderedOtherwise(declared.Schema, declared.Name, declared.Labels, labels!);
-    }
-
-    [GeneratedRegex("\\A'(?<label>(?:[^']|'')*)'::", RegexOptions.CultureInvariant)]
-    private static partial Regex Label();
+    public override string? WhyNotOrdered(string storeType) => PgStrings.OrderOfTheLabels(storeType);
 }
