@@ -36,6 +36,11 @@ PostgreSQL needs `btree_gist` and `citext`, which its own images bring.
   rows its condition is true of, as the catalog holds the condition.
 - `right`, `right over the rows read back` or `OTHER ROWS`; and `LOUD` with who refused it.
 
+A line with `QUERY` is EF Core's own `Where` with the same lambda, over the same rows in the same database (`Queries.cs`, for the
+question the amendment of #715 asks). It runs in three forms: as written, with every value a constant, which EF Core sends as a
+literal, and with every value a variable, which it sends as a parameter. `AS THE OBJECT`, `AS C#` (over the rows as read back),
+`ALL ALIKE`, `NEITHER`, or `NO QUERY` with who refused it. For a unique key it is a join of the rows that are equal by the key.
+
 For a migration (groups 9 to 11) the declared objects in the catalog are compared with what `EnsureCreated()` builds for the target
 model. The source of the diff is the first model's compiled snapshot, and EF Core's own migrator applies it, by commands or by its scripts.
 

@@ -49,6 +49,7 @@ internal static class Group07
                 {
                     context.SaveChanges();
                     Say.Cell(server, $"Unique(ToLower()), {name}", "ÄRZTE and ärzte are both TAKEN");
+                    Queries.Equals<Clinic, string>(server, $"Unique(ToLower()), {name}", db, setup, x => x.Name.ToLower());
                 }
                 catch (DbUpdateException refused)
                 {

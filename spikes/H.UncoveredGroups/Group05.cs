@@ -78,7 +78,7 @@ internal static class Group05
             foreach (var stated in new[] { true, false })
             {
                 using var keyed = new Database(server);
-                using var writer = keyed.Context(new Setup(model => model.Entity<Paper>(paper =>
+                Setup Keyed(bool declared) => new(model => model.Entity<Paper>(paper =>
                 {
                     paper.Property(x => x.Id).ValueGeneratedNever();
                     paper.ComplexProperty(x => x.Doc, d =>
@@ -86,8 +86,9 @@ internal static class Group05
                         d.ToJson();
                         if (stated) d.Property(x => x.Cash).HasPrecision(10, 2);
                     });
-                    paper.DeclarePostgres(pg => [pg.Unique(x => x.Doc.Cash, name: "ux_cash")]);
-                })));
+                    if (declared) paper.DeclarePostgres(pg => [pg.Unique(x => x.Doc.Cash, name: "ux_cash")]);
+                }));
+                using var writer = keyed.Context(Keyed(declared: true));
                 writer.Apply(null);
                 writer.AddRange(new Paper { Id = 1, Doc = new() { Cash = 1.231m, On = On, Day = Noon } }, new Paper { Id = 2, Doc = new() { Cash = 1.234m, On = On, Day = Noon } });
                 string answer;
@@ -102,6 +103,17 @@ internal static class Group05
                 }
 
                 Say.Cell(server, $"Unique(x.Doc.Cash){(stated ? " stated numeric(10,2)" : "")}, 1.231 and 1.234", answer);
+
+                // The two rows in a table without the index, and EF Core's query over them.
+                using var bare = new Database(server);
+                using (var context2 = bare.Context(Keyed(declared: false)))
+                {
+                    context2.Apply(null);
+                    context2.AddRange(new Paper { Id = 1, Doc = new() { Cash = 1.231m, On = On, Day = Noon } }, new Paper { Id = 2, Doc = new() { Cash = 1.234m, On = On, Day = Noon } });
+                    context2.SaveChanges();
+                }
+
+                Queries.Equals<Paper, decimal>(server, $"Unique(x.Doc.Cash){(stated ? " stated numeric(10,2)" : "")}, 1.231 and 1.234", bare, Keyed(declared: false), x => x.Doc.Cash);
             }
 
             using var db = new Database(server);

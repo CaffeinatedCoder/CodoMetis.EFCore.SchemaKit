@@ -36,7 +36,9 @@ internal static class Group17
                 => Conditions.Ask<Entry>(server, $"{setting}, {cell}", (_, _) => { }, condition, Rows, before: db =>
                 {
                     db.Execute($"ALTER DATABASE {db.Name} SET {setting}");
-                }, session: "SET standard_conforming_strings = on; SET IntervalStyle = postgres; SET DateStyle = 'ISO, MDY'");
+                }, session: "SET standard_conforming_strings = on; SET IntervalStyle = postgres; SET DateStyle = 'ISO, MDY'",
+                    // The database's setting reaches the application too; a role's that migrates does not.
+                    querySessions: [("in a session with the database's setting", null), ("in a session with PostgreSQL's defaults", "SET standard_conforming_strings = on; SET IntervalStyle = postgres; SET DateStyle = 'ISO, MDY'")]);
 
             Ask("the first cell, x.Path != c:\\temp", "standard_conforming_strings = off", x => x.Path != @"c:\temp");
             Ask("x.Path == c:\\temp", "standard_conforming_strings = off", x => x.Path == @"c:\temp");

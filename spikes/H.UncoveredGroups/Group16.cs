@@ -58,7 +58,9 @@ internal static class Group16
 
             // C# over a row whose code is null and whose rank is nothing: a null is not "a".
             using var connection = db.Open();
+            var covered = Conditions.Covered(server, connection, "orders");
             Say.Cell(server, cell, $"rows {rows}. The index covers {{{Conditions.Covered(server, connection, "orders")}}}; C# over what EF Core reads: {{{read}}}. {statement.Trim()}");
+            Queries.Ask(server, cell, db, setup, condition, covered, read, [("", null)]);
         }
         catch (Exception thrown)
         {

@@ -208,7 +208,7 @@ internal static class Conditions
     /// </summary>
     public static void Ask<T>(
         Server server, string cell, Action<ModelBuilder, EntityTypeBuilder<T>> configure, Expression<Func<T, bool>> condition, Func<T[]> rows,
-        Setup? options = null, string database = "", Action<Database>? before = null, string? session = null, Slot[]? slots = null)
+        Setup? options = null, string database = "", Action<Database>? before = null, string? session = null, Slot[]? slots = null, (string Name, string? Sql)[]? querySessions = null)
         where T : class, IRow
     {
         foreach (var slot in slots ?? (server.IsPostgres ? [Slot.Guard, Slot.Index] : [Slot.Index]))
@@ -263,6 +263,7 @@ internal static class Conditions
                 var covered = slot == Slot.Guard ? Kept(connection, table, saved.Length) : Covered(server, connection, table);
                 var verdict = covered == readBack && covered == asSaved ? "right" : covered == readBack ? "right over the rows read back" : "OTHER ROWS";
                 Say.Cell(server, where, $"{verdict}. C# {{{asSaved}}}{(readBack == asSaved ? "" : $", read back {{{readBack}}}")}, server {{{covered}}}. {statement.Trim()}");
+                Queries.Ask(server, where, db, setup, condition, covered, readBack, querySessions ?? [("", session)]);
             }
             catch (Exception thrown)
             {
