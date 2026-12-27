@@ -224,13 +224,13 @@ public sealed class NumericLiteralTests
     [TestMethod]
     public void An_array_is_refused_by_its_elements()
     {
-        Assert.AreEqual("\"Series\" = ARRAY[0.5,5.0,-2.25]::numeric[]", Where(x => x.Series == new[] { 0.5, 5, -2.25 }));
-        Assert.AreEqual("\"Rounded\" = ARRAY[0.1,NULL]::numeric(10,2)[]", Where(x => x.Rounded == new float?[] { 0.1f, null }));
-        var none = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.NaN })).Message;
+        Assert.AreEqual("\"Series\" = ARRAY[0.5,5.0,-2.25]::numeric[]", Where(x => Sql.Unchecked(x.Series == new[] { 0.5, 5, -2.25 })));
+        Assert.AreEqual("\"Rounded\" = ARRAY[0.1,NULL]::numeric(10,2)[]", Where(x => Sql.Unchecked(x.Rounded == new float?[] { 0.1f, null })));
+        var none = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => Sql.Unchecked(x.Series == new[] { 1, double.NaN }))).Message;
         StringAssert.Contains(none, "'Series' on Density cannot be written as that column stores it: Npgsql saves no NaN");
         StringAssert.EndsWith(none, "or store the property as a floating-point number, with HasColumnType(\"double precision[]\").");
-        StringAssert.EndsWith(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.Epsilon })).Message, "with HasColumnType(\"double precision[]\").");
-        var two = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, 0.1 })).Message;
+        StringAssert.EndsWith(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => Sql.Unchecked(x.Series == new[] { 1, double.Epsilon }))).Message, "with HasColumnType(\"double precision[]\").");
+        var two = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => Sql.Unchecked(x.Series == new[] { 1, 0.1 }))).Message;
         StringAssert.Contains(two, "'Series' on Density cannot be written as that column stores it: A row of a column of the type 'numeric' holds 0.1 or");
         StringAssert.EndsWith(two, "and C# reads both as the same value. Make the property an array of decimal in C#: a conversion to decimal is not enough.");
     }

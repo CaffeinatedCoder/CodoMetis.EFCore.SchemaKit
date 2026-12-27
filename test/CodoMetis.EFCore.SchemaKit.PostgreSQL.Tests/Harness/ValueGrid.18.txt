@@ -1714,3 +1714,475 @@ interval(0) TimeSpan | key number + (N + text) [index]: 42P17
 interval(0) TimeSpan | key (text + number) + N [index]: 42P17
 interval(0) TimeSpan | key N + (N + text) [index]: 42P17
 interval(0) TimeSpan | key "1" + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTime: every value
+timestamp(3) with time zone DateTime | key C + text [index]: 42P17
+timestamp(3) with time zone DateTime | key text + C [index]: 42P17
+timestamp(3) with time zone DateTime | key C + "a" [index]: 42P17
+timestamp(3) with time zone DateTime | key "a" + C [index]: 42P17
+timestamp(3) with time zone DateTime | key C + "1" [index]: 42P17
+timestamp(3) with time zone DateTime | key "1" + C [index]: 42P17
+timestamp(3) with time zone DateTime | key C + (number + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key number + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key (text + number) + C [index]: 42P17
+timestamp(3) with time zone DateTime | key C + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key "1" + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key N + text [index]: 42P17
+timestamp(3) with time zone DateTime | key text + N [index]: 42P17
+timestamp(3) with time zone DateTime | key N + "a" [index]: 42P17
+timestamp(3) with time zone DateTime | key "a" + N [index]: 42P17
+timestamp(3) with time zone DateTime | key N + "1" [index]: 42P17
+timestamp(3) with time zone DateTime | key "1" + N [index]: 42P17
+timestamp(3) with time zone DateTime | key N + (number + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key number + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key (text + number) + N [index]: 42P17
+timestamp(3) with time zone DateTime | key N + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTime | key "1" + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset: every value
+timestamp(3) with time zone DateTimeOffset | key C + text [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key text + C [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key C + "a" [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "a" + C [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key C + "1" [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "1" + C [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key C + (number + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key number + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key (text + number) + C [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key C + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "1" + (C + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key N + text [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key text + N [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key N + "a" [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "a" + N [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key N + "1" [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "1" + N [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key N + (number + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key number + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key (text + number) + N [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key N + (N + text) [index]: 42P17
+timestamp(3) with time zone DateTimeOffset | key "1" + (N + text) [index]: 42P17
+time(3) with time zone DateTimeOffset: every value
+time(3) with time zone DateTimeOffset | C == 4 [index exclusion guard]: true of 4, not of 4 12
+time(3) with time zone DateTimeOffset | C == 12 [index exclusion guard]: true of 12, not of 4 12
+time(3) with time zone DateTimeOffset | member == 4 [index exclusion guard]: true of 4, not of 4 12
+time(3) with time zone DateTimeOffset | member == 12 [index exclusion guard]: true of 12, not of 4 12
+time(3) with time zone DateTimeOffset | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time(3) with time zone DateTimeOffset | C != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time(3) with time zone DateTimeOffset | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time(3) with time zone DateTimeOffset | N != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
+time(3) with time zone DateTimeOffset | member != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12, not of 1 2 3 5 6 7 8 9 10 11
+time(3) with time zone DateTimeOffset | member != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11, not of 1 2 3 5 6 7 8 9 10 11
+time(3) with time zone DateTimeOffset | C < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
+time(3) with time zone DateTimeOffset | member < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
+time(3) with time zone DateTimeOffset | C > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
+time(3) with time zone DateTimeOffset | member > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
+bit varying(6) BitArray: every value
+bit varying(6) BitArray: joined as bit varying with itself, a literal, a literal in front
+bit varying(6) BitArray: EF Core has no query that runs for C + "a", "a" + C, C + "1", "1" + C, N + "a", "a" + N, N + "1", "1" + N
+bit varying(6) BitArray | key C + text [index]: serves no query EF Core writes
+bit varying(6) BitArray | key text + C [index]: serves no query EF Core writes
+bit varying(6) BitArray | key C + (number + text) [index]: serves no query EF Core writes
+bit varying(6) BitArray | key number + (C + text) [index]: serves no query EF Core writes
+bit varying(6) BitArray | key (text + number) + C [index]: serves no query EF Core writes
+bit varying(6) BitArray | key C + (C + text) [index]: serves no query EF Core writes
+bit varying(6) BitArray | key "1" + (C + text) [index]: serves no query EF Core writes
+bit varying(6) BitArray | key N + (N + text) [index]: serves no query EF Core writes
+integer Byte: every value
+integer SByte: every value
+integer Int16: every value
+bigint Byte: every value
+bigint SByte: every value
+bigint Int16: every value
+bigint UInt16: every value
+bigint Int32: every value
+bigint UInt32: every value
+numeric Byte: every value
+numeric(10,2) Byte: every value
+numeric SByte: every value
+numeric(10,2) SByte: every value
+numeric Int16: every value
+numeric(10,2) Int16: every value
+numeric UInt16: every value
+numeric(10,2) UInt16: every value
+numeric Int32: every value
+numeric(10,2) Int32: 1 2
+numeric UInt32: every value
+numeric(10,2) UInt32: 1 2
+numeric Int64: every value
+numeric(10,2) Int64: 1 2
+double precision Single: every value
+double precision Single | C == 7 [index exclusion guard]: true of 7, not of none
+double precision Single | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+double precision Single | N != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+double precision Single | C < 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9, not of none
+double precision Single | C > 1 [index exclusion guard]: true of 3 5 6 7 8, not of 3 5 6 8
+double precision Single | C > 2 [index exclusion guard]: true of 1 3 5 6 7 8, not of 1 3 5 6 8
+double precision Single | C > 3 [index exclusion guard]: true of 5 7 8, not of 5 8
+double precision Single | C > 4 [index exclusion guard]: true of 1 2 3 5 6 7 8, not of 1 2 3 5 6 8
+double precision Single | C > 5 [index exclusion guard]: true of 7 8, not of 8
+double precision Single | C > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
+double precision Single | C > 8 [index exclusion guard]: true of 7, not of none
+double precision Single | C > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
+double precision Single | (C ??) == 7 [index exclusion guard]: true of 7 10, not of none
+smallint Boolean: every value
+integer Boolean: every value
+text Boolean: every value
+character varying(50) Boolean: every value
+text Guid: every value
+character varying(50) Guid: every value
+smallint[] Int16[]: every value
+smallint[] Int16[]: joined as smallint[] with itself, a literal, a literal in front
+smallint[] Int16[]: joined as integer[] with a number, a number in front
+smallint[] Int16[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+smallint[] Int16[] | key C + text [index]: 42P17
+smallint[] Int16[] | key text + C [index]: 42P17
+smallint[] Int16[] | key C + "a" [index]: 42P17
+smallint[] Int16[] | key "a" + C [index]: 42P17
+smallint[] Int16[] | key C + "1" [index]: 42P17
+smallint[] Int16[] | key "1" + C [index]: 42P17
+smallint[] Int16[] | key C + (number + text) [index]: 42P17
+smallint[] Int16[] | key number + (C + text) [index]: 42P17
+smallint[] Int16[] | key (text + number) + C [index]: 42P17
+smallint[] Int16[] | key C + (C + text) [index]: 42P17
+smallint[] Int16[] | key "1" + (C + text) [index]: 42P17
+smallint[] Int16[] | key N + text [index]: 42883, as the query is
+smallint[] Int16[] | key text + N [index]: 42883, as the query is
+smallint[] Int16[] | key N + "a" [index]: 42P17
+smallint[] Int16[] | key "a" + N [index]: 42P17
+smallint[] Int16[] | key N + "1" [index]: 42P17
+smallint[] Int16[] | key "1" + N [index]: 42P17
+smallint[] Int16[] | key N + (number + text) [index]: 42P17
+smallint[] Int16[] | key number + (N + text) [index]: 42P17
+smallint[] Int16[] | key (text + number) + N [index]: 42883, as the query is
+smallint[] Int16[] | key N + (N + text) [index]: 42P17
+smallint[] Int16[] | key "1" + (N + text) [index]: 42P17
+numeric[] Decimal[]: every value
+numeric[] Decimal[]: joined as numeric[] with itself, a literal, a literal in front, a number, a number in front
+numeric[] Decimal[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+numeric[] Decimal[] | key C + text [index]: 42P17
+numeric[] Decimal[] | key text + C [index]: 42P17
+numeric[] Decimal[] | key C + "a" [index]: 42P17
+numeric[] Decimal[] | key "a" + C [index]: 42P17
+numeric[] Decimal[] | key C + "1" [index]: 42P17
+numeric[] Decimal[] | key "1" + C [index]: 42P17
+numeric[] Decimal[] | key C + (number + text) [index]: 42P17
+numeric[] Decimal[] | key number + (C + text) [index]: 42P17
+numeric[] Decimal[] | key (text + number) + C [index]: 42P17
+numeric[] Decimal[] | key C + (C + text) [index]: 42P17
+numeric[] Decimal[] | key "1" + (C + text) [index]: 42P17
+numeric[] Decimal[] | key N + text [index]: 42883, as the query is
+numeric[] Decimal[] | key text + N [index]: 42883, as the query is
+numeric[] Decimal[] | key N + "a" [index]: 42P17
+numeric[] Decimal[] | key "a" + N [index]: 42P17
+numeric[] Decimal[] | key N + "1" [index]: 42P17
+numeric[] Decimal[] | key "1" + N [index]: 42P17
+numeric[] Decimal[] | key N + (number + text) [index]: 42P17
+numeric[] Decimal[] | key number + (N + text) [index]: 42P17
+numeric[] Decimal[] | key (text + number) + N [index]: 42883, as the query is
+numeric[] Decimal[] | key N + (N + text) [index]: 42P17
+numeric[] Decimal[] | key "1" + (N + text) [index]: 42P17
+boolean[] Boolean[]: every value
+boolean[] Boolean[]: joined as boolean[] with itself, a literal, a literal in front
+boolean[] Boolean[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+boolean[] Boolean[] | key C + text [index]: 42P17
+boolean[] Boolean[] | key text + C [index]: 42P17
+boolean[] Boolean[] | key C + "a" [index]: 42P17
+boolean[] Boolean[] | key "a" + C [index]: 42P17
+boolean[] Boolean[] | key C + "1" [index]: 42P17
+boolean[] Boolean[] | key "1" + C [index]: 42P17
+boolean[] Boolean[] | key C + (number + text) [index]: 42P17
+boolean[] Boolean[] | key number + (C + text) [index]: 42P17
+boolean[] Boolean[] | key (text + number) + C [index]: 42P17
+boolean[] Boolean[] | key C + (C + text) [index]: 42P17
+boolean[] Boolean[] | key "1" + (C + text) [index]: 42P17
+boolean[] Boolean[] | key N + text [index]: 42883, as the query is
+boolean[] Boolean[] | key text + N [index]: 42883, as the query is
+boolean[] Boolean[] | key N + "a" [index]: 42P17
+boolean[] Boolean[] | key "a" + N [index]: 42P17
+boolean[] Boolean[] | key N + "1" [index]: 42P17
+boolean[] Boolean[] | key "1" + N [index]: 42P17
+boolean[] Boolean[] | key N + (number + text) [index]: 42P17
+boolean[] Boolean[] | key number + (N + text) [index]: 42P17
+boolean[] Boolean[] | key (text + number) + N [index]: 42883, as the query is
+boolean[] Boolean[] | key N + (N + text) [index]: 42P17
+boolean[] Boolean[] | key "1" + (N + text) [index]: 42P17
+real[] Single[]: every value
+real[] Single[]: joined as real[] with itself, a literal, a literal in front, a number, a number in front
+real[] Single[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+real[] Single[] | key C + text [index]: 42P17
+real[] Single[] | key text + C [index]: 42P17
+real[] Single[] | key C + "a" [index]: 42P17
+real[] Single[] | key "a" + C [index]: 42P17
+real[] Single[] | key C + "1" [index]: 42P17
+real[] Single[] | key "1" + C [index]: 42P17
+real[] Single[] | key C + (number + text) [index]: 42P17
+real[] Single[] | key number + (C + text) [index]: 42P17
+real[] Single[] | key (text + number) + C [index]: 42P17
+real[] Single[] | key C + (C + text) [index]: 42P17
+real[] Single[] | key "1" + (C + text) [index]: 42P17
+real[] Single[] | key N + text [index]: 42883, as the query is
+real[] Single[] | key text + N [index]: 42883, as the query is
+real[] Single[] | key N + "a" [index]: 42P17
+real[] Single[] | key "a" + N [index]: 42P17
+real[] Single[] | key N + "1" [index]: 42P17
+real[] Single[] | key "1" + N [index]: 42P17
+real[] Single[] | key N + (number + text) [index]: 42P17
+real[] Single[] | key number + (N + text) [index]: 42P17
+real[] Single[] | key (text + number) + N [index]: 42883, as the query is
+real[] Single[] | key N + (N + text) [index]: 42P17
+real[] Single[] | key "1" + (N + text) [index]: 42P17
+double precision[] Double[]: every value
+double precision[] Double[]: joined as double precision[] with itself, a literal, a literal in front, a number, a number in front
+double precision[] Double[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+double precision[] Double[] | key C + text [index]: 42P17
+double precision[] Double[] | key text + C [index]: 42P17
+double precision[] Double[] | key C + "a" [index]: 42P17
+double precision[] Double[] | key "a" + C [index]: 42P17
+double precision[] Double[] | key C + "1" [index]: 42P17
+double precision[] Double[] | key "1" + C [index]: 42P17
+double precision[] Double[] | key C + (number + text) [index]: 42P17
+double precision[] Double[] | key number + (C + text) [index]: 42P17
+double precision[] Double[] | key (text + number) + C [index]: 42P17
+double precision[] Double[] | key C + (C + text) [index]: 42P17
+double precision[] Double[] | key "1" + (C + text) [index]: 42P17
+double precision[] Double[] | key N + text [index]: 42883, as the query is
+double precision[] Double[] | key text + N [index]: 42883, as the query is
+double precision[] Double[] | key N + "a" [index]: 42P17
+double precision[] Double[] | key "a" + N [index]: 42P17
+double precision[] Double[] | key N + "1" [index]: 42P17
+double precision[] Double[] | key "1" + N [index]: 42P17
+double precision[] Double[] | key N + (number + text) [index]: 42P17
+double precision[] Double[] | key number + (N + text) [index]: 42P17
+double precision[] Double[] | key (text + number) + N [index]: 42883, as the query is
+double precision[] Double[] | key N + (N + text) [index]: 42P17
+double precision[] Double[] | key "1" + (N + text) [index]: 42P17
+character varying[] String[]: every value
+character varying[] String[]: joined as character varying[] with itself, a literal, a literal in front, a text
+character varying[] String[]: joined as text[] with a text in front
+character varying[] String[]: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), "1" + (N + text)
+character varying[] String[] | key C + text [index]: 42P17
+character varying[] String[] | key text + C [index]: 42P17
+character varying[] String[] | key C + "a" [index]: 42P17
+character varying[] String[] | key "a" + C [index]: 42P17
+character varying[] String[] | key C + "1" [index]: 42P17
+character varying[] String[] | key "1" + C [index]: 42P17
+character varying[] String[] | key C + (number + text) [index]: 42P17
+character varying[] String[] | key number + (C + text) [index]: 42P17
+character varying[] String[] | key (text + number) + C [index]: 42P17
+character varying[] String[] | key C + (C + text) [index]: 42P17
+character varying[] String[] | key "1" + (C + text) [index]: 42P17
+character varying[] String[] | key N + "a" [index]: 42P17
+character varying[] String[] | key "a" + N [index]: 42P17
+character varying[] String[] | key N + "1" [index]: 42P17
+character varying[] String[] | key "1" + N [index]: 42P17
+character varying[] String[] | key N + (number + text) [index]: 42P17
+character varying[] String[] | key number + (N + text) [index]: 42P17
+character varying[] String[] | key N + (N + text) [index]: 42P17
+character varying[] String[] | key "1" + (N + text) [index]: 42P17
+date[] DateOnly[]: every value
+date[] DateOnly[]: joined as date[] with itself, a literal, a literal in front
+date[] DateOnly[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+date[] DateOnly[] | key C + text [index]: 42P17
+date[] DateOnly[] | key text + C [index]: 42P17
+date[] DateOnly[] | key C + "a" [index]: 42P17
+date[] DateOnly[] | key "a" + C [index]: 42P17
+date[] DateOnly[] | key C + "1" [index]: 42P17
+date[] DateOnly[] | key "1" + C [index]: 42P17
+date[] DateOnly[] | key C + (number + text) [index]: 42P17
+date[] DateOnly[] | key number + (C + text) [index]: 42P17
+date[] DateOnly[] | key (text + number) + C [index]: 42P17
+date[] DateOnly[] | key C + (C + text) [index]: 42P17
+date[] DateOnly[] | key "1" + (C + text) [index]: 42P17
+date[] DateOnly[] | key N + text [index]: 42883, as the query is
+date[] DateOnly[] | key text + N [index]: 42883, as the query is
+date[] DateOnly[] | key N + "a" [index]: 42P17
+date[] DateOnly[] | key "a" + N [index]: 42P17
+date[] DateOnly[] | key N + "1" [index]: 42P17
+date[] DateOnly[] | key "1" + N [index]: 42P17
+date[] DateOnly[] | key N + (number + text) [index]: 42P17
+date[] DateOnly[] | key number + (N + text) [index]: 42P17
+date[] DateOnly[] | key (text + number) + N [index]: 42883, as the query is
+date[] DateOnly[] | key N + (N + text) [index]: 42P17
+date[] DateOnly[] | key "1" + (N + text) [index]: 42P17
+time without time zone[] TimeOnly[]: every value
+time without time zone[] TimeOnly[]: joined as time without time zone[] with itself, a literal, a literal in front
+time without time zone[] TimeOnly[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+time without time zone[] TimeOnly[] | key C + text [index]: 42P17
+time without time zone[] TimeOnly[] | key text + C [index]: 42P17
+time without time zone[] TimeOnly[] | key C + "a" [index]: 42P17
+time without time zone[] TimeOnly[] | key "a" + C [index]: 42P17
+time without time zone[] TimeOnly[] | key C + "1" [index]: 42P17
+time without time zone[] TimeOnly[] | key "1" + C [index]: 42P17
+time without time zone[] TimeOnly[] | key C + (number + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key number + (C + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key (text + number) + C [index]: 42P17
+time without time zone[] TimeOnly[] | key C + (C + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key "1" + (C + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key N + text [index]: 42883, as the query is
+time without time zone[] TimeOnly[] | key text + N [index]: 42883, as the query is
+time without time zone[] TimeOnly[] | key N + "a" [index]: 42P17
+time without time zone[] TimeOnly[] | key "a" + N [index]: 42P17
+time without time zone[] TimeOnly[] | key N + "1" [index]: 42P17
+time without time zone[] TimeOnly[] | key "1" + N [index]: 42P17
+time without time zone[] TimeOnly[] | key N + (number + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key number + (N + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key (text + number) + N [index]: 42883, as the query is
+time without time zone[] TimeOnly[] | key N + (N + text) [index]: 42P17
+time without time zone[] TimeOnly[] | key "1" + (N + text) [index]: 42P17
+interval[] TimeSpan[]: every value
+interval[] TimeSpan[]: joined as interval[] with itself, a literal, a literal in front
+interval[] TimeSpan[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+interval[] TimeSpan[] | key C + text [index]: 42P17
+interval[] TimeSpan[] | key text + C [index]: 42P17
+interval[] TimeSpan[] | key C + "a" [index]: 42P17
+interval[] TimeSpan[] | key "a" + C [index]: 42P17
+interval[] TimeSpan[] | key C + "1" [index]: 42P17
+interval[] TimeSpan[] | key "1" + C [index]: 42P17
+interval[] TimeSpan[] | key C + (number + text) [index]: 42P17
+interval[] TimeSpan[] | key number + (C + text) [index]: 42P17
+interval[] TimeSpan[] | key (text + number) + C [index]: 42P17
+interval[] TimeSpan[] | key C + (C + text) [index]: 42P17
+interval[] TimeSpan[] | key "1" + (C + text) [index]: 42P17
+interval[] TimeSpan[] | key N + text [index]: 42883, as the query is
+interval[] TimeSpan[] | key text + N [index]: 42883, as the query is
+interval[] TimeSpan[] | key N + "a" [index]: 42P17
+interval[] TimeSpan[] | key "a" + N [index]: 42P17
+interval[] TimeSpan[] | key N + "1" [index]: 42P17
+interval[] TimeSpan[] | key "1" + N [index]: 42P17
+interval[] TimeSpan[] | key N + (number + text) [index]: 42P17
+interval[] TimeSpan[] | key number + (N + text) [index]: 42P17
+interval[] TimeSpan[] | key (text + number) + N [index]: 42883, as the query is
+interval[] TimeSpan[] | key N + (N + text) [index]: 42P17
+interval[] TimeSpan[] | key "1" + (N + text) [index]: 42P17
+timestamp without time zone[] DateTime[]: every value
+timestamp without time zone[] DateTime[]: joined as timestamp without time zone[] with itself, a literal, a literal in front
+timestamp without time zone[] DateTime[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+timestamp without time zone[] DateTime[] | key C + text [index]: 42P17
+timestamp without time zone[] DateTime[] | key text + C [index]: 42P17
+timestamp without time zone[] DateTime[] | key C + "a" [index]: 42P17
+timestamp without time zone[] DateTime[] | key "a" + C [index]: 42P17
+timestamp without time zone[] DateTime[] | key C + "1" [index]: 42P17
+timestamp without time zone[] DateTime[] | key "1" + C [index]: 42P17
+timestamp without time zone[] DateTime[] | key C + (number + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key number + (C + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key (text + number) + C [index]: 42P17
+timestamp without time zone[] DateTime[] | key C + (C + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key "1" + (C + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key N + text [index]: 42883, as the query is
+timestamp without time zone[] DateTime[] | key text + N [index]: 42883, as the query is
+timestamp without time zone[] DateTime[] | key N + "a" [index]: 42P17
+timestamp without time zone[] DateTime[] | key "a" + N [index]: 42P17
+timestamp without time zone[] DateTime[] | key N + "1" [index]: 42P17
+timestamp without time zone[] DateTime[] | key "1" + N [index]: 42P17
+timestamp without time zone[] DateTime[] | key N + (number + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key number + (N + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key (text + number) + N [index]: 42883, as the query is
+timestamp without time zone[] DateTime[] | key N + (N + text) [index]: 42P17
+timestamp without time zone[] DateTime[] | key "1" + (N + text) [index]: 42P17
+timestamp with time zone[] DateTime[]: every value
+timestamp with time zone[] DateTime[]: joined as timestamp with time zone[] with itself, a literal, a literal in front
+timestamp with time zone[] DateTime[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+timestamp with time zone[] DateTime[] | key C + text [index]: 42P17
+timestamp with time zone[] DateTime[] | key text + C [index]: 42P17
+timestamp with time zone[] DateTime[] | key C + "a" [index]: 42P17
+timestamp with time zone[] DateTime[] | key "a" + C [index]: 42P17
+timestamp with time zone[] DateTime[] | key C + "1" [index]: 42P17
+timestamp with time zone[] DateTime[] | key "1" + C [index]: 42P17
+timestamp with time zone[] DateTime[] | key C + (number + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key number + (C + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key (text + number) + C [index]: 42P17
+timestamp with time zone[] DateTime[] | key C + (C + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key "1" + (C + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key N + text [index]: 42883, as the query is
+timestamp with time zone[] DateTime[] | key text + N [index]: 42883, as the query is
+timestamp with time zone[] DateTime[] | key N + "a" [index]: 42P17
+timestamp with time zone[] DateTime[] | key "a" + N [index]: 42P17
+timestamp with time zone[] DateTime[] | key N + "1" [index]: 42P17
+timestamp with time zone[] DateTime[] | key "1" + N [index]: 42P17
+timestamp with time zone[] DateTime[] | key N + (number + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key number + (N + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key (text + number) + N [index]: 42883, as the query is
+timestamp with time zone[] DateTime[] | key N + (N + text) [index]: 42P17
+timestamp with time zone[] DateTime[] | key "1" + (N + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[]: every value
+timestamp with time zone[] DateTimeOffset[]: joined as timestamp with time zone[] with itself, a literal, a literal in front
+timestamp with time zone[] DateTimeOffset[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
+timestamp with time zone[] DateTimeOffset[] | key C + text [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key text + C [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key C + "a" [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "a" + C [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key C + "1" [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "1" + C [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key C + (number + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key number + (C + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key (text + number) + C [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key C + (C + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "1" + (C + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key N + text [index]: 42883, as the query is
+timestamp with time zone[] DateTimeOffset[] | key text + N [index]: 42883, as the query is
+timestamp with time zone[] DateTimeOffset[] | key N + "a" [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "a" + N [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key N + "1" [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "1" + N [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key N + (number + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key number + (N + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key (text + number) + N [index]: 42883, as the query is
+timestamp with time zone[] DateTimeOffset[] | key N + (N + text) [index]: 42P17
+timestamp with time zone[] DateTimeOffset[] | key "1" + (N + text) [index]: 42P17
+priority Priority: every value
+priority Priority | C < 1 [index exclusion guard]: true of 3, not of none
+priority Priority | C < 2 [index exclusion guard]: true of 1 3, not of 1
+priority Priority | C < 3 [index exclusion guard]: true of none, not of 1 2
+priority Priority | member < 1 [index exclusion guard]: true of 3, not of none
+priority Priority | member < 2 [index exclusion guard]: true of 1 3, not of 1
+priority Priority | member < 3 [index exclusion guard]: true of none, not of 1 2
+priority Priority | C > 1 [index exclusion guard]: true of 2, not of 2 3
+priority Priority | C > 2 [index exclusion guard]: true of none, not of 3
+priority Priority | C > 3 [index exclusion guard]: true of 1 2, not of none
+priority Priority | member > 1 [index exclusion guard]: true of 2, not of 2 3
+priority Priority | member > 2 [index exclusion guard]: true of none, not of 3
+priority Priority | member > 3 [index exclusion guard]: true of 1 2, not of none
+priority Priority | key C + text [index]: 42P17
+priority Priority | key text + C [index]: 42P17
+priority Priority | key C + "a" [index]: 42P17
+priority Priority | key "a" + C [index]: 42P17
+priority Priority | key C + "1" [index]: 42P17
+priority Priority | key "1" + C [index]: 42P17
+priority Priority | key C + (number + text) [index]: 42P17
+priority Priority | key number + (C + text) [index]: 42P17
+priority Priority | key (text + number) + C [index]: 42P17
+priority Priority | key C + (C + text) [index]: 42P17
+priority Priority | key "1" + (C + text) [index]: 42P17
+priority Priority | key N + text [index]: 42P17
+priority Priority | key text + N [index]: 42P17
+priority Priority | key N + "a" [index]: 42P17
+priority Priority | key "a" + N [index]: 42P17
+priority Priority | key N + "1" [index]: 42P17
+priority Priority | key "1" + N [index]: 42P17
+priority Priority | key N + (number + text) [index]: 42P17
+priority Priority | key number + (N + text) [index]: 42P17
+priority Priority | key (text + number) + N [index]: 42P17
+priority Priority | key N + (N + text) [index]: 42P17
+priority Priority | key "1" + (N + text) [index]: 42P17
+grade Grade: every value
+grade Grade | key C + text [index]: 42P17
+grade Grade | key text + C [index]: 42P17
+grade Grade | key C + "a" [index]: 42P17
+grade Grade | key "a" + C [index]: 42P17
+grade Grade | key C + "1" [index]: 42P17
+grade Grade | key "1" + C [index]: 42P17
+grade Grade | key C + (number + text) [index]: 42P17
+grade Grade | key number + (C + text) [index]: 42P17
+grade Grade | key (text + number) + C [index]: 42P17
+grade Grade | key C + (C + text) [index]: 42P17
+grade Grade | key "1" + (C + text) [index]: 42P17
+grade Grade | key N + text [index]: 42P17
+grade Grade | key text + N [index]: 42P17
+grade Grade | key N + "a" [index]: 42P17
+grade Grade | key "a" + N [index]: 42P17
+grade Grade | key N + "1" [index]: 42P17
+grade Grade | key "1" + N [index]: 42P17
+grade Grade | key N + (number + text) [index]: 42P17
+grade Grade | key number + (N + text) [index]: 42P17
+grade Grade | key (text + number) + N [index]: 42P17
+grade Grade | key N + (N + text) [index]: 42P17
+grade Grade | key "1" + (N + text) [index]: 42P17

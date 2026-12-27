@@ -66,6 +66,19 @@ internal static class PgStrings
         => $"Npgsql saves {ValueText.Of(value)} into a column of the type '{storeType}' as {held}, which is another number. Compare it with {held}, "
            + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";
 
+    /// <summary>The order PostgreSQL has for an enum is its labels', and not the one of the values.</summary>
+    public static string EnumOrderedOtherwise(string? schema, string name, IReadOnlyList<string> declared, IReadOnlyList<string> values)
+        => $"PostgreSQL orders the enum '{(schema is null ? "" : schema + ".")}{name}' by its labels as they are created, {Listed(declared)}, and C# orders the values as {Listed(values)}. "
+           + "MapEnum leaves the labels in alphabetical order, and EF Core writes nothing that changes the order in a database that has the type. For a type no database has yet, declare them in the order of the values as well: "
+           + $"modelBuilder.HasPostgresEnum({(schema is null ? "" : $"\"{schema}\", ")}\"{name}\", [{string.Join(", ", values.Select(value => $"\"{value}\""))}]).";
+
+    private static string Listed(IEnumerable<string> labels) => string.Join(", ", labels.Select(label => $"'{label}'"));
+
+    /// <summary>The model does not have the labels of the enum's values.</summary>
+    public static string EnumOfAnUnknownOrder(string storeType)
+        => $"PostgreSQL orders an enum by its labels as they were created, and the model does not have those of '{storeType}'. Declare the type in the model, with a label for "
+           + "each value in the order of the values: modelBuilder.HasPostgresEnum(\"…\", […]).";
+
     /// <summary>What to write by hand is a comparison with the one value, and of an array there is none.</summary>
     public static string TwoNumbers(object value, string storeType, string brief, string exact, bool isElement)
         => $"A row of a column of the type '{storeType}' holds {brief} or {exact} for {ValueText.Of(value)}, and no one literal is equal to both. HasData, a default and Npgsql before .NET 11 "

@@ -131,7 +131,7 @@ public sealed class ConcatenationStoreTypeTests
                 extra.Property(x => x.Raw).HasColumnType("json");
                 extra.Property(x => x.Raw2).HasColumnType("json");
             });
-            letter.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
+            letter.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix")]);
         }));
         return ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Letter))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString();
     }

@@ -2033,6 +2033,29 @@ what is still missing: `[SchemaFunction]`).
   which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a
   second stand beside it: EF Core cuts SQL Server's literal to the column's precision, and Npgsql cuts none. Not in it: a property the consumer gives a converter, which is
   `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
+- **A value or a second operand beside a column is taken only for a pair of store type and C# type that grid has measured** (#715,
+  decided by the maintainer on 2026-12-27). Any other is refused when the lambda is bound (`RequireMeasured`,
+  `LambdaTranslator.Measured.cs`), behind every other rule for the node, so a snapshot is never asked. Asked are the
+  columns that are compared, stand in a `??` or are joined, and a stored flag by itself; not a null test, a key that is one property, a column
+  inside a function, anything beside SQL by hand, and no member of a JSON document (#726, #732). The provider's spelling holds the list,
+  `SqlSpelling.IsMeasured`, which says "taken" by default (`A_spelling_that_says_nothing_takes_every_column`). It is handed the
+  type of what the column holds, `ModelFacts.StoredAs`: a stated converter's, an enum's and one the type has wherever it stands are
+  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713).
+- **The list is the grid's columns, and nobody edits it without them.**
+  `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a
+  listed pair is wrong in silence but for what a page says. So a pair is added as a column first, with every server's file, and the list last. **Each cell is
+  declared inside `Sql.Unchecked`,** or a pair could not be measured before it is on the list; `HoldUnmarked` asks each column once more without it.
+  A length, a precision and a scale are a family, for a scalar: the grid has each such type with one. An array has none, since Npgsql's literal
+  of a `numeric(10,2)[]` is cast to that and cut. A name with a schema or in quotes is no name of the list's, and the grid's own types (`mood`, `note`, `pair`) are on
+  none, since a consumer's `mood` is another type. An enum without a converter is a family by its C# type.
+- **`Sql.Unchecked(…)` lifts that refusal, and the one of an order over an enum type (#720), and no other.** `UncheckedParts` takes it out of
+  the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
+  `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
+  a lambda's tree itself takes it out too, as `SqlServerFilters` does. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
+  key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
+- **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
+  packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
+  (#761 is the one there is); one that is C#'s is right, whatever the query's constant is.
 - **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
   decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
   rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
@@ -2418,6 +2441,9 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
+- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
+  is reported as without it. `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
+  a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
@@ -2823,6 +2849,11 @@ what is still missing).
   `The_dialect_names_an_operator_as_the_server_stores_it` makes every token of one to three
   operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
   only one. A change to the rule needs the server's word first.
+- **An order over an enum type is taken where the model has the labels in the order of the values** (#720, decided by the maintainer on
+  2026-12-27; `NpgsqlSpelling.WhyNotOrdered`, asked by the kernel through `SqlSpelling.WhyNotOrdered` with the model and the literal of each value). `MapEnum` creates
+  them in alphabetical order, and the server orders by them, in EF Core's query too. A member of a document is asked as well: a guard reads one. **The model is
+  believed:** Npgsql writes nothing for labels in another order, so for a type a database has already the model says one order and the database has the other
+  (`Npgsql_writes_nothing_that_puts_the_labels_of_a_type_in_another_order`), and the message and the page say not to do it there.
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
   statements qualify the table. It claims the name as a constraint of its table and as a
   relation of the schema, under the package's kinds (`PgNameKinds`, #396).

@@ -204,7 +204,7 @@ public sealed class OwnEqualityTests
         var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OwnRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         try
         {
-            return UnboundLambda.Of(lambda, provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling, isPredicate: true).Translate(facts);
+            return UnboundLambda.Of(lambda.InMarker(), provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling, isPredicate: true).Translate(facts);
         }
         catch (NotSupportedException refused)
         {

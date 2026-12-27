@@ -30,10 +30,21 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
 
     private static string PathOf(string file) => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.SqlServer.Tests", "Harness", file);
 
-    /// <summary>The store types the C# types without one of their own have, and three that hold no fraction of a second, to which EF Core cuts the literal.</summary>
+    private static readonly Type[] NarrowerThanAnInt = [typeof(byte), typeof(sbyte), typeof(short)];
+    private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int)];
+
+    /// <summary>
+    /// The store types the C# types without one of their own have; three that hold no fraction of a second, to which EF Core cuts the literal; and those
+    /// EF Core has a converter for that keeps every value, where a model states the store type alone (#715), an <c>int</c> in a <c>bigint</c>.
+    /// </summary>
     private static readonly (string Store, Type Clr)[] OfTheirOwn =
         [("smallint", typeof(sbyte)), ("int", typeof(ushort)), ("bigint", typeof(uint)), ("decimal(20,0)", typeof(ulong)), ("nvarchar(1)", typeof(char)),
-         ("datetime2(0)", typeof(DateTime)), ("datetimeoffset(0)", typeof(DateTimeOffset)), ("time(0)", typeof(TimeOnly)), ("time(0)", typeof(TimeSpan))];
+         ("datetime2(0)", typeof(DateTime)), ("datetimeoffset(0)", typeof(DateTimeOffset)), ("time(0)", typeof(TimeOnly)), ("time(0)", typeof(TimeSpan)),
+         ("smallint", typeof(byte)), .. NarrowerThanAnInt.Select(clr => ("int", clr)), .. NarrowerThanALong.Select(clr => ("bigint", clr)),
+         .. NarrowerThanALong.Concat([typeof(uint), typeof(long)]).SelectMany(clr => new[] { ("decimal(18,2)", clr), ("decimal(18,0)", clr) }), ("decimal(18,0)", typeof(decimal)),
+         ("float", typeof(float)),
+         ("tinyint", typeof(bool)), ("smallint", typeof(bool)), ("int", typeof(bool)), ("char(1)", typeof(bool)), ("varchar(10)", typeof(bool)),
+         ("char(36)", typeof(Guid)), ("varchar(50)", typeof(Guid)), ("nvarchar(50)", typeof(Guid))];
 
     /// <summary>What EF Core maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
@@ -69,7 +80,7 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     /// <summary>decimal for decimal(18,2), and varchar(max) for itself.</summary>
     public static string Unfaceted(string store) => Regex.Replace(store, @"\([0-9,]+\)", "");
 
-    private static IEnumerable<object> ValuesOf(string store, Type clr)
+    public static IEnumerable<object> ValuesOf(string store, Type clr)
     {
         if (clr == typeof(object)) return [5, "abc", 5.5m, true, new DateTime(2026, 1, 2)];
         if (clr == typeof(string))
@@ -104,9 +115,9 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     public IReadOnlyList<string> KeysOf => [];
     public IReadOnlyList<Type> Strings => [typeof(SqlServerStrings), typeof(KeyTarget).Assembly.GetType("CodoMetis.EFCore.SchemaKit.Infrastructure.Internal.SchemaKitStrings", throwOnError: true)!];
 
-    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, string kind, string name)
+    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, LambdaExpression lambda, string kind, string name)
     {
-        var declared = new SqlServerIndex.Nonclustered([new SqlServerKey("Id")]) { Where = column.Where(cell, new Factory()), Name = name };
+        var declared = new SqlServerIndex.Nonclustered([new SqlServerKey("Id")]) { Where = column.Where(lambda, new Factory()), Name = name };
         return row => row.DeclareSqlServerUnchecked([declared]);
     }
 

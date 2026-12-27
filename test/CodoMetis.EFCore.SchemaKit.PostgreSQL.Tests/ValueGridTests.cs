@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using NpgsqlTypes;
@@ -31,9 +32,11 @@ public sealed class ValueGridTests
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
         new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !cell.IsJoined && cell.TakesMore),
         new("a jsonpath is read back with quotes around its names", Page, (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
-        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
+        new("one moment in two time zones is two times of day", Page, (cell, column, value) => (column.Store is "time with time zone" or "time(3) with time zone") && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
         new("a NaN is equal to itself and above every number", Page, (cell, column, value) => column.Store is "real" or "double precision" && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
+        // Refused without Sql.Unchecked, inside which each cell is.
+        new("an enum type is ordered by its labels", Page, (cell, column, _) => column.Clr == typeof(ValueGrid.Priority) && cell.Operator is ("<" or ">") && cell.Rows is not null),
         new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Operator is "<" or ">" && cell.Rows is { Found.Count: > 0 }),
 
         // The column beside another operand.
@@ -68,7 +71,7 @@ public sealed class ValueGridTests
 
     // What the servers' files say is joined as something else than a text, but for a string.
     private static bool HasItsOwnOperator(ValueGrid.Column column)
-        => column.Store is "bytea" or "jsonb" or "bit(4)" or "bit varying" or "tsvector" or "tsquery" or "hstore" && column.Clr != typeof(string) || column.Store.EndsWith("[]", StringComparison.Ordinal);
+        => column.Store is "bytea" or "jsonb" or "bit(4)" or "bit varying(6)" or "bit varying" or "tsvector" or "tsquery" or "hstore" && column.Clr != typeof(string) || column.Store.EndsWith("[]", StringComparison.Ordinal);
 
     // The key is C#'s text, and Npgsql gives the other operand the column's type: it leaves the null of the first out, writes that of
     // another as an empty value of the type, and joins two of the type before the text. A JsonElement it casts, and there the query is right.
@@ -79,15 +82,15 @@ public sealed class ValueGridTests
             // An ltree in front of a number was rejected until #673, and holds C#'s text since, where the query joins with a dot.
             "C + (number + text)" or "C + number" or "N + (number + text)" or "N + number" when column.Clr == typeof(string)
                                                                        => column.Store is "ltree" || column.Store is "xml" && IsNullable(cell),
-            "text + C" or "C + (number + text)" or "(text + number) + C" => column.Store is "bytea" or "bit(4)" or "bit varying" or "tsvector" or "tsquery" or "hstore",
-            "C + (C + text)" or "N + (N + text)"                       => column.Store is "bytea" or "bit(4)" or "tsvector" or "hstore",
-            "number + (C + text)"                                      => column.Store is "bytea" or "bit(4)",
+            "text + C" or "C + (number + text)" or "(text + number) + C" => column.Store is "bytea" or "bit(4)" or "bit varying(6)" or "bit varying" or "tsvector" or "tsquery" or "hstore",
+            "C + (C + text)" or "N + (N + text)"                       => column.Store is "bytea" or "bit(4)" or "bit varying(6)" or "tsvector" or "hstore",
+            "number + (C + text)"                                      => column.Store is "bytea" or "bit(4)" or "bit varying(6)",
             "number + (N + text)"                                      => column.Store is "bytea",
-            "\"1\" + (C + text)"                                       => column.Store is "bit(4)",
+            "\"1\" + (C + text)"                                       => column.Store is "bit(4)" or "bit varying(6)",
             _                                                          => false,
         };
 
-    private static bool IsOnesOwn(ValueGrid.Column column) => column.Store is "mood" or "pair";
+    private static bool IsOnesOwn(ValueGrid.Column column) => column.Store is "mood" or "pair" || column.Clr.IsEnum;
 
     private static bool HasNoEquality(string store) => store is "json" or "json[]" or "xml" or "jsonpath" or "lquery" or "ltxtquery" or "point" or "line" or "box" or "path" or "polygon" or "point[]" or "pair";
 
@@ -112,6 +115,28 @@ public sealed class ValueGridTests
     [DynamicData(nameof(Majors))]
     public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue(int major)
         => ValueGrid.HoldTo(Known, PgValueGrid.JudgedPath(major), PgValueGrid.Instance, PgValueGrid.Columns.Value, TestContext.WriteLine);
+
+    /// <summary>
+    /// The pairs the package takes a value and an operand beside are the grid's, both ways (#715), and nobody edits the list
+    /// without it: a new line of the list is a new column first, with both servers' word.
+    /// </summary>
+    [TestMethod]
+    public void Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it()
+        => ValueGrid.HoldList([.. NpgsqlSpelling.MeasuredPairs], PgValueGrid.Columns.Value,
+            column => PgValueGrid.IsOfItsOwn(column) ? null : PgKeyTypes.NameWithArrayOf(column.Store) ?? column.Store,
+            ["numeric", "character varying", "character", "bit", "bit varying", "time without time zone", "time with time zone", "timestamp without time zone", "timestamp with time zone", "interval"],
+            Known, [.. TakenGrid.Majors.Select(PgValueGrid.JudgedPath)]);
+
+    /// <summary>
+    /// Without <c>Sql.Unchecked</c> a value beside a column is written as inside it where the pair is on the list, and refused
+    /// where it is not: a type that is a consumer's own.
+    /// </summary>
+    [TestMethod]
+    public void A_pair_that_is_not_on_the_list_is_refused_without_the_marker()
+    {
+        var wrong = ValueGrid.HoldUnmarked(PgValueGrid.Instance, PgValueGrid.Columns.Value, column => column.Store is not ("mood" or "note" or "pair"));
+        Assert.AreEqual("", wrong);
+    }
 
     public static IEnumerable<object[]> Majors => TakenGrid.Majors.Select(major => new object[] { major });
 

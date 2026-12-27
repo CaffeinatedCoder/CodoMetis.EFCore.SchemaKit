@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 
@@ -115,6 +116,13 @@ internal static partial class PgKeyTypes
     /// <summary>The same of an array's elements, and of a type that is no array.</summary>
     internal static string? ElementOf(string storeType) => Read(storeType)?.Type;
 
+    /// <summary>
+    /// PostgreSQL's own name of a type without its modifiers, or of an array that has none, with <c>[]</c> behind it. Null for
+    /// a type the package does not know, and for an array of one with modifiers.
+    /// </summary>
+    internal static string? NameWithArrayOf(string storeType)
+        => Read(storeType) is not var (type, isArray) ? null : !isArray ? type : storeType.Contains('(') ? null : type + "[]";
+
     /// <summary>Whether an access method has no operator class that is a type's default, with any extension PostgreSQL brings.</summary>
     internal static bool HasNoClass(string method, string storeType) => Read(storeType) switch
     {
@@ -178,11 +186,15 @@ internal static partial class PgKeyTypes
     /// Whether a store type is an enum a model declares, as <c>MapEnum</c> and
     /// <c>HasPostgresEnum</c> do: <c>mood</c>, <c>ext.mood</c>, <c>"Mood"</c>. Not an array of one.
     /// </summary>
-    internal static bool IsAnEnum(IReadOnlyModel model, string storeType)
+    internal static bool IsAnEnum(IReadOnlyModel model, string storeType) => EnumOf(model, storeType) is not null;
+
+    /// <summary>The enum a store type is that the model declares, or null.</summary>
+    internal static PostgresEnum? EnumOf(IReadOnlyModel model, string storeType)
         => EnumName().Match(storeType.Trim()) is { Success: true } named
            && (named.Groups["schema"].Success ? Unquoted(named.Groups["schema"].Value) : null) is var schema
            && Unquoted(named.Groups["name"].Value) is var name
-           && model.GetPostgresEnums().Any(declared => declared.Name == name && declared.Schema == schema);
+               ? model.GetPostgresEnums().FirstOrDefault(declared => declared.Name == name && declared.Schema == schema)
+               : null;
 
     // As the server reads a name: in quotes as it stands, and in lower case without them.
     private static string Unquoted(string name)

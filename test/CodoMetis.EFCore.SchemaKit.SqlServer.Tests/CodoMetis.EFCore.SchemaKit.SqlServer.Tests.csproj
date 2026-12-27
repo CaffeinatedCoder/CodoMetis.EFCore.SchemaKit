@@ -35,6 +35,7 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Markers.cs" Link="Harness/Markers.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ConfirmedDrops.cs" Link="Harness/ConfirmedDrops.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/LegacyDropGrid.cs" Link="Harness/LegacyDropGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Migrations/OneShortNameModels.cs" Link="Harness/OneShortNameModels.cs" />

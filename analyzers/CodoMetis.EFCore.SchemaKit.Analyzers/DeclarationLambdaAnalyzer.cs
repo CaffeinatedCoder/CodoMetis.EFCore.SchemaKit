@@ -703,6 +703,20 @@ internal static class Operations
         => call.TargetMethod is { Name: "Raw", ContainingType: { Name: "Sql" } sql } && sql.ContainingNamespace.ToDisplayString() == Namespace;
 
     /// <summary>
+    /// Whether a call is the kernel's <c>Sql.Unchecked</c>, which the translator takes out of the lambda before it reads it
+    /// (#715): <see cref="AsCompiled" /> goes through it.
+    /// </summary>
+    private static bool IsUnchecked(IInvocationOperation call)
+        => call.TargetMethod is { Name: "Unchecked", ContainingType: { Name: "Sql" } sql } && call.Arguments.Length == 1 && sql.ContainingNamespace.ToDisplayString() == Namespace;
+
+    /// <summary>What is inside <c>Sql.Unchecked</c>, or the node itself.</summary>
+    public static IOperation Marked(IOperation node)
+    {
+        while (node is IInvocationOperation call && IsUnchecked(call)) node = call.Arguments[0].Value;
+        return node;
+    }
+
+    /// <summary>
     /// Whether a node reads the entity: its parameter, or SQL written by hand, which reads the
     /// entity's table like one. The one answer every rule asks. A constant reads nothing, whatever it
     /// is written with: <c>nameof(x.Code)</c> is the text "Code" in the lambda the compiler makes.
@@ -779,7 +793,7 @@ internal static class Operations
     /// <summary>
     /// The node the compiler writes into an expression tree for one it writes nothing for: what is
     /// behind the plus of C# itself in front of a number, and the chosen side of a <c>?:</c> whose
-    /// condition is a constant. An operator + of a type of the consumer's is a call like any other,
+    /// condition is a constant. And what is inside <c>Sql.Unchecked</c>, for which the translator reads nothing. An operator + of a type of the consumer's is a call like any other,
     /// and an AND or an OR with a constant stays one.
     /// </summary>
     public static IOperation AsCompiled(IOperation node)
@@ -792,6 +806,13 @@ internal static class Operations
                     break;
                 case IConditionalOperation { Condition.ConstantValue: { HasValue: true, Value: bool chosen }, WhenFalse: { } otherwise } choice:
                     node = chosen ? choice.WhenTrue : otherwise;
+                    break;
+                case IInvocationOperation call when IsUnchecked(call):
+                    node = call.Arguments[0].Value;
+                    break;
+                // The argument itself, which a walk from the inside out meets.
+                case IArgumentOperation { Parent: IInvocationOperation call } part when IsUnchecked(call):
+                    node = part.Value;
                     break;
                 default:
                     return node;

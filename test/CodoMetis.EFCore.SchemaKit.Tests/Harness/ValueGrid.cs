@@ -56,8 +56,17 @@ internal static class ValueGrid
 {
     /// <summary>A cell of a column: a place, the value in it by its number, or 0 for a place without one, and the lambda as it is declared and as it is meant.</summary>
     /// <param name="IsKey">Whether the lambda is a key, and not a condition.</param>
+    /// <remarks>
+    /// It is declared inside <c>Sql.Unchecked</c>: the grid asks what is written beside a column whether the package takes the
+    /// pair by default or not, and a pair is on the package's list because the grid has it (#715).
+    /// </remarks>
     public sealed record Cell(string Place, int Value, LambdaExpression Declared, LambdaExpression Meant, bool IsKey)
     {
+        /// <summary>The lambda as a consumer declares it who does not say that nobody has measured it.</summary>
+        public LambdaExpression Unmarked { get; } = Declared;
+
+        public LambdaExpression Declared { get; } = Declared.InMarker();
+
         /// <summary>Whether the cell is a key over a concatenation, whose oracle is EF Core's query and not C# (#518, #688).</summary>
         public bool IsTheQuerys => IsKey && Value == 0;
 
@@ -98,13 +107,16 @@ internal static class ValueGrid
         /// <summary>EF Core's query that orders the rows by a key, or null where it has none.</summary>
         public abstract string? QueryBy(Cell cell, DbContext context);
 
+        /// <summary>The numbers of the rows EF Core's own query returns for a condition, with its value as a constant, or why there is none.</summary>
+        public abstract (string? Rows, string? Refusal) Queried(Cell cell, DbContext context);
+
         public abstract int IdOf(object row);
 
         /// <summary>The value a reader is at, as the C# type.</summary>
         public abstract object Read(DbDataReader reader);
 
         /// <summary>Hands a condition of the grid to a declaration's factory, which is generic in the entity type.</summary>
-        public abstract Predicate Where(Cell cell, IFactory factory);
+        public abstract Predicate Where(LambdaExpression condition, IFactory factory);
 
         public static Column Of(string store, Type clr, IReadOnlyList<object> values)
             => (Column)Activator.CreateInstance(
@@ -185,7 +197,7 @@ internal static class ValueGrid
         {
             try
             {
-                return context.Set<ValueRow<T, TValue>>().OrderBy((Expression<Func<ValueRow<T, TValue>, string>>)cell.Declared).Select(x => x.Id).ToQueryString();
+                return context.Set<ValueRow<T, TValue>>().OrderBy((Expression<Func<ValueRow<T, TValue>, string>>)cell.Unmarked).Select(x => x.Id).ToQueryString();
             }
             catch (Exception)
             {
@@ -194,7 +206,19 @@ internal static class ValueGrid
             }
         }
 
-        public override Predicate Where(Cell cell, IFactory factory) => factory.Where((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Declared);
+        public override (string? Rows, string? Refusal) Queried(Cell cell, DbContext context)
+        {
+            try
+            {
+                return (string.Join(" ", context.Set<ValueRow<T, TValue>>().Where((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Unmarked).OrderBy(x => x.Id).Select(x => x.Id).ToArray()), null);
+            }
+            catch (Exception refused)
+            {
+                return (null, refused.GetType().Name);
+            }
+        }
+
+        public override Predicate Where(LambdaExpression condition, IFactory factory) => factory.Where((Expression<Func<ValueRow<T, TValue>, bool>>)condition);
 
         private static IEnumerable<Cell> Places(IReadOnlyList<object> values)
         {
@@ -241,6 +265,14 @@ internal static class ValueGrid
 
         private static Expression? Compared(ExpressionType node, Expression left, object value)
         {
+            // The compiler compares two enums as their numbers.
+            if ((Nullable.GetUnderlyingType(left.Type) ?? left.Type) is { IsEnum: true } type)
+            {
+                var number = Enum.GetUnderlyingType(type);
+                var compared = left.Type == type ? number : typeof(Nullable<>).MakeGenericType(number);
+                return Expression.MakeBinary(node, Expression.Convert(left, compared), Expression.Constant(Convert.ChangeType(value, number, CultureInfo.InvariantCulture), compared));
+            }
+
             try
             {
                 return Expression.MakeBinary(node, left, Expression.Constant(value, left.Type));
@@ -335,6 +367,7 @@ internal static class ValueGrid
     /// <summary>The values of a type of the base library. A provider adds its own types, and what a store type holds up to.</summary>
     public static IEnumerable<object> ValuesOf(Type type)
     {
+        if (type.IsEnum) return Enum.GetValues(type).Cast<object>();
         if (type == typeof(bool)) return [true, false];
         if (type == typeof(byte)) return [(byte)0, (byte)5, byte.MaxValue];
         if (type == typeof(sbyte)) return [(sbyte)0, sbyte.MinValue, sbyte.MaxValue];
@@ -370,6 +403,12 @@ internal static class ValueGrid
         if (type == typeof(DateTimeOffset)) return [.. Moments.Select(moment => new DateTimeOffset(moment, TimeSpan.Zero)), DateTimeOffset.MinValue, DateTimeOffset.MaxValue];
         return [];
     }
+
+    /// <summary>An enum whose names are in another order than its values once they are sorted, as <c>MapEnum</c> sorts them (#720).</summary>
+    public enum Priority { Low, Medium, High }
+
+    /// <summary>One whose names are in the order of its values.</summary>
+    public enum Grade { Best, Middle, Worst }
 
     private static readonly DateTime[] Moments =
     [
@@ -423,8 +462,8 @@ internal static class ValueGrid
         IReadOnlyList<string> Conditions { get; }
         IReadOnlyList<string> KeysOf { get; }
 
-        /// <summary>Declares the object under its name. A refusal of the factory is thrown here.</summary>
-        Action<EntityTypeBuilder> Declare(Column column, Cell cell, string kind, string name);
+        /// <summary>Declares the object under its name, by the lambda as the cell has it or unmarked. A refusal of the factory is thrown here.</summary>
+        Action<EntityTypeBuilder> Declare(Column column, Cell cell, LambdaExpression lambda, string kind, string name);
 
         DbContext Context(Action<ModelBuilder> build);
         EntityTypeBuilder Configure(Column column, ModelBuilder modelBuilder);
@@ -450,7 +489,7 @@ internal static class ValueGrid
             var name = $"o{asked.Count}";
             try
             {
-                asked.Add((name, cell, kind, provider.Declare(column, cell, kind, name)));
+                asked.Add((name, cell, kind, provider.Declare(column, cell, cell.Declared, kind, name)));
             }
             catch (Exception refused) when (refused is NotSupportedException or InvalidOperationException or ArgumentException)
             {
@@ -783,6 +822,88 @@ internal static class ValueGrid
             => written.FirstOrDefault(line => line.StartsWith($"{column.Name}: {NoQuery} ", StringComparison.Ordinal)) is { } none
                && none[$"{column.Name}: {NoQuery} ".Length..].Split(", ").Contains(cell.Place["key ".Length..]);
     }
+
+    /// <summary>
+    /// Holds the package's list of measured pairs to the grid, both ways (#715): a pair on the list is a column of the grid, a column
+    /// of the grid is on it, and none of a column on it is wrong in silence, but for what a page says to a consumer.
+    /// </summary>
+    /// <param name="list">The list, each type by the server's own name without its facets.</param>
+    /// <param name="columns">The columns of the grid.</param>
+    /// <param name="nameOf">The name a column's store type has on the list, or null for one no list can have: a type of the grid's own making, whose name is another type in a consumer's database.</param>
+    /// <param name="withFacets">The types a model may give a length, a precision or a scale, which the list has as one: the grid has to have asked each with one.</param>
+    public static void HoldList(IReadOnlyList<(string StoreType, Type Type)> list, IReadOnlyList<Column> columns, Func<Column, string?> nameOf, IReadOnlyList<string> withFacets, IReadOnlyList<Known> known, IReadOnlyList<string> files)
+    {
+        var there = columns.Select(column => (Name: nameOf(column), column.Clr)).Where(pair => pair.Name is not null).Select(pair => (pair.Name!, pair.Clr)).ToHashSet();
+        var byName = columns.ToDictionary(column => column.Name);
+        List<string> wrong =
+        [
+            .. list.Where(pair => !there.Contains(pair)).Select(pair => $"{pair.StoreType} {Short(pair.Type)} is on the list, and no column of the grid"),
+            .. there.Except(list).Select(pair => $"{pair.Item1} {Short(pair.Item2)} is a column of the grid, and not on the list"),
+            .. list.GroupBy(pair => pair).Where(pair => pair.Count() > 1).Select(pair => $"{pair.Key} is on the list twice"),
+            .. withFacets.Where(name => !columns.Any(column => nameOf(column) == name && column.Store.Contains('('))).Select(name => $"{name} is on the list with any facets, and the grid has asked it with none"),
+            .. withFacets.Where(name => !list.Any(pair => pair.StoreType == name)).Select(name => $"{name} takes facets and is not on the list"),
+            .. from path in files
+               from line in Read(path)
+               where line.IsSilent && nameOf(byName[line.Column]) is not null
+               from entry in Of(known, line, byName)
+               where !entry.Tracked.EndsWith(".md", StringComparison.Ordinal)
+               select $"{line}: is wrong in silence and on no page ({entry.Tracked}), so its pair is not measured",
+        ];
+        Assert.AreEqual(0, wrong.Count, string.Join("\n", wrong));
+    }
+
+    /// <summary>
+    /// The cells that say something else without <c>Sql.Unchecked</c> than with it: of a column on the list none may, and of any other every
+    /// cell that is written with it has to be refused for not being measured. One cell of each place is asked.
+    /// </summary>
+    public static string HoldUnmarked(IProvider provider, IReadOnlyList<Column> columns, Func<Column, bool> isOnTheList)
+    {
+        var answers = Answers(provider, columns);
+        ConcurrentBag<string> wrong = [];
+        var taken = 0;
+        Parallel.ForEach(columns, column => Invariant(() =>
+        {
+            foreach (var place in column.Cells.GroupBy(cell => cell.Place))
+            {
+                var kind = (place.First().IsKey ? provider.KeysOf : provider.Conditions).FirstOrDefault();
+                if (kind is null || place.FirstOrDefault(cell => !answers[column.Name][(cell, kind)].IsRefused) is not { } cell) continue;
+
+                // An order over an enum type is the other refusal the marker lifts.
+                var expected = !isOnTheList(column) || column.Clr == typeof(Priority) && place.Key[^1] is ('<' or '>');
+                string? refused = null;
+                try
+                {
+                    using var context = provider.Context(modelBuilder => provider.Declare(column, cell, cell.Unmarked, kind, "o1")(provider.Configure(column, modelBuilder)));
+                    _ = context.Model;
+                }
+                catch (Exception e) when (e is NotSupportedException or InvalidOperationException)
+                {
+                    refused = NameOf(provider, e);
+                }
+
+                Interlocked.Increment(ref taken);
+                if ((refused is not null) != expected || refused is not null && !refused.Contains("SchemaKitStrings.PairNotMeasured", StringComparison.Ordinal) && !refused.Contains("SchemaKitStrings.OrderOfAnEnum", StringComparison.Ordinal))
+                    wrong.Add($"{column.Name} | {cell.Name}: {refused ?? "is taken"}");
+            }
+
+            return true;
+        }));
+
+        Assert.IsGreaterThan(columns.Count * 2, taken, "The premise: each column was asked at some place.");
+        return string.Join("\n", wrong.Order(StringComparer.Ordinal).Take(60));
+    }
+
+    /// <summary>
+    /// The second promise (#715): a condition over a pair nobody has measured covers the rows EF Core's own query returns for the lambda on
+    /// the same database. No type is known here: the query is the judge, by its rows. Where the object covers the rows C# says it is right whatever
+    /// the query returns, since then it is the query's literal that is another value.
+    /// </summary>
+    /// <returns>The cell where the object covers neither, as its line, or null.</returns>
+    public static string? AgainstTheQuery(Column column, Cell cell, string kind, string found, string? queried, string wanted)
+        => queried is null || found == queried || found == wanted ? null
+            : $"{column.Name} | {cell.Name} [{kind}]: true of {Shown(found)}, and the query returns {Shown(queried)}, and C# says {Shown(wanted)}";
+
+    private static string Shown(string rows) => rows is "" ? "none" : rows;
 
     /// <summary>What a server's file says of the operands EF Core has no query for.</summary>
     public const string NoQuery = "EF Core has no query that runs for";

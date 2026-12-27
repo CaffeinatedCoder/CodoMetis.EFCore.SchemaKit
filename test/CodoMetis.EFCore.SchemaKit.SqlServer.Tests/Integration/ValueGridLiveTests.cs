@@ -75,17 +75,59 @@ public sealed class ValueGridLiveTests
     }
 
     /// <summary>One column: its table with a row for each value, and each index on it in a transaction that is rolled back.</summary>
-    private sealed class Judge(SqlConnection connection, ValueGrid.Column column)
+    internal sealed class Judge(SqlConnection connection, ValueGrid.Column column)
     {
         private IReadOnlyList<object> _rows = [];
 
-        public (List<string> Lines, int Asked) Run()
+        /// <summary>
+        /// Each condition over a column no list has, beside EF Core's query for its lambda: the rows the column holds, how many were compared, how many
+        /// have no query and how many the server rejects.
+        /// </summary>
+        public (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(Action<string> differ)
         {
-            var answers = ValueGrid.Answers(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value)[column.Name];
-            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
-
-            connection.Execute("DROP TABLE IF EXISTS dbo.rows");
             using var context = SqlServerValueGrid.Of(modelBuilder => SqlServerValueGrid.Instance.Configure(column, modelBuilder), connection);
+            Create(context);
+            var (compared, noQuery, rejected) = (0, 0, 0);
+            foreach (var ((cell, kind), written) in ValueGrid.Write(SqlServerValueGrid.Instance, column).Where(answer => !answer.Key.Cell.IsKey && !answer.Value.IsRefused))
+            {
+                List<string> found;
+                connection.Execute("BEGIN TRANSACTION");
+                try
+                {
+                    connection.Execute(written.Statement!);
+                    found = Found(written.Statement!);
+                }
+                catch (SqlException)
+                {
+                    rejected++;
+                    continue;
+                }
+                finally
+                {
+                    connection.Execute("IF @@TRANCOUNT > 0 ROLLBACK");
+                }
+
+                var (queried, _) = column.Queried(cell, context);
+                if (queried is null) noQuery++;
+                else compared++;
+                var (wanted, thrown) = column.True(cell, _rows);
+                string Without(IEnumerable<string> rows) => string.Join(" ", rows.Where(id => !thrown.Contains(int.Parse(id, CultureInfo.InvariantCulture))));
+                if (ValueGrid.AgainstTheQuery(column, cell, kind, Without(found), queried is null ? null : Without(queried.Split(' ', StringSplitOptions.RemoveEmptyEntries)), wanted) is { } line) differ(line);
+            }
+
+            return (string.Join(" ", _rows.Select(column.IdOf)), compared, noQuery, rejected);
+        }
+
+        // The rows the index covers, as the server holds its filter.
+        private List<string> Found(string statement)
+        {
+            var filter = connection.Column($"SELECT filter_definition FROM sys.indexes WHERE name = '{SqlServerValueGrid.Instance.NameIn(statement)}'").Single();
+            return [.. connection.Column($"SELECT CAST([Id] AS varchar(9)) FROM dbo.rows WHERE {filter} ORDER BY [Id]")];
+        }
+
+        private IModel Create(DbContext context)
+        {
+            connection.Execute("DROP TABLE IF EXISTS dbo.rows");
             var model = context.GetService<IDesignTimeModel>().Model;
             foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()), model))
                 connection.Execute(command.CommandText);
@@ -111,6 +153,16 @@ public sealed class ValueGridLiveTests
             }
 
             _rows = rows;
+            return model;
+        }
+
+        public (List<string> Lines, int Asked) Run()
+        {
+            var answers = ValueGrid.Answers(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value)[column.Name];
+            if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column)], 0);
+
+            using var context = SqlServerValueGrid.Of(modelBuilder => SqlServerValueGrid.Instance.Configure(column, modelBuilder), connection);
+            var model = Create(context);
             var held = _rows.Select(column.IdOf).Where(id => id <= column.Values.Count).ToList();
             List<string> lines = [ValueGrid.Holds(column, held)];
 
@@ -139,8 +191,7 @@ public sealed class ValueGridLiveTests
             try
             {
                 connection.Execute(statement);
-                var filter = connection.Column($"SELECT filter_definition FROM sys.indexes WHERE name = '{SqlServerValueGrid.Instance.NameIn(statement)}'").Single();
-                var found = connection.Column($"SELECT CAST([Id] AS varchar(9)) FROM dbo.rows WHERE {filter} ORDER BY [Id]");
+                var found = Found(statement);
                 var (wanted, thrown) = column.True(cell, _rows);
                 return ValueGrid.Wrong(string.Join(" ", found.Where(id => !thrown.Contains(int.Parse(id, CultureInfo.InvariantCulture)))), wanted);
             }

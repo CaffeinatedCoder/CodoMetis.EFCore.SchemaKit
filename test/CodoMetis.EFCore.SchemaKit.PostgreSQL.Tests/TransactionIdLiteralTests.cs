@@ -52,7 +52,7 @@ public sealed class TransactionIdLiteralTests
 
     private static string Index(Expression<Func<Trace, bool>> condition)
     {
-        using var context = Context(modelBuilder => modelBuilder.Entity<Trace>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition, name: "probe")]));
+        using var context = Context(modelBuilder => modelBuilder.Entity<Trace>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition.InMarker(), name: "probe")]));
         return context.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context)).Sql().Single(sql => sql.StartsWith("CREATE INDEX", StringComparison.Ordinal));
     }
 

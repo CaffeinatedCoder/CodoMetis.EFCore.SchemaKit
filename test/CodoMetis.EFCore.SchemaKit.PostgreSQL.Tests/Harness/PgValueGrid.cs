@@ -19,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal;
+using Npgsql;
 using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
@@ -40,13 +41,32 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
 
     private static string PathOf(string file) => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", "Harness", file);
 
+    private static readonly Type[] NarrowerThanAnInt = [typeof(byte), typeof(sbyte), typeof(short)];
+    private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int), typeof(uint)];
+
     /// <summary>
-    /// The store types a C# type has by default and <see cref="TakenGrid" /> has no line for, since they are none
-    /// of Npgsql's names: a <c>ulong</c>'s and a <c>char</c>'s. And three that hold no fraction of a second, whose literal has it.
+    /// The columns <see cref="TakenGrid" /> has no line for. The store types a C# type has by default that are none of Npgsql's
+    /// names, a <c>ulong</c>'s and a <c>char</c>'s; those with a precision; those Npgsql has a converter for that keeps every value,
+    /// where a model states the store type alone (#715), an <c>int</c> in a <c>bigint</c>; the arrays; and
+    /// two enum types, which a model names.
     /// </summary>
     private static readonly (string Store, Type Clr)[] OfTheirOwn =
         [("smallint", typeof(sbyte)), ("integer", typeof(ushort)), ("numeric(20,0)", typeof(ulong)), ("character(1)", typeof(char)),
-         ("timestamp(0) without time zone", typeof(DateTime)), ("time(0) without time zone", typeof(TimeOnly)), ("interval(0)", typeof(TimeSpan))];
+         ("timestamp(0) without time zone", typeof(DateTime)), ("time(0) without time zone", typeof(TimeOnly)), ("interval(0)", typeof(TimeSpan)),
+         ("timestamp(3) with time zone", typeof(DateTime)), ("timestamp(3) with time zone", typeof(DateTimeOffset)), ("time(3) with time zone", typeof(DateTimeOffset)), ("bit varying(6)", typeof(BitArray)),
+         .. NarrowerThanAnInt.Select(clr => ("integer", clr)),
+         .. NarrowerThanALong.Select(clr => ("bigint", clr)),
+         .. NarrowerThanALong.Append(typeof(long)).SelectMany(clr => new[] { ("numeric", clr), ("numeric(10,2)", clr) }),
+         ("double precision", typeof(float)),
+         ("smallint", typeof(bool)), ("integer", typeof(bool)), ("text", typeof(bool)), ("character varying(50)", typeof(bool)),
+         ("text", typeof(Guid)), ("character varying(50)", typeof(Guid)),
+         ("smallint[]", typeof(short[])), ("numeric[]", typeof(decimal[])), ("boolean[]", typeof(bool[])), ("real[]", typeof(float[])), ("double precision[]", typeof(double[])), ("character varying[]", typeof(string[])),
+         ("date[]", typeof(DateOnly[])), ("time without time zone[]", typeof(TimeOnly[])), ("interval[]", typeof(TimeSpan[])),
+         ("timestamp without time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTimeOffset[])),
+         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade))];
+
+    /// <summary>The types of the grid's own making: a consumer's type of the same name is another.</summary>
+    public static bool IsOfItsOwn(ValueGrid.Column column) => column.Store is "mood" or "note" or "pair" || column.Clr.IsEnum;
 
     /// <summary>What Npgsql maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
@@ -90,12 +110,12 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
 
     // ── The values ──
 
-    private static IEnumerable<object> ValuesOf(string store, Type clr)
+    public static IEnumerable<object> ValuesOf(string store, Type clr)
     {
         if (clr == typeof(string)) return TextsOf(store);
         if (clr == typeof(DateTime))
-            return ValueGrid.ValuesOf(clr).Cast<DateTime>().Select(moment => (object)DateTime.SpecifyKind(moment, store is "timestamp with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified));
-        if (store is "time with time zone")
+            return ValueGrid.ValuesOf(clr).Cast<DateTime>().Select(moment => (object)DateTime.SpecifyKind(moment, store is "timestamp with time zone" or "timestamp(3) with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified));
+        if (store is "time with time zone" or "time(3) with time zone")
             return [.. new[] { TimeSpan.Zero, new TimeSpan(2, 3, 4), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234567), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234560), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234570) }
                 .SelectMany(time => new[] { TimeSpan.Zero, TimeSpan.FromHours(2) }.Select(offset => (object)new DateTimeOffset(new DateTime(1, 1, 2) + time, offset))), new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero), new DateTimeOffset(1, 1, 2, 0, 3, 4, TimeSpan.Zero)];
         if (clr == typeof(decimal))
@@ -188,16 +208,16 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     public IReadOnlyList<string> KeysOf => ["index"];
     public IReadOnlyList<Type> Strings => [typeof(PgStrings), typeof(KeyTarget).Assembly.GetType("CodoMetis.EFCore.SchemaKit.Infrastructure.Internal.SchemaKitStrings", throwOnError: true)!];
 
-    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, string kind, string name)
+    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, LambdaExpression lambda, string kind, string name)
     {
         IPostgresObject declared;
         if (cell.IsKey)
         {
-            declared = new PgIndex.BTree([new BTreeKey(KeyTarget.Of(cell.Declared, PgSchema.Spelling))]) { Name = name };
+            declared = new PgIndex.BTree([new BTreeKey(KeyTarget.Of(lambda, PgSchema.Spelling))]) { Name = name };
         }
         else
         {
-            var where = column.Where(cell, new Factory());
+            var where = column.Where(lambda, new Factory());
             declared = kind switch
             {
                 "index"     => new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Where = where, Name = name },
@@ -223,7 +243,12 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         return row;
     }
 
-    public DbContext Context(Action<ModelBuilder> build) => Of(build, null);
+    /// <summary>The same with the types of the NodaTime plugin, for what is on no list (#715).</summary>
+    public static PgValueGrid WithNodaTime { get; } = new() { _withNodaTime = true };
+
+    private bool _withNodaTime;
+
+    public DbContext Context(Action<ModelBuilder> build) => Of(build, null, _withNodaTime);
 
     public string? NameIn(string statement) => Regex.Match(statement, @"(?:INDEX|CONSTRAINT|TRIGGER) (o\d+) ") is { Success: true } match ? match.Groups[1].Value : null;
 
@@ -247,18 +272,34 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     }
 
     /// <summary>A context wired as a consumer wires one, on the connection where there is one.</summary>
-    public static DbContext Of(Action<ModelBuilder> build, DbConnection? connection)
+    public static DbContext Of(Action<ModelBuilder> build, DbConnection? connection, bool withNodaTime = false)
     {
         var options = new DbContextOptionsBuilder<Rows>()
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .ReplaceService<IModelCacheKeyFactory, PerContext>();
-        options = connection is null ? options.UseNpgsql("Host=nowhere", o => o.UseSchemaKit()) : options.UseNpgsql(connection, o => o.UseSchemaKit());
+        options = connection is null ? options.UseNpgsql("Host=nowhere", Wired) : options.UseNpgsql(connection, Wired);
         return new Rows(options.Options, build);
+
+        void Wired(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder o)
+        {
+            if (withNodaTime) o.UseNodaTime();
+            o.MapEnum<ValueGrid.Priority>("priority").MapEnum<ValueGrid.Grade>("grade").UseSchemaKit();
+        }
     }
 
     private sealed class Rows(DbContextOptions<Rows> options, Action<ModelBuilder> build) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder) => build(modelBuilder);
+    }
+
+    /// <summary>The driver has to know an enum type as well, to read and to write its values.</summary>
+    public static NpgsqlDataSource WithEnums(string connectionString, bool withNodaTime = false)
+    {
+        var source = new NpgsqlDataSourceBuilder(connectionString);
+        if (withNodaTime) source.UseNodaTime();
+        source.MapEnum<ValueGrid.Priority>("priority");
+        source.MapEnum<ValueGrid.Grade>("grade");
+        return source.Build();
     }
 
     /// <summary>Each context has a model of its own.</summary>

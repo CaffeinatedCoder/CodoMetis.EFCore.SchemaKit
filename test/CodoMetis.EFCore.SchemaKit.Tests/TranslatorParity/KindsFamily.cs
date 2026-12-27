@@ -198,7 +198,7 @@ internal static class KindsFamily
             try
             {
                 // As a declaration does it: checked at the call with every value read, then from the model.
-                sql = System.Text.RegularExpressions.Regex.Replace(UnboundLambda.Of(lambda, Shipped.Spelling, isPredicate: true).Translate(facts), @"\{(\w+)\}", "\"$1\"");
+                sql = System.Text.RegularExpressions.Regex.Replace(UnboundLambda.Of(lambda.InMarker(), Shipped.Spelling, isPredicate: true).Translate(facts), @"\{(\w+)\}", "\"$1\"");
             }
             catch (NotSupportedException refusal)
             {

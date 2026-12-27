@@ -41,6 +41,7 @@
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Markers.cs" Link="Harness/Markers.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Integration/PostgresServer.cs" Link="Integration/PostgresServer.cs" />
     </ItemGroup>
 

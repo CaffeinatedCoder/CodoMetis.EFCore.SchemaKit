@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Net;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -410,7 +411,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         var rows = Fill(connection, storeType, doc, other);
         Expression<Func<Paper, string>>[] keys = [.. Joined(vectors ? "[7]" : "1")];
 
-        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
+        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key.InMarker(), name: $"ix_{i}"))]);
         List<string> wrong = [];
         var refusals = 0;
 
@@ -440,8 +441,8 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// A record: a domain over such a type is joined as the type is, and its store type does not say what it is over, so the
-    /// condition is taken. It goes when the model can say so.
+    /// A record: a domain over such a type is joined as the type is, and its store type does not say what it is over. The condition is refused for a type nobody
+    /// has measured (#715), and inside <c>Sql.Unchecked</c>, where these are, it is taken. It goes when the model can say so.
     /// </summary>
     [TestMethod]
     public void A_domain_over_such_a_type_is_joined_as_the_type_is_and_no_model_says_so()

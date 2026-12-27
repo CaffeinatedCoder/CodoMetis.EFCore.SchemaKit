@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -21,12 +22,12 @@ public sealed class Paper
 /// <summary>The papers with what is declared on them, their three strings in a store type: a model for each context.</summary>
 internal sealed class PaperContext(string storeType, Func<PgSchema<Paper>, IReadOnlyList<IPgDeclaration<Paper>>> declare, string? connection = null, bool guarded = false) : DbContext
 {
-    public PaperContext(string storeType, Expression<Func<Paper, string>> key) : this(storeType, pg => [pg.BTree(key, name: Index)])
+    public PaperContext(string storeType, Expression<Func<Paper, string>> key) : this(storeType, pg => [pg.BTree(key.InMarker(), name: Index)])
     {
     }
 
     /// <summary>One index over the number, with a condition.</summary>
-    public PaperContext(string storeType, Expression<Func<Paper, bool>> where) : this(storeType, pg => [pg.BTree(x => x.Id, where: where, name: Index)])
+    public PaperContext(string storeType, Expression<Func<Paper, bool>> where) : this(storeType, pg => [pg.BTree(x => x.Id, where: where.InMarker(), name: Index)])
     {
     }
 

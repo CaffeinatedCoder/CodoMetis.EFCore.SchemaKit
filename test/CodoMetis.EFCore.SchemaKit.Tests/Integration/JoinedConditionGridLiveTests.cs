@@ -130,12 +130,12 @@ public sealed class JoinedConditionGridLiveTests
         var resolver = context.GetService<SchemaResolverFactory>().Create(entity, new TestGuard.Trigger("Id"));
 
         string Written(Expression joined) => resolver.Template(RawSql.Template(
-            UnboundLambda.Of(Expression.Lambda<Func<Folio, string>>(joined, X), PgSchema.Spelling, isPredicate: false).Translate(facts))).ToString();
+            UnboundLambda.Of(Expression.Lambda<Func<Folio, string>>(joined, X).InMarker(), PgSchema.Spelling, isPredicate: false).Translate(facts))).ToString();
 
         string? Refusal(Expression joined)
         {
             var condition = Expression.Lambda<Func<Folio, bool>>(Expression.Equal(joined, Expression.Constant("a")), X);
-            var unbound   = UnboundLambda.Of(condition, PgSchema.Spelling, isPredicate: true);
+            var unbound   = UnboundLambda.Of(condition.InMarker(), PgSchema.Spelling, isPredicate: true);
             try { _ = unbound.Translate(facts); return null; }
             catch (NotSupportedException refused) { return refused.Message; }
         }

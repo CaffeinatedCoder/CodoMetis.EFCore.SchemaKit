@@ -64,6 +64,18 @@ internal abstract class TranslationFacts
     /// <summary>The store type the model has for a member of a JSON document. Null for a column, and where the lambda is written.</summary>
     public virtual string? MemberStoreType(string path) => null;
 
+    /// <summary>What a message calls the entity type the declaration is on; empty where the lambda is written.</summary>
+    public virtual string EntityType => "";
+
+    /// <summary>
+    /// The C# type of the values the column of a property holds, for the question whether its package has measured the pair
+    /// with the store type (<see cref="SqlSpelling.IsMeasured" />). Null where the lambda is written.
+    /// </summary>
+    public virtual Type? StoredAs(string path) => null;
+
+    /// <summary>Why a database orders an enum it has a type for otherwise than C# does, by the provider's word; null for any other property.</summary>
+    public virtual string? WhyNotOrdered(string path, SqlSpelling spelling) => null;
+
     /// <summary>
     /// The store type of a property that is an integer to C# and whose column writes it otherwise, as
     /// <c>numeric(18,2)</c> writes 5 as 5.00; null for any other property, and where the lambda is written.
@@ -496,6 +508,39 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
     public override string? MemberStoreType(string path)
         => IsMember(path) ? (Mapping(Scalar(path).Property) as RelationalTypeMapping)?.StoreType : null;
+
+    public override string EntityType => entityType.ShortName();
+
+    // What a converter writes is what the column holds, and a value is that converter's to make: one the model states, an
+    // enum's, whose number or name is one value for each of its own, and the one the provider or a library has for
+    // the type wherever it stands, a ushort's to an int. A converter that is there for the store type alone is none of
+    // them: nobody stated it, and it may cut the value, as the one of a double in a real does (#713). There the
+    // pair is the one the model says.
+    public override Type? StoredAs(string path)
+    {
+        var (property, _) = Scalar(path);
+        var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
+        if (Mapping(property)?.Converter is not { } converter) return type;
+
+        return type.IsEnum || StatesAConverter(path) || IsOf(MappingOf(type)?.Converter)
+            ? Nullable.GetUnderlyingType(converter.ProviderClrType) ?? converter.ProviderClrType
+            : type;
+
+        bool IsOf(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter? own)
+            => own is not null && own.ProviderClrType == converter.ProviderClrType
+               && Microsoft.EntityFrameworkCore.Query.ExpressionEqualityComparer.Instance.Equals(own.ConvertToProviderExpression, converter.ConvertToProviderExpression);
+    }
+
+    // C# orders an enum by its numbers. What the column holds is asked, so that the member of a value object that is
+    // the whole column is asked as the enum it is; one stored as its number or its name is none there, and
+    // KeepsOrder judges it.
+    public override string? WhyNotOrdered(string path, SqlSpelling spelling)
+    {
+        if (StoredAs(path) is not { IsEnum: true } type || Mapping(Scalar(path).Property) is not RelationalTypeMapping mapping) return null;
+
+        List<string> values = [.. Enum.GetValuesAsUnderlyingType(type).Cast<object>().Distinct().Order().Select(number => mapping.GenerateProviderValueSqlLiteral(Enum.ToObject(type, number)))];
+        return spelling.WhyNotOrdered(entityType.Model, mapping.StoreType, values);
+    }
 
     private bool IsMember(string path) => PropertyPaths.Walk(entityType, path, Mapping).JsonNames.Count > 0;
 

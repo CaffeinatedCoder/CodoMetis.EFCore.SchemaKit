@@ -1,7 +1,12 @@
 # Where the database answers otherwise than C#
 
-A lambda you declare means what the same lambda means in an EF Core query on your database. This page
-lists where that is not what C# answers.
+A lambda you declare means what C# says about it, for each column type we checked with its C# type. This
+page lists the values for which the database has the last word.
+
+For any other pair of a column type and a C# type, such as a domain or a type of NodaTime, your model
+fails to build until you put that part of the lambda into `Sql.Unchecked(…)`. There a lambda means what
+the same lambda means in an EF Core query on your database, and this page is not complete.
+[A column type nobody has measured](../README.md#a-column-type-nobody-has-measured) shows how.
 
 For most rows the two agree. SchemaKit takes care of nulls, for example: `x => x.Status != "Draft"`
 also covers a row without a status, as in C#. For a few values the database has rules of its own, and
@@ -146,13 +151,31 @@ is rejected with a message that says how:
   PostgreSQL merges two `jsonb` values, reads a text you wrote beside one as JSON, and puts a dot
   between an `ltree` and a text. pgvector makes one vector of two. Your model fails to build (`NotSupportedException`). Write the text of
   each such property as SQL: `Sql.Raw<string>("{Doc}::text") + Sql.Raw<string>("{Other}::text") + x.Code == "…"`.
-  A `jsonb` or a vector next to a text column is joined as text, as in C#, and works without it. If your
-  column has a domain over one of these types, nothing in your model says so and the condition is not
-  rejected, so write the text as SQL there too.
+  A `jsonb` or a vector next to a text column is joined as text, as in C#, and works without it. A
+  column with a domain over one of these types is one nobody has measured, so your model fails to build too.
+  Write the text as SQL there as well: inside `Sql.Unchecked(…)` PostgreSQL joins the values as it does for the type.
 - **A `string` in a JSON document whose column type you state as `json` or `jsonb`, joined to a text,** as in
   `x.Code + x.Papers.Slip == "…"`. PostgreSQL reads it as JSON, with quotes around the text. Your model
   fails to build (`NotSupportedException`). Read the member as a text:
   `x.Code + Sql.Raw<string>("{Papers} ->> 'Slip'") == "…"`. A cast to `text` keeps the quotes.
+- **An enum mapped with `MapEnum`, compared by `<`, `<=`, `>` or `>=` on PostgreSQL.** PostgreSQL orders an
+  enum by its labels, and `MapEnum` creates them in alphabetical order. With `Low`, `Medium` and `High`
+  that is `high`, `low`, `medium`, so `x.Priority > ShipmentPriority.Low` would leave out `High`, in your query as
+  well. Your model fails to build (`NotSupportedException`) when the two orders differ. If no database has the
+  type yet, declare the labels in the order of your enum beside `MapEnum`:
+
+  ```csharp
+  modelBuilder.HasPostgresEnum("priority", ["low", "medium", "high"]);
+  ```
+
+  Do not do this for a type your database already has. The migration would be empty and the database would
+  keep its order, while your model builds as if it had the new one. Compare by `==`, as in
+  `x.Priority == ShipmentPriority.Medium || x.Priority == ShipmentPriority.High`, or put the comparison into `Sql.Unchecked(…)` if you
+  want PostgreSQL's order. `==` and `!=` always work.
+- **A value beside a column type nobody has measured.** A NodaTime `Instant` keeps nanoseconds, and a column of
+  PostgreSQL's keeps microseconds, so a condition with a finer value is about the row next to it. An
+  `int` you store as `money` is `$5.00` in a text. Your model fails to build (`NotSupportedException`)
+  until you put that part into `Sql.Unchecked(…)`.
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for

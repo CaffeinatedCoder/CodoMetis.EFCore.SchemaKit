@@ -73,7 +73,7 @@ public sealed class SqlServerCodePageTextTests
     [TestMethod]
     [DataRow("nvarchar(20)"), DataRow("nchar(20)"), DataRow("nvarchar(max)"), DataRow("dbo.Code")]
     public void Beside_any_other_column_the_text_is_the_one_it_was(string storeType)
-        => Assert.AreEqual("[Code] = N'open'", Where(x => x.Code.Value == "open", storeType));
+        => Assert.AreEqual("[Code] = N'open'", Where(x => Sql.Unchecked(x.Code.Value == "open"), storeType));
 
     /// <summary>The index is created and holds the rows its lambda is true of. The premise: with the N, and for a letter that is no ASCII, the server rejects it.</summary>
     [TestMethod]

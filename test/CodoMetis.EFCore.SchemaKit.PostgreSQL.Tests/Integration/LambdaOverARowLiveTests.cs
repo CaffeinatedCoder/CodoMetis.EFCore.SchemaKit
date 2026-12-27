@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Net.NetworkInformation;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.OverARow;
 using Microsoft.EntityFrameworkCore;
@@ -313,6 +314,59 @@ public sealed partial class LambdaOverARowLiveTests
             connection.Execute("DROP INDEX ix_berth");
             return connection.Column($"SELECT \"Id\"::text FROM berths WHERE {stored}").Count == 1;
         }
+    }
+
+    public enum TicketPriority { Low, Medium, High }
+
+    public sealed class Ticket
+    {
+        public int Id { get; set; }
+        public TicketPriority Priority { get; set; }
+    }
+
+    /// <summary>
+    /// A record of the page (#720): an enum type is ordered by its labels, which MapEnum has created as high, low, medium. A guard inside <c>Sql.Unchecked</c> keeps
+    /// the rows EF Core's query returns, and lets one with High go. With the labels declared in the order of the values it keeps what C# says, and so does <c>==</c>.
+    /// </summary>
+    [TestMethod]
+    public void An_order_over_an_enum_type_is_the_order_of_its_labels()
+    {
+        foreach (var (labels, when, kept) in new (string[], System.Linq.Expressions.Expression<Func<Ticket, bool>>, string)[]
+                 {
+                     ([], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2"), (["low", "medium", "high"], x => x.Priority > TicketPriority.Low, "2,3"),
+                     ([], x => x.Priority == TicketPriority.Medium || x.Priority == TicketPriority.High, "2,3"),
+                 })
+        {
+            using var database = new LiveDatabase();
+            using (var context = Tickets(database.ConnectionString)) context.Database.EnsureCreated();
+            using var source = new NpgsqlDataSourceBuilder(database.ConnectionString).MapEnum<TicketPriority>("priority").Build();
+            using var connection = source.OpenConnection();
+            using (var context = Tickets(connection))
+            {
+                context.AddRange(new Ticket { Id = 1, Priority = TicketPriority.Low }, new Ticket { Id = 2, Priority = TicketPriority.Medium }, new Ticket { Id = 3, Priority = TicketPriority.High });
+                context.SaveChanges();
+                System.Linq.Expressions.Expression<Func<Ticket, bool>> above = x => x.Priority > TicketPriority.Low;
+                Assert.AreEqual(labels.Length == 0 ? "2" : "2,3", string.Join(",", context.Set<Ticket>().Where(above).OrderBy(x => x.Id).Select(x => x.Id)), "EF Core's query.");
+            }
+
+            connection.Execute("DO $$ DECLARE i int; BEGIN FOR i IN 1..3 LOOP BEGIN DELETE FROM tickets WHERE \"Id\" = i; EXCEPTION WHEN check_violation THEN NULL; END; END LOOP; END $$");
+            Assert.AreEqual(kept, string.Join(",", connection.Column("SELECT \"Id\"::text FROM tickets ORDER BY 1")), when.ToString());
+
+            DbContext Tickets(object to) => Leaving.Context(
+                options => _ = to is string text ? options.UseNpgsql(text, Wired) : options.UseNpgsql((NpgsqlConnection)to, Wired),
+                modelBuilder =>
+                {
+                    if (labels.Length > 0) modelBuilder.HasPostgresEnum("priority", labels);
+                    modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+                    modelBuilder.Entity<Ticket>(tickets =>
+                    {
+                        tickets.ToTable("tickets").Property(x => x.Id).ValueGeneratedNever();
+                        tickets.DeclarePostgres(pg => [pg.DeleteGuard("rc_urgent", when: when)]);
+                    });
+                });
+        }
+
+        static void Wired(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder o) => o.MapEnum<TicketPriority>("priority").UseSchemaKit();
     }
 
     /// <summary>

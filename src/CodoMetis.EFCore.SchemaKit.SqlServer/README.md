@@ -143,6 +143,14 @@ For what SQL Server accepts and a lambda cannot say, write the condition as SQL:
 `where: x => Sql.Raw<bool>("{CustomerId} IN (1, 2)")`. `{CustomerId}` stands for the property's
 column. SchemaKit does not check this SQL. SQL Server checks it when the migration runs.
 
+A condition means what C# says about your lambda, for the column types we checked with their C# types on
+SQL Server 2022. For any other pair your model fails to build when you compare the column with a value:
+an alias type, a `rowversion`, or an `int` in a `smallint`. Put `Sql.Unchecked(…)` around that part,
+`where: x => Sql.Unchecked(x.Zone == "north") && x.Open`. It then means what the same lambda means in an
+EF Core query on your database. The
+[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)
+says more.
+
 To give several indexes one more condition, make it once and add it to each index:
 
 ```csharp

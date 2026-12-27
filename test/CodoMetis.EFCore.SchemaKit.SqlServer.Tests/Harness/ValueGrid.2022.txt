@@ -169,3 +169,36 @@ datetime2(0) DateTime: every value
 datetimeoffset(0) DateTimeOffset: every value
 time(0) TimeOnly: every value
 time(0) TimeSpan: 1 4 9 10 11 14
+smallint Byte: every value
+int Byte: every value
+int SByte: every value
+int Int16: every value
+bigint Byte: every value
+bigint SByte: every value
+bigint Int16: every value
+bigint UInt16: every value
+bigint Int32: every value
+decimal(18,2) Byte: every value
+decimal(18,0) Byte: every value
+decimal(18,2) SByte: every value
+decimal(18,0) SByte: every value
+decimal(18,2) Int16: every value
+decimal(18,0) Int16: every value
+decimal(18,2) UInt16: every value
+decimal(18,0) UInt16: every value
+decimal(18,2) Int32: every value
+decimal(18,0) Int32: every value
+decimal(18,2) UInt32: every value
+decimal(18,0) UInt32: every value
+decimal(18,2) Int64: 1 2
+decimal(18,0) Int64: 1 2
+decimal(18,0) Decimal: every value
+float Single: 1 2 3 4 5 6
+tinyint Boolean: every value
+smallint Boolean: every value
+int Boolean: every value
+char(1) Boolean: every value
+varchar(10) Boolean: every value
+char(36) Guid: every value
+varchar(50) Guid: every value
+nvarchar(50) Guid: every value

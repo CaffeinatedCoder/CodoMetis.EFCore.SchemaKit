@@ -949,6 +949,16 @@ what only shows when the code runs, such as a variable that holds null:
   The message says what to write instead
   (`The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows`,
   [#696](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/696)).
+- **A value beside a column type nobody has measured,** such as a domain, a type of NodaTime, or an `int` you store
+  as `money`. 5.x wrote the SQL and nobody had checked what it means. Put that part of the lambda into
+  `Sql.Unchecked(…)`, as in `x => Sql.Unchecked(x.Zone == "north")`. The SQL is the one you had, so the
+  migration has no operations for it
+  (`Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it`,
+  [#715](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/715)).
+- **An enum mapped with `MapEnum`, compared by `<` or `>`,** when PostgreSQL has its labels in another order
+  than your enum. Use `==`, or put the comparison into `Sql.Unchecked(…)`
+  (`An_order_over_an_enum_is_refused_where_its_labels_are_in_another_order_than_its_values`,
+  [#720](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/720)).
 - **A `circle`, a `box` or a `path` compared with a value.** PostgreSQL's `=` compares their size. Write
   `Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")`, or for a path what you need to know about it
   (`A_shape_is_refused_with_the_operator_that_compares_it_where_there_is_one`,

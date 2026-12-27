@@ -87,6 +87,8 @@ public sealed class ShippedMarkerTests
             "pg.DeleteGuard(\"rc\", when: x => (int)x.Amount == 2),",
         ];
 
+        // And with the part inside Sql.Unchecked, which every lambda parameter takes (#715) and which hides nothing.
+        refused = [.. refused, .. refused.Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"\(int\)x\.Amount( == 2)?", "Sql.Unchecked($0)"))];
         var taken = refused.Select(line => line.Replace("(int)x.Amount", "x.Count", StringComparison.Ordinal)).ToArray();
         string[] standalone =
         [
@@ -195,6 +197,11 @@ public sealed class ShippedMarkerTests
             ("ss.Nonclustered(x => x.Count).AndWhere(SqlServerSchema.Where<Doc>(x => 5 < x.Count)),", "ss.Nonclustered(x => x.Count).AndWhere(SqlServerSchema.Where<Doc>(x => x.Count > 5)),", "SK2016"),
         ];
 
+        // And with the lambda's body inside Sql.Unchecked, which changes no role (#715).
+        static string InMarker(string line) => System.Text.RegularExpressions.Regex.Replace(line, @"(?<=x => )(?!x\.Count, )(?<body>(?:[^,()\]]|\([^()]*\))+)(?=[,)\]])", "Sql.Unchecked(${body})");
+        rows = [.. rows, .. rows.Select(row => (InMarker(row.Refused), InMarker(row.Taken), row.Id))];
+        StringAssert.Contains(rows[^4].Refused, "where: x => Sql.Unchecked(x.Count > 1 || x.Id == 2)");
+
         (string Refused, string Taken, string? Id)[] postgres =
         [
             ("pg.BTree(x => x.Count, include: [x => x.Name.ToLower()]),", "pg.BTree(x => x.Count, include: [x => x.Name]),", "SK2012"),
@@ -270,6 +277,8 @@ public sealed class ShippedMarkerTests
             "ss.Nonclustered(x => x.Count).AndWhere(x => (int)x.Amount == 2),",
         ];
 
+        // And with the part inside Sql.Unchecked, which every lambda parameter takes (#715) and which hides nothing.
+        refused = [.. refused, .. refused.Select(line => System.Text.RegularExpressions.Regex.Replace(line, @"\(int\)x\.Amount( == 2)?", "Sql.Unchecked($0)"))];
         var taken = refused.Select(line => line.Replace("(int)x.Amount", "x.Count", StringComparison.Ordinal)).ToArray();
         string[] standalone =
         [

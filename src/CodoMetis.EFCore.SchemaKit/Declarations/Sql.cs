@@ -2,7 +2,7 @@ using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit;
 
-/// <summary>SQL written by hand, inside the lambda of a declaration.</summary>
+/// <summary>What a declaration's lambda says beside C#: SQL written by hand, and a part of it that nobody has measured.</summary>
 public static class Sql
 {
     /// <summary>
@@ -33,4 +33,30 @@ public static class Sql
     /// <typeparam name="T">What the SQL evaluates to, for the lambda around it.</typeparam>
     /// <exception cref="InvalidOperationException">Always, when called: it is a marker.</exception>
     public static T Raw<T>(string sql) => throw new InvalidOperationException(SchemaKitStrings.RawIsAMarker);
+
+    /// <summary>
+    /// Takes a part of a lambda whose column has a type the provider's package has not measured:
+    /// <c>when: x => Sql.Unchecked(x.Zone == home) &amp;&amp; x.Open</c>. It is read from the lambda and never called.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A condition and a key mean what C# says of the lambda, for every column whose store type and C# type the
+    /// provider's package has measured together. A value, or a second operand, beside any other column is refused when the model is
+    /// built. Inside this marker it is taken, and the declaration means what the same lambda means in an EF
+    /// Core query on that database, which may be something else than C# says.
+    /// </para>
+    /// <para>
+    /// It is also the way to take <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over an enum that the database orders otherwise
+    /// than C# does, by its labels.
+    /// </para>
+    /// <para>
+    /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It
+    /// is translated as if it were not there, so the declaration is the same object with it and without it.
+    /// It lifts no other refusal.
+    /// </para>
+    /// </remarks>
+    /// <param name="part">The part of the lambda: a condition, a key, or the property by itself.</param>
+    /// <typeparam name="T">The type of the part, which it keeps.</typeparam>
+    /// <exception cref="InvalidOperationException">Always, when called: it is a marker.</exception>
+    public static T Unchecked<T>(T part) => throw new InvalidOperationException(SchemaKitStrings.UncheckedIsAMarker);
 }

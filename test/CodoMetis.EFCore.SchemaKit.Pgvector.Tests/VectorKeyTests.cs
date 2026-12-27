@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL;
@@ -42,8 +43,8 @@ public sealed class VectorKeyTests
                 shelf.Property(x => x.HalfStored).HasColumnType("halfvec(2)");
                 shelf.DeclarePostgres(pg =>
                 [
-                    pg.BTree(x => x.Embedding + "[7]", name: "ix_a"), pg.BTree(x => "a" + (x.Half + x.Title), name: "ix_b"), pg.BTree(x => x.Embedding + x.Stored, name: "ix_c"),
-                    pg.BTree(x => x.Embedding + x.Title, name: "ix_d"),
+                    pg.BTree(x => Sql.Unchecked(x.Embedding + "[7]"), name: "ix_a"), pg.BTree(x => Sql.Unchecked("a" + (x.Half + x.Title)), name: "ix_b"), pg.BTree(x => Sql.Unchecked(x.Embedding + x.Stored), name: "ix_c"),
+                    pg.BTree(x => Sql.Unchecked(x.Embedding + x.Title), name: "ix_d"),
                 ]);
             });
         }
@@ -58,6 +59,23 @@ public sealed class VectorKeyTests
                 "CREATE INDEX ix_c ON shelves (((\"Embedding\" || \"Stored\")));", "CREATE INDEX ix_d ON shelves (((\"Embedding\" || \"Title\")));",
             },
             Contexts.Initial<Joined>().Sql().Order(StringComparer.Ordinal).ToArray());
+
+    private sealed class Unmarked : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Joined.Build(modelBuilder);
+            modelBuilder.Entity<Shelf>().DeclarePostgres(pg => [pg.BTree(x => x.Embedding + x.Title, name: "ix_e")]);
+        }
+    }
+
+    /// <summary>
+    /// The satellite's lambdas are PostgreSQL's spelling's, whose package has measured no type of pgvector's (#715): without the marker a vector
+    /// beside anything is refused. An index over the vector by itself is not asked.
+    /// </summary>
+    [TestMethod]
+    public void A_vector_beside_anything_is_refused_without_the_marker()
+        => StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Contexts.Initial<Unmarked>()).Message, "beside 'Embedding', which is stored as 'vector(2)' and is a Vector in C#");
 
     /// <summary>PostgreSQL takes each of them into an index, and each is a text but the one beside a stored vector.</summary>
     [TestMethod]
@@ -93,7 +111,7 @@ public sealed class VectorKeyTests
                 shelf.Property(x => x.Half).HasColumnType("halfvec(2)");
                 shelf.Property(x => x.Stored).HasColumnType("vector(2)");
                 shelf.Property(x => x.HalfStored).HasColumnType("halfvec(2)");
-                shelf.DeclarePostgres(pg => [pg.BTree(key, name: "ix_key")]);
+                shelf.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix_key")]);
             });
         }
     }

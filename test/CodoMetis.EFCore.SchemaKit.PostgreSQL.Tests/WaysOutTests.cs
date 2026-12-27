@@ -12,6 +12,9 @@ public interface ILabelled
     string Tag { get; }
 }
 
+/// <summary>Whose names are in another order than its values once <c>MapEnum</c> has sorted them (#720).</summary>
+public enum CabinRank { Low, Medium, High }
+
 public sealed class Cabin : ILabelled
 {
     public int Id { get; set; }
@@ -34,6 +37,9 @@ public sealed class Cabin : ILabelled
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
 
+    /// <summary>In an enum type of PostgreSQL's.</summary>
+    public CabinRank Rank { get; set; }
+
     public FolderContent Content { get; set; } = new();
 
     string ILabelled.Tag => T;
@@ -47,7 +53,7 @@ public sealed class Cabin : ILabelled
 [TestClass]
 public sealed class WaysOutTests
 {
-    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<CabinRank>("cabin_rank"); });
 
     internal static void Cabins(ModelBuilder modelBuilder)
     {
@@ -67,6 +73,10 @@ public sealed class WaysOutTests
 
     private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
         => new($"PgStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
+
+    private static readonly Action<ModelBuilder> OverLow = Where(x => x.Rank > CabinRank.Low);
+
+    private static Action<ModelBuilder> Labels(params string[] labels) => m => m.HasPostgresEnum("cabin_rank", labels);
 
     private static PgIndex.BTree Collated(string? schema, string? name) => new([new BTreeKey(new KeyTarget.Column("T")) { CollationSchema = schema, Collation = name }]) { Name = "ix" };
 
@@ -221,6 +231,12 @@ public sealed class WaysOutTests
         {
             Refused = Both(OnShout, Generated(stored: false)), Before = Cabins, Followed = Declared(pg => pg.BTree(x => x.T.ToUpper(), name: "ix")), Writes = "((upper(\"T\")));", Provider = OnPostgres18,
         },
+
+        // ── The order of an enum type (#720) ──
+        // PostgreSQL has no statement that puts labels in another order, so the project has the type as the way says before it has the index.
+        Row("EnumOrderedOtherwise", "declare them in the order of the values as well", OverLow, Both(OverLow, Labels("low", "medium", "high")), "WHERE \"Rank\" > 'low'::cabin_rank;", Both(Cabins, Labels("low", "medium", "high"))),
+        Row("EnumOfAnUnknownOrder", "Declare the type in the model, with a label for each value in the order of the values", Both(OverLow, Labels("low", "high")), Both(OverLow, Labels("low", "medium", "high")),
+            "WHERE \"Rank\" > 'low'::cabin_rank;", Both(Cabins, Labels("low", "medium", "high"))),
 
         // ── A line break inside a quote ──
         Row("LineBreakInAQuote", "Write that SQL on one line, with the text as an escape string",

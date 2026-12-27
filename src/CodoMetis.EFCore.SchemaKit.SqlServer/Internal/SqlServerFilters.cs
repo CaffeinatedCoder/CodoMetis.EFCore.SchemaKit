@@ -44,7 +44,15 @@ internal static class SqlServerFilters
     /// <exception cref="NotSupportedException">The condition has a form SQL Server takes in no filter.</exception>
     public static void RequireForm(LambdaExpression condition)
     {
-        if (condition.Parameters.Count == 1) Walk(condition.Body, condition, negated: false);
+        if (condition.Parameters.Count == 1) Walk(new Unmarked().Visit(condition.Body), condition, negated: false);
+    }
+
+    // Sql.Unchecked says that nobody has measured a column's type, which is no form of a condition: what is
+    // inside it is held to the forms a filter takes as if it were not there.
+    private sealed class Unmarked : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method is { Name: nameof(Sql.Unchecked), DeclaringType: var type } && type == typeof(Sql) ? Visit(node.Arguments[0]) : base.VisitMethodCall(node);
     }
 
     // The boolean structure, as the kernel's translator walks it: every negation is pushed down

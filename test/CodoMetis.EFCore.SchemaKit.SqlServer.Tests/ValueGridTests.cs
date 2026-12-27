@@ -1,4 +1,6 @@
 using System.Data.SqlTypes;
+using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 
@@ -50,6 +52,20 @@ public sealed class ValueGridTests
     [TestMethod]
     public void Every_cell_that_is_not_right_is_on_the_list_with_its_issue()
         => ValueGrid.HoldTo(Known, SqlServerValueGrid.JudgedPath, SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value, TestContext.WriteLine);
+
+    /// <summary>
+    /// The pairs the package takes a value beside are the grid's, both ways (#715), and nobody edits the list without it: a new
+    /// line of the list is a new column first, with the server's word.
+    /// </summary>
+    [TestMethod]
+    public void Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it()
+        => ValueGrid.HoldList([.. SqlServerSpelling.MeasuredPairs], SqlServerValueGrid.Columns.Value, column => Regex.Replace(column.Store, @"\(.*\)", ""),
+            ["decimal", "char", "varchar", "nchar", "nvarchar", "binary", "varbinary", "datetime2", "datetimeoffset", "time"], Known, [SqlServerValueGrid.JudgedPath]);
+
+    /// <summary>Without <c>Sql.Unchecked</c> a value beside a column of the grid is written as inside it.</summary>
+    [TestMethod]
+    public void Each_column_of_the_grid_is_taken_without_the_marker()
+        => Assert.AreEqual("", ValueGrid.HoldUnmarked(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value, _ => true));
 
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()
