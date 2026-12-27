@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        Spike H (#729): the first cell of each of the 23 groups of design/coverage-inventory.md that no
+        guard covers and that can be silent, run on live servers. A file per group; each prints what the
+        lambda says in C# over the rows EF Core reads back, and what the declared object does on the server.
+
+        Throwaway code: it asserts nothing and fixes nothing. The verdicts are on #729.
+    -->
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>SchemaKit.Spikes.H</RootNamespace>
+        <!-- EF Core's design-time services, for a compiled snapshot. -->
+        <NoWarn>$(NoWarn);EF1001;1591</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.PostgreSQL/CodoMetis.EFCore.SchemaKit.PostgreSQL.csproj" />
+        <ProjectReference Include="../../src/CodoMetis.EFCore.SchemaKit.SqlServer/CodoMetis.EFCore.SchemaKit.SqlServer.csproj" />
+        <!-- A consumer has the analyzer with the package: a lambda it refuses does not build here either. -->
+        <ProjectReference Include="../../analyzers/CodoMetis.EFCore.SchemaKit.Analyzers/CodoMetis.EFCore.SchemaKit.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime" Version="11.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
+    </ItemGroup>
+
+</Project>
