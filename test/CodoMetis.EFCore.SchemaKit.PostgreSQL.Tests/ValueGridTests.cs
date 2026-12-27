@@ -25,7 +25,8 @@ public sealed class ValueGridTests
         // A value beside the column.
         new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && (cell.TakesMore || cell.Code is "22003")),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
-        new("a transaction's id or a command's has no order", "#560", (cell, column, _) => column.Store is "xid" or "cid" && cell.Operator is "<" or ">" && cell.Code is "42883"),
+        new("a transaction's id or a command's has no order", "#560", (cell, column, _) => column.Store is "xid" or "cid" && (cell.Operator is "<" or ">" && cell.Code is "42883" || cell.IsKey && cell.Code is "42704")),
+        new("a command's id has an equality and no operator for the opposite", "#560", (cell, column, _) => column.Store is "cid" && cell.Operator is "!=" && cell.Code is "42883"),
         // PostgreSQL compares an xid with an integer and casts no integer to one, and the literal is asked by a cast.
         new("an integer beside an xid is no xid by itself", "TransactionIdLiteralTests", (cell, column, value) => column.Store is "xid" && cell.IsLiteral && value is <= (uint)int.MaxValue && cell.Code is "42846"),
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),

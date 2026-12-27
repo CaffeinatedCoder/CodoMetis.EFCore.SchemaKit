@@ -251,15 +251,13 @@ char(10) String | C == 4 [index]: true of 4, not of none
 char(10) String | C == 5 [index]: true of 2 3 5, not of none
 char(10) String | C == 6 [index]: true of 6, not of none
 char(10) String | C == 7 [index]: true of 7, not of none
-char(10) String | member == 1 [index]: 10611
-char(10) String | member == 2 [index]: 10611
-char(10) String | member == 3 [index]: 10611
-char(10) String | member == 4 [index]: 10611
-char(10) String | member == 5 [index]: 10611
-char(10) String | member == 6 [index]: 10611
+char(10) String | member == 1 [index]: true of 1, not of none
+char(10) String | member == 2 [index]: true of 2 3 5, not of none
+char(10) String | member == 3 [index]: true of 2 3 5, not of none
+char(10) String | member == 4 [index]: true of 4, not of none
+char(10) String | member == 5 [index]: true of 2 3 5, not of none
+char(10) String | member == 6 [index]: true of 6, not of none
 char(10) String | member == 7 [index]: 10611
-char(10) String | member == 8 [index]: 10611
-char(10) String | member == 9 [index]: 10611
 char(10) String | N != 1 [index]: true of 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 7 8 10
 char(10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
 char(10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 5 6 7 8 10
@@ -274,15 +272,10 @@ varchar(10) String | C == 2 [index]: true of 2 3 5, not of 2
 varchar(10) String | C == 3 [index]: true of 2 3 5, not of 3
 varchar(10) String | C == 5 [index]: true of 2 3 5, not of 5
 varchar(10) String | C == 7 [index]: true of 7, not of none
-varchar(10) String | member == 1 [index]: 10611
-varchar(10) String | member == 2 [index]: 10611
-varchar(10) String | member == 3 [index]: 10611
-varchar(10) String | member == 4 [index]: 10611
-varchar(10) String | member == 5 [index]: 10611
-varchar(10) String | member == 6 [index]: 10611
+varchar(10) String | member == 2 [index]: true of 2 3 5, not of 2
+varchar(10) String | member == 3 [index]: true of 2 3 5, not of 3
+varchar(10) String | member == 5 [index]: true of 2 3 5, not of 5
 varchar(10) String | member == 7 [index]: 10611
-varchar(10) String | member == 8 [index]: 10611
-varchar(10) String | member == 9 [index]: 10611
 varchar(10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 3 4 5 6 7 8 10
 varchar(10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 4 5 6 7 8 10
 varchar(10) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 6 7 8 10
@@ -294,12 +287,9 @@ varchar(max) String | C == 2 [index]: true of 2 3 5, not of 2
 varchar(max) String | C == 3 [index]: true of 2 3 5, not of 3
 varchar(max) String | C == 5 [index]: true of 2 3 5, not of 5
 varchar(max) String | C == 7 [index]: true of 7, not of none
-varchar(max) String | member == 1 [index]: 10611
-varchar(max) String | member == 2 [index]: 10611
-varchar(max) String | member == 3 [index]: 10611
-varchar(max) String | member == 4 [index]: 10611
-varchar(max) String | member == 5 [index]: 10611
-varchar(max) String | member == 6 [index]: 10611
+varchar(max) String | member == 2 [index]: true of 2 3 5, not of 2
+varchar(max) String | member == 3 [index]: true of 2 3 5, not of 3
+varchar(max) String | member == 5 [index]: true of 2 3 5, not of 5
 varchar(max) String | member == 7 [index]: 10611
 varchar(max) String | N != 2 [index]: true of 1 4 6 7 8, not of 1 3 4 5 6 7 8
 varchar(max) String | N != 3 [index]: true of 1 4 6 7 8, not of 1 2 4 5 6 7 8

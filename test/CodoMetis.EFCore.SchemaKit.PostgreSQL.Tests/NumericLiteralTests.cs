@@ -80,6 +80,8 @@ public sealed class NumericLiteralTests
         Assert.AreEqual("\"Ratio\" > -0.1000000000000000055511151231", Where(x => x.Ratio > -0.1));
         Assert.AreEqual("(\"Maybe\" <> 0.1000000000000000055511151231 OR \"Maybe\" IS NULL)", Where(x => x.Maybe != 0.1));
         Assert.AreEqual("\"Single\" = 0.100000001490116119384765625", Where(x => x.Single == 0.1f));
+        // As a double it has more digits than a decimal: the server reads each of them, and the row has 28 behind the point.
+        Assert.AreEqual("\"Single\" = 0.0000000000000000000099999997", Where(x => x.Single == 1e-20f));
         Assert.AreEqual("\"Share\" = 0.1000000000000000055511151231", Where(x => x.Share == new Share(0.1)));
         Assert.AreEqual("\"Share\" = 0.1000000000000000055511151231", Where(x => x.Share.Value == 0.1));
         Assert.AreEqual("coalesce(\"Maybe\", 0.1000000000000000055511151231) = 0.1000000000000000055511151231", Where(x => (x.Maybe ?? 0.1) == 0.1));
@@ -333,7 +335,7 @@ public sealed class NumericLiteralTests
         {
             var inCSharp = string.Join(",", rows.Where(condition.Compile()).Select(row => row.Id));
             var where    = Where(condition);
-            var covered  = string.Join(",", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {where} ORDER BY \"Id\""));
+            var covered  = string.Join(",", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {where} ORDER BY readings.\"Id\""));
             if (covered != inCSharp) differ.Add($"{value:R}: {where} is true of {covered}, and the lambda of {inCSharp}");
             if (inCSharp.Length > 0) held++;
         }

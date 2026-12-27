@@ -117,14 +117,14 @@ public sealed class TransactionIdLiteralTests
         foreach (var condition in new Expression<Func<Trace, bool>>[]
                  {
                      x => x.Full == number, x => x.Full < number, x => x.MaybeFull != number, x => x.Epoch.Value == number, x => (x.MaybeFull ?? number) == number, x => x.Xid == number, x => x.MaybeXid != number,
-                     x => (x.MaybeXid ?? number) == number, x => (x.MaybeXid ?? 5) != number, x => x.Command == number, x => x.MaybeCommand != number, x => (x.MaybeCommand ?? number) == number,
+                     x => (x.MaybeXid ?? number) == number, x => (x.MaybeXid ?? 5) != number, x => x.Command == number, x => (x.MaybeCommand ?? number) == number,
                  })
         {
             var create = Index(condition);
             connection.Execute(create);
             var stored = connection.Column("SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = 'probe'::regclass").Single();
             connection.Execute("DROP INDEX probe");
-            Assert.AreEqual(string.Join(",", rows.Where(condition.Compile()).Select(row => row.Id)), string.Join(",", connection.Column($"SELECT \"Id\"::text FROM traces WHERE {stored} ORDER BY \"Id\"")), create);
+            Assert.AreEqual(string.Join(",", rows.Where(condition.Compile()).Select(row => row.Id)), string.Join(",", connection.Column($"SELECT \"Id\"::text FROM traces WHERE {stored} ORDER BY traces.\"Id\"")), create);
         }
 
         foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xids == new[] { 5u }, x => x.Fulls == new[] { 5ul } })
@@ -133,6 +133,12 @@ public sealed class TransactionIdLiteralTests
             connection.Execute("DROP INDEX probe");
             Assert.AreEqual("2", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM traces WHERE {Where(condition)}")));
         }
+
+        // As a key too, for the method that has a class for the types.
+        using (var hashed = Context(modelBuilder => modelBuilder.Entity<Trace>().DeclarePostgres(pg => [pg.Hash(x => x.MaybeXid ?? 5, name: "hash_xid"), pg.Hash(x => x.MaybeCommand ?? 5, name: "hash_cid")])))
+            foreach (var create in hashed.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(hashed)).Sql().Where(sql => sql.StartsWith("CREATE INDEX", StringComparison.Ordinal)))
+                connection.Execute(create);
+        CollectionAssert.AreEquivalent(new[] { "hash_cid", "hash_xid" }, connection.Column("SELECT indexname::text FROM pg_indexes WHERE indexname LIKE 'hash%'").ToArray());
 
         connection.Execute(Index(x => x.Xid == 5));
         connection.Execute("SET enable_seqscan = off");
@@ -146,15 +152,18 @@ public sealed class TransactionIdLiteralTests
             Assert.IsFalse(connection.Column("EXPLAIN " + context.Set<Trace>().Where(x => x.Xid == 5).ToQueryString()).Any(line => line.Contains("probe", StringComparison.Ordinal)));
     }
 
-    /// <summary>A record: an xid and a cid have no order (#560), and such a condition is the server's to reject.</summary>
+    /// <summary>
+    /// A record: an xid and a cid have no order, and a cid has an <c>=</c> and no <c>&lt;&gt;</c>. Such a condition is the
+    /// server's to reject (#560).
+    /// </summary>
     [TestMethod]
     [TestCategory("Integration")]
-    public void An_order_over_an_xid_or_a_cid_is_rejected_by_the_server()
+    public void An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject()
     {
         using var database = new LiveDatabase();
         using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
         using var connection = database.Open();
-        foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xid < 5, x => x.Xid > uint.MaxValue, x => x.Command < 5 })
+        foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xid < 5, x => x.Xid > uint.MaxValue, x => x.Command < 5, x => x.Command != 5, x => x.MaybeCommand != 5 })
             Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(Index(condition))).SqlState);
     }
 }

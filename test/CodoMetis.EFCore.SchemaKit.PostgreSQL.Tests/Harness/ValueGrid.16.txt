@@ -5,132 +5,11 @@ bigint Int64: every value
 numeric Decimal: every value
 numeric BigInteger: every value
 numeric Single: 1 2 3 6
-numeric Single | C == 3 [index exclusion guard]: true of none, not of 3
-numeric Single | C == 7 [index exclusion guard]: 42703
-numeric Single | C == 8 [index exclusion guard]: 42703
-numeric Single | C == 9 [index exclusion guard]: 42703
-numeric Single | member == 3 [index exclusion guard]: true of none, not of 3
-numeric Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric Single | C != 7 [index exclusion guard]: 42703
-numeric Single | C != 8 [index exclusion guard]: 42703
-numeric Single | C != 9 [index exclusion guard]: 42703
-numeric Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric Single | N != 7 [index exclusion guard]: 42703
-numeric Single | N != 8 [index exclusion guard]: 42703
-numeric Single | N != 9 [index exclusion guard]: 42703
-numeric Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric Single | C < 7 [index exclusion guard]: 42703
-numeric Single | C < 8 [index exclusion guard]: 42703
-numeric Single | C < 9 [index exclusion guard]: 42703
-numeric Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric Single | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
-numeric Single | C > 7 [index exclusion guard]: 42703
-numeric Single | C > 8 [index exclusion guard]: 42703
-numeric Single | C > 9 [index exclusion guard]: 42703
-numeric Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
-numeric Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
-numeric Single | (C ??) == 7 [index exclusion guard]: true of 10, not of none
-numeric Single | literal 6 [select]: and not the parameter
-numeric Single | literal 7 [select]: 42703
-numeric Single | literal 8 [select]: 42703
-numeric Single | literal 9 [select]: 42703
 numeric Double: 1 2 3 6
-numeric Double | C == 3 [index exclusion guard]: true of none, not of 3
-numeric Double | C == 6 [index exclusion guard]: true of 1 6, not of none
-numeric Double | C == 7 [index exclusion guard]: 42703
-numeric Double | C == 8 [index exclusion guard]: 42703
-numeric Double | C == 9 [index exclusion guard]: 42703
-numeric Double | member == 3 [index exclusion guard]: true of none, not of 3
-numeric Double | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric Double | C != 6 [index exclusion guard]: true of 2 3 10, not of 1 2 3 6 10
-numeric Double | C != 7 [index exclusion guard]: 42703
-numeric Double | C != 8 [index exclusion guard]: 42703
-numeric Double | C != 9 [index exclusion guard]: 42703
-numeric Double | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric Double | N != 6 [index exclusion guard]: true of 2 3, not of 1 2 3 6 10
-numeric Double | N != 7 [index exclusion guard]: 42703
-numeric Double | N != 8 [index exclusion guard]: 42703
-numeric Double | N != 9 [index exclusion guard]: 42703
-numeric Double | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric Double | C < 6 [index exclusion guard]: true of 2, not of 1 2 6
-numeric Double | C < 7 [index exclusion guard]: 42703
-numeric Double | C < 8 [index exclusion guard]: 42703
-numeric Double | C < 9 [index exclusion guard]: 42703
-numeric Double | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
-numeric Double | C > 3 [index exclusion guard]: true of 3, not of none
-numeric Double | C > 7 [index exclusion guard]: 42703
-numeric Double | C > 8 [index exclusion guard]: 42703
-numeric Double | C > 9 [index exclusion guard]: 42703
-numeric Double | member > 3 [index exclusion guard]: true of 3, not of none
-numeric Double | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
-numeric Double | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
-numeric Double | (C ??) == 7 [index exclusion guard]: true of 10, not of none
-numeric Double | literal 6 [select]: is 0, as the parameter is
-numeric Double | literal 7 [select]: 42703
-numeric Double | literal 8 [select]: 42703
-numeric Double | literal 9 [select]: 42703
-numeric Double | literal member 6 [select]: and not the parameter
 numeric(10,2) Decimal: 1 2 3 4 5 6 7 8
 numeric(10,2) BigInteger: 1 2
 numeric(10,2) Single: 1 2 3 6
-numeric(10,2) Single | C == 3 [index exclusion guard]: true of none, not of 3
-numeric(10,2) Single | C == 7 [index exclusion guard]: 42703
-numeric(10,2) Single | C == 8 [index exclusion guard]: 42703
-numeric(10,2) Single | C == 9 [index exclusion guard]: 42703
-numeric(10,2) Single | member == 3 [index exclusion guard]: true of none, not of 3
-numeric(10,2) Single | C != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric(10,2) Single | C != 7 [index exclusion guard]: 42703
-numeric(10,2) Single | C != 8 [index exclusion guard]: 42703
-numeric(10,2) Single | C != 9 [index exclusion guard]: 42703
-numeric(10,2) Single | N != 3 [index exclusion guard]: true of 1 2 3 6 10, not of 1 2 6 10
-numeric(10,2) Single | N != 7 [index exclusion guard]: 42703
-numeric(10,2) Single | N != 8 [index exclusion guard]: 42703
-numeric(10,2) Single | N != 9 [index exclusion guard]: 42703
-numeric(10,2) Single | member != 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric(10,2) Single | C < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric(10,2) Single | C < 7 [index exclusion guard]: 42703
-numeric(10,2) Single | C < 8 [index exclusion guard]: 42703
-numeric(10,2) Single | C < 9 [index exclusion guard]: 42703
-numeric(10,2) Single | member < 3 [index exclusion guard]: true of 1 2 3 6, not of 1 2 6
-numeric(10,2) Single | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
-numeric(10,2) Single | C > 7 [index exclusion guard]: 42703
-numeric(10,2) Single | C > 8 [index exclusion guard]: 42703
-numeric(10,2) Single | C > 9 [index exclusion guard]: 42703
-numeric(10,2) Single | key C ?? 3 [index]: one key for 1 6, not for 1 6 and 3 10
-numeric(10,2) Single | (C ??) == 3 [index exclusion guard]: true of 10, not of 3 10
-numeric(10,2) Single | (C ??) == 7 [index exclusion guard]: true of 10, not of none
-numeric(10,2) Single | literal 6 [select]: and not the parameter
-numeric(10,2) Single | literal 7 [select]: 42703
-numeric(10,2) Single | literal 8 [select]: 42703
-numeric(10,2) Single | literal 9 [select]: 42703
 numeric(10,2) Double: 1 2 3 6
-numeric(10,2) Double | C == 6 [index exclusion guard]: true of 1 6, not of none
-numeric(10,2) Double | C == 7 [index exclusion guard]: 42703
-numeric(10,2) Double | C == 8 [index exclusion guard]: 42703
-numeric(10,2) Double | C == 9 [index exclusion guard]: 42703
-numeric(10,2) Double | C != 6 [index exclusion guard]: true of 2 3 10, not of 1 2 3 6 10
-numeric(10,2) Double | C != 7 [index exclusion guard]: 42703
-numeric(10,2) Double | C != 8 [index exclusion guard]: 42703
-numeric(10,2) Double | C != 9 [index exclusion guard]: 42703
-numeric(10,2) Double | N != 6 [index exclusion guard]: true of 2 3, not of 1 2 3 6 10
-numeric(10,2) Double | N != 7 [index exclusion guard]: 42703
-numeric(10,2) Double | N != 8 [index exclusion guard]: 42703
-numeric(10,2) Double | N != 9 [index exclusion guard]: 42703
-numeric(10,2) Double | C < 6 [index exclusion guard]: true of 2, not of 1 2 6
-numeric(10,2) Double | C < 7 [index exclusion guard]: 42703
-numeric(10,2) Double | C < 8 [index exclusion guard]: 42703
-numeric(10,2) Double | C < 9 [index exclusion guard]: 42703
-numeric(10,2) Double | member < 7 [index exclusion guard]: true of 1 2 3 6, not of none
-numeric(10,2) Double | C > 7 [index exclusion guard]: 42703
-numeric(10,2) Double | C > 8 [index exclusion guard]: 42703
-numeric(10,2) Double | C > 9 [index exclusion guard]: 42703
-numeric(10,2) Double | (C ??) == 7 [index exclusion guard]: true of 10, not of none
-numeric(10,2) Double | literal 6 [select]: is 0, as the parameter is
-numeric(10,2) Double | literal 7 [select]: 42703
-numeric(10,2) Double | literal 8 [select]: 42703
-numeric(10,2) Double | literal 9 [select]: 42703
-numeric(10,2) Double | literal member 6 [select]: and not the parameter
 real Single: every value
 real Single | C == 7 [index exclusion guard]: true of 7, not of none
 real Single | member == 7 [index exclusion guard]: true of 7, not of none
@@ -194,15 +73,18 @@ money Decimal | C == 7 [index exclusion]: 42P17
 money Decimal | C == 8 [index exclusion]: 42P17
 money Decimal | C == 9 [index exclusion]: 42P17
 money Decimal | C == 9 [guard]: 22003 over the rows
-money Decimal | member == 1 [index exclusion guard]: 42883
-money Decimal | member == 2 [index exclusion guard]: 42883
-money Decimal | member == 3 [index exclusion guard]: 42883
-money Decimal | member == 4 [index exclusion guard]: 42883
-money Decimal | member == 5 [index exclusion guard]: 42883
-money Decimal | member == 6 [index exclusion guard]: 42883
-money Decimal | member == 7 [index exclusion guard]: 42883
-money Decimal | member == 8 [index exclusion guard]: 42883
-money Decimal | member == 9 [index exclusion guard]: 42883
+money Decimal | member == 1 [index exclusion]: 42P17
+money Decimal | member == 2 [index exclusion]: 42P17
+money Decimal | member == 3 [index exclusion]: 42P17
+money Decimal | member == 4 [index exclusion]: 42P17
+money Decimal | member == 4 [guard]: true of 4 5 6, not of none
+money Decimal | member == 5 [index exclusion]: 42P17
+money Decimal | member == 6 [index exclusion]: 42P17
+money Decimal | member == 6 [guard]: true of 4 5 6, not of none
+money Decimal | member == 7 [index exclusion]: 42P17
+money Decimal | member == 8 [index exclusion]: 42P17
+money Decimal | member == 9 [index exclusion]: 42P17
+money Decimal | member == 9 [guard]: 22003 over the rows
 money Decimal | C != 1 [index exclusion]: 42P17
 money Decimal | C != 2 [index exclusion]: 42P17
 money Decimal | C != 3 [index exclusion]: 42P17
@@ -227,15 +109,18 @@ money Decimal | N != 7 [index exclusion]: 42P17
 money Decimal | N != 8 [index exclusion]: 42P17
 money Decimal | N != 9 [index exclusion]: 42P17
 money Decimal | N != 9 [guard]: 22003 over the rows
-money Decimal | member != 1 [index exclusion guard]: 42883
-money Decimal | member != 2 [index exclusion guard]: 42883
-money Decimal | member != 3 [index exclusion guard]: 42883
-money Decimal | member != 4 [index exclusion guard]: 42883
-money Decimal | member != 5 [index exclusion guard]: 42883
-money Decimal | member != 6 [index exclusion guard]: 42883
-money Decimal | member != 7 [index exclusion guard]: 42883
-money Decimal | member != 8 [index exclusion guard]: 42883
-money Decimal | member != 9 [index exclusion guard]: 42883
+money Decimal | member != 1 [index exclusion]: 42P17
+money Decimal | member != 2 [index exclusion]: 42P17
+money Decimal | member != 3 [index exclusion]: 42P17
+money Decimal | member != 4 [index exclusion]: 42P17
+money Decimal | member != 4 [guard]: true of 1 2 3 7 8, not of 1 2 3 4 5 6 7 8
+money Decimal | member != 5 [index exclusion]: 42P17
+money Decimal | member != 6 [index exclusion]: 42P17
+money Decimal | member != 6 [guard]: true of 1 2 3 7 8, not of 1 2 3 4 5 6 7 8
+money Decimal | member != 7 [index exclusion]: 42P17
+money Decimal | member != 8 [index exclusion]: 42P17
+money Decimal | member != 9 [index exclusion]: 42P17
+money Decimal | member != 9 [guard]: 22003 over the rows
 money Decimal | C < 1 [index exclusion]: 42P17
 money Decimal | C < 2 [index exclusion]: 42P17
 money Decimal | C < 3 [index exclusion]: 42P17
@@ -248,15 +133,18 @@ money Decimal | C < 7 [index exclusion]: 42P17
 money Decimal | C < 8 [index exclusion]: 42P17
 money Decimal | C < 9 [index exclusion]: 42P17
 money Decimal | C < 9 [guard]: 22003 over the rows
-money Decimal | member < 1 [index exclusion guard]: 42883
-money Decimal | member < 2 [index exclusion guard]: 42883
-money Decimal | member < 3 [index exclusion guard]: 42883
-money Decimal | member < 4 [index exclusion guard]: 42883
-money Decimal | member < 5 [index exclusion guard]: 42883
-money Decimal | member < 6 [index exclusion guard]: 42883
-money Decimal | member < 7 [index exclusion guard]: 42883
-money Decimal | member < 8 [index exclusion guard]: 42883
-money Decimal | member < 9 [index exclusion guard]: 42883
+money Decimal | member < 1 [index exclusion]: 42P17
+money Decimal | member < 2 [index exclusion]: 42P17
+money Decimal | member < 3 [index exclusion]: 42P17
+money Decimal | member < 4 [index exclusion]: 42P17
+money Decimal | member < 4 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
+money Decimal | member < 5 [index exclusion]: 42P17
+money Decimal | member < 6 [index exclusion]: 42P17
+money Decimal | member < 6 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
+money Decimal | member < 7 [index exclusion]: 42P17
+money Decimal | member < 8 [index exclusion]: 42P17
+money Decimal | member < 9 [index exclusion]: 42P17
+money Decimal | member < 9 [guard]: 22003 over the rows
 money Decimal | C > 1 [index exclusion]: 42P17
 money Decimal | C > 2 [index exclusion]: 42P17
 money Decimal | C > 3 [index exclusion]: 42P17
@@ -267,33 +155,37 @@ money Decimal | C > 7 [index exclusion]: 42P17
 money Decimal | C > 8 [index exclusion]: 42P17
 money Decimal | C > 9 [index exclusion]: 42P17
 money Decimal | C > 9 [guard]: 22003 over the rows
-money Decimal | member > 1 [index exclusion guard]: 42883
-money Decimal | member > 2 [index exclusion guard]: 42883
-money Decimal | member > 3 [index exclusion guard]: 42883
-money Decimal | member > 4 [index exclusion guard]: 42883
-money Decimal | member > 5 [index exclusion guard]: 42883
-money Decimal | member > 6 [index exclusion guard]: 42883
-money Decimal | member > 7 [index exclusion guard]: 42883
-money Decimal | member > 8 [index exclusion guard]: 42883
-money Decimal | member > 9 [index exclusion guard]: 42883
-money Decimal | key C ?? 1 [index]: 42846
-money Decimal | (C ??) == 1 [index exclusion guard]: 42846
-money Decimal | key C ?? 2 [index]: 42846
-money Decimal | (C ??) == 2 [index exclusion guard]: 42846
-money Decimal | key C ?? 3 [index]: 42846
-money Decimal | (C ??) == 3 [index exclusion guard]: 42846
-money Decimal | key C ?? 4 [index]: 42846
-money Decimal | (C ??) == 4 [index exclusion guard]: 42846
-money Decimal | key C ?? 5 [index]: 42846
-money Decimal | (C ??) == 5 [index exclusion guard]: 42846
-money Decimal | key C ?? 6 [index]: 42846
-money Decimal | (C ??) == 6 [index exclusion guard]: 42846
-money Decimal | key C ?? 7 [index]: 42846
-money Decimal | (C ??) == 7 [index exclusion guard]: 42846
-money Decimal | key C ?? 8 [index]: 42846
-money Decimal | (C ??) == 8 [index exclusion guard]: 42846
-money Decimal | key C ?? 9 [index]: 42846
-money Decimal | (C ??) == 9 [index exclusion guard]: 42846
+money Decimal | member > 1 [index exclusion]: 42P17
+money Decimal | member > 2 [index exclusion]: 42P17
+money Decimal | member > 3 [index exclusion]: 42P17
+money Decimal | member > 4 [index exclusion]: 42P17
+money Decimal | member > 5 [index exclusion]: 42P17
+money Decimal | member > 6 [index exclusion]: 42P17
+money Decimal | member > 7 [index exclusion]: 42P17
+money Decimal | member > 8 [index exclusion]: 42P17
+money Decimal | member > 9 [index exclusion]: 42P17
+money Decimal | member > 9 [guard]: 22003 over the rows
+money Decimal | key C ?? 1 [index]: 42P17
+money Decimal | (C ??) == 1 [index exclusion]: 42P17
+money Decimal | key C ?? 2 [index]: 42P17
+money Decimal | (C ??) == 2 [index exclusion]: 42P17
+money Decimal | key C ?? 3 [index]: 42P17
+money Decimal | (C ??) == 3 [index exclusion]: 42P17
+money Decimal | key C ?? 4 [index]: 42P17
+money Decimal | (C ??) == 4 [index exclusion]: 42P17
+money Decimal | (C ??) == 4 [guard]: true of 4 5 6 10, not of 10
+money Decimal | key C ?? 5 [index]: 42P17
+money Decimal | (C ??) == 5 [index exclusion]: 42P17
+money Decimal | key C ?? 6 [index]: 42P17
+money Decimal | (C ??) == 6 [index exclusion]: 42P17
+money Decimal | (C ??) == 6 [guard]: true of 4 5 6 10, not of 10
+money Decimal | key C ?? 7 [index]: 42P17
+money Decimal | (C ??) == 7 [index exclusion]: 42P17
+money Decimal | key C ?? 8 [index]: 42P17
+money Decimal | (C ??) == 8 [index exclusion]: 42P17
+money Decimal | key C ?? 9 [index]: 42P17
+money Decimal | (C ??) == 9 [index exclusion]: 42P17
+money Decimal | (C ??) == 9 [guard]: 22003 over the rows
 money Decimal | key C + text [index]: 42P17
 money Decimal | key text + C [index]: 42P17
 money Decimal | key C + "a" [index]: 42P17
@@ -319,9 +211,6 @@ money Decimal | key "1" + (N + text) [index]: 42P17
 money Decimal | literal 4 [select]: is 1.23, as the parameter is
 money Decimal | literal 6 [select]: is 1.23, as the parameter is
 money Decimal | literal 9 [select]: 22003
-money Decimal | literal member 4 [select]: is 1.23, as the parameter is
-money Decimal | literal member 6 [select]: is 1.23, as the parameter is
-money Decimal | literal member 9 [select]: 22003
 boolean Boolean: every value
 text String: every value
 character varying String: every value
@@ -1075,11 +964,6 @@ tsquery NpgsqlTsQuery | key N + "1" [index]: is a tsquery and no text
 tsquery NpgsqlTsQuery | key "1" + N [index]: is a tsquery and no text
 oid UInt32: every value
 xid UInt32: every value
-xid UInt32 | C == 3 [index exclusion guard]: 42883
-xid UInt32 | member == 3 [index exclusion guard]: 42883
-xid UInt32 | C != 3 [index exclusion guard]: 42883
-xid UInt32 | N != 3 [index exclusion guard]: 42883
-xid UInt32 | member != 3 [index exclusion guard]: 42883
 xid UInt32 | C < 1 [index exclusion guard]: 42883
 xid UInt32 | C < 2 [index exclusion guard]: 42883
 xid UInt32 | C < 3 [index exclusion guard]: 42883
@@ -1092,59 +976,13 @@ xid UInt32 | C > 3 [index exclusion guard]: 42883
 xid UInt32 | member > 1 [index exclusion guard]: 42883
 xid UInt32 | member > 2 [index exclusion guard]: 42883
 xid UInt32 | member > 3 [index exclusion guard]: 42883
-xid UInt32 | key C ?? 1 [index]: 42804
-xid UInt32 | (C ??) == 1 [index exclusion guard]: 42804
-xid UInt32 | key C ?? 2 [index]: 42804
-xid UInt32 | (C ??) == 2 [index exclusion guard]: 42804
-xid UInt32 | key C ?? 3 [index]: 42804
-xid UInt32 | (C ??) == 3 [index exclusion guard]: 42804
+xid UInt32 | key C ?? 1 [index]: 42704
+xid UInt32 | key C ?? 2 [index]: 42704
+xid UInt32 | key C ?? 3 [index]: 42704
 xid UInt32 | literal 1 [select]: 42846
 xid UInt32 | literal 2 [select]: 42846
-xid UInt32 | literal 3 [select]: 42846
 xid8 UInt64: every value
-xid8 UInt64 | C == 1 [index exclusion guard]: 42883
-xid8 UInt64 | C == 2 [index exclusion guard]: 42883
-xid8 UInt64 | C == 3 [index exclusion guard]: 42883
-xid8 UInt64 | member == 1 [index exclusion guard]: 42883
-xid8 UInt64 | member == 2 [index exclusion guard]: 42883
-xid8 UInt64 | member == 3 [index exclusion guard]: 42883
-xid8 UInt64 | C != 1 [index exclusion guard]: 42883
-xid8 UInt64 | C != 2 [index exclusion guard]: 42883
-xid8 UInt64 | C != 3 [index exclusion guard]: 42883
-xid8 UInt64 | N != 1 [index exclusion guard]: 42883
-xid8 UInt64 | N != 2 [index exclusion guard]: 42883
-xid8 UInt64 | N != 3 [index exclusion guard]: 42883
-xid8 UInt64 | member != 1 [index exclusion guard]: 42883
-xid8 UInt64 | member != 2 [index exclusion guard]: 42883
-xid8 UInt64 | member != 3 [index exclusion guard]: 42883
-xid8 UInt64 | C < 1 [index exclusion guard]: 42883
-xid8 UInt64 | C < 2 [index exclusion guard]: 42883
-xid8 UInt64 | C < 3 [index exclusion guard]: 42883
-xid8 UInt64 | member < 1 [index exclusion guard]: 42883
-xid8 UInt64 | member < 2 [index exclusion guard]: 42883
-xid8 UInt64 | member < 3 [index exclusion guard]: 42883
-xid8 UInt64 | C > 1 [index exclusion guard]: 42883
-xid8 UInt64 | C > 2 [index exclusion guard]: 42883
-xid8 UInt64 | C > 3 [index exclusion guard]: 42883
-xid8 UInt64 | member > 1 [index exclusion guard]: 42883
-xid8 UInt64 | member > 2 [index exclusion guard]: 42883
-xid8 UInt64 | member > 3 [index exclusion guard]: 42883
-xid8 UInt64 | key C ?? 1 [index]: 42804
-xid8 UInt64 | (C ??) == 1 [index exclusion guard]: 42804
-xid8 UInt64 | key C ?? 2 [index]: 42804
-xid8 UInt64 | (C ??) == 2 [index exclusion guard]: 42804
-xid8 UInt64 | key C ?? 3 [index]: 42804
-xid8 UInt64 | (C ??) == 3 [index exclusion guard]: 42804
-xid8 UInt64 | literal 1 [select]: 42846
-xid8 UInt64 | literal 2 [select]: 42846
-xid8 UInt64 | literal 3 [select]: 42846
 cid UInt32: every value
-cid UInt32 | C == 1 [index exclusion guard]: 42883
-cid UInt32 | C == 2 [index exclusion guard]: 42883
-cid UInt32 | C == 3 [index exclusion guard]: 42883
-cid UInt32 | member == 1 [index exclusion guard]: 42883
-cid UInt32 | member == 2 [index exclusion guard]: 42883
-cid UInt32 | member == 3 [index exclusion guard]: 42883
 cid UInt32 | C != 1 [index exclusion guard]: 42883
 cid UInt32 | C != 2 [index exclusion guard]: 42883
 cid UInt32 | C != 3 [index exclusion guard]: 42883
@@ -1166,15 +1004,9 @@ cid UInt32 | C > 3 [index exclusion guard]: 42883
 cid UInt32 | member > 1 [index exclusion guard]: 42883
 cid UInt32 | member > 2 [index exclusion guard]: 42883
 cid UInt32 | member > 3 [index exclusion guard]: 42883
-cid UInt32 | key C ?? 1 [index]: 42804
-cid UInt32 | (C ??) == 1 [index exclusion guard]: 42804
-cid UInt32 | key C ?? 2 [index]: 42804
-cid UInt32 | (C ??) == 2 [index exclusion guard]: 42804
-cid UInt32 | key C ?? 3 [index]: 42804
-cid UInt32 | (C ??) == 3 [index exclusion guard]: 42804
-cid UInt32 | literal 1 [select]: 42846
-cid UInt32 | literal 2 [select]: 42846
-cid UInt32 | literal 3 [select]: 42846
+cid UInt32 | key C ?? 1 [index]: 42704
+cid UInt32 | key C ?? 2 [index]: 42704
+cid UInt32 | key C ?? 3 [index]: 42704
 pg_lsn NpgsqlLogSequenceNumber: every value
 int4range NpgsqlRange<Int32>: every value
 int4range NpgsqlRange<Int32> | C == 1 [index exclusion guard]: true of 1, not of none

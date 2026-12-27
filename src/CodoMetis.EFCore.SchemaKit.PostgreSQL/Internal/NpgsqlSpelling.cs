@@ -192,7 +192,12 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         var scale   = ScaleOf(storeType);
         var rounded = scale is null ? exact : decimal.Round(exact, scale.Value, MidpointRounding.AwayFromZero);
         var held    = isTheValue(rounded) ? rounded : exact;
-        return decimal.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var written) && IsBetweenTheSame(written, held, scale ?? MostDigits) ? literal : Digits(held);
+        return decimal.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var written)
+               && (scale < MostDigits || Significant(literal) == Significant(Digits(written))) && IsBetweenTheSame(written, held, scale ?? MostDigits)
+            ? literal : Digits(held);
+
+        // The server reads every digit of 9.999999682655225E-21, and a decimal the first 28 behind the point.
+        static string Significant(string number) => number.Split('E')[0].Replace(".", "").Trim('-', '0');
 
         // Between the same two neighbours of a scale, or both one and the same of its numbers.
         static bool IsBetweenTheSame(decimal left, decimal right, int scale)
