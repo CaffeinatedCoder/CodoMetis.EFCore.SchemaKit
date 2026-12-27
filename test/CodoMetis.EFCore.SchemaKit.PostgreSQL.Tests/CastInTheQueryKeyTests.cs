@@ -75,6 +75,7 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Count + x.Papers.J, $"coalesce(\"Count\"::text, '') || {J}"),
             (x => x.Total + x.Papers.Nj, "\"Total\" || coalesce((\"Papers\" -> 'Nj'), '')"),
             (x => x.Papers.Nj + x.Total, "coalesce((\"Papers\" -> 'Nj'), '') || \"Total\""),
+            (x => x.Papers.Nj + x.Sheet + x.Total, "(coalesce((\"Papers\" -> 'Nj'), '') || \"Sheet\") || \"Total\""),
             (x => x.Total + x.Doc, "\"Total\"::text || \"Doc\""),
             (x => x.Doc + x.Total, "\"Doc\"::text || \"Total\""));
 

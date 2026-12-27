@@ -422,7 +422,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
              : IsText(operands[i])                                              ? Joined.Text
              :                                                                    Joined.AsAnything;
 
-        bool IsMerged(SpelledOperand operand) => IsJoinedUntold(operand) || isAJsonColumnMerged && !operand.CanBeNull && TypeWithItsOwn(operand) is "jsonb";
+        bool IsMerged(SpelledOperand operand) => IsJoinedUntold(operand) || isAJsonColumnMerged && !operand.CanBeNull && IsAStringToCSharp(operand) && TypeWithItsOwn(operand) is "jsonb";
 
         static bool IsJoinedUntold(SpelledOperand operand)
             => !operand.CanBeNull && IsAStringToCSharp(operand) && (IsReadAsJson(operand) || TypeWithItsOwn(operand) is "vector" or "halfvec");
