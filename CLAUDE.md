@@ -1998,6 +1998,20 @@ what is still missing: `[SchemaFunction]`).
     concatenation it is the text C# makes of it, in a condition as the
     fallback inside an operand too, since a condition answers as C# does: `x.Code + (x.Big ?? 5ul)`
     compared `5.0`. In a key that fallback is the query's `5.0` (`Scope.OfACondition`).
+- **A key that names the entity and reads nothing of it is refused, where it is written** (#662,
+  `ReadsTheRow`, chosen by the coordinating session on 2026-12-27). A `??` ends at its first operand
+  that is not null, so `name ?? x.Nick` with a captured text is `'s'` for every row: rejected by
+  PostgreSQL by itself (42704), and created as an index over one value when it is a number or anything
+  is made of it, `"a" + (name ?? x.Nick)`. EF Core's query leaves such an `ORDER BY` out on the three
+  servers. Only a value ends a `??` without a column being read, and `UnboundLambda` has read every
+  value, so the model has nothing to add and the binding asks the same function. The message names the
+  value that ended the `??`. A key that names no entity is a value on purpose and is taken:
+  `pg.Unique(x => 1, where: …)` lets one active row in
+  (`A_unique_index_over_one_value_lets_one_row_of_its_condition_in`). A condition is not asked either,
+  `where: x => true` is `WHERE TRUE`. The analyzer says `SK2019`, by `ReadsTheRow` of its own, for
+  what the code decides: a variable in front of a `??` that can hold null is the factory's to judge.
+  `coalesce('s', "Nick")`, which `preview.7` stored, is a row of the PostgreSQL package's table of
+  refusals.
 - **What the steps do to each other is asked of C#** (`RandomConditionTests`): 4,000 random
   conditions up to four levels deep, from a fixed seed, each true of those of 864 rows its
   compiled lambda is true of. The sweep stops at two constructs and compares texts.
@@ -2368,7 +2382,7 @@ refusal stays, for a compiler that runs no analyzer.
   the sweep at depth two (#548) is run the same way, 18,937 rows, and so are the shapes it does not
   nest (`A_shape_is_reported_exactly_when_the_factory_refuses_it`).
 - **What reads the entity and has no translation is `SK2019`** (#604, decided by the maintainer on
-  2026-12-23), by `Translated`, which is the translator's dispatch as a closed list: a case added
+  2026-12-23; the id has a second descriptor for a key that reads nothing of the row, #662), by `Translated`, which is the translator's dispatch as a closed list: a case added
   to `Visit` or `VisitPredicate` is added there, and a node nobody thought of is reported. It has
   the two positions those two are, a condition and a value: `x.Paid == (x.Kind > 1)` has a
   condition where a value stands, and `(bool)x.Sent` a value where a condition does. A node

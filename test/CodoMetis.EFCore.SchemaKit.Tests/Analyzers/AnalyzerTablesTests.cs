@@ -42,7 +42,7 @@ public sealed class AnalyzerTablesTests
             "SK2016 SchemaKit.Declaration Error",
             "SK2017 SchemaKit.Declaration Error",
             "SK2018 SchemaKit.Declaration Error",
-            "SK2019 SchemaKit.Declaration Error",
+            "SK2019 SchemaKit.Declaration Error", "SK2019 SchemaKit.Declaration Error",
         ];
         var descriptors = typeof(Descriptors).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
             .Where(field => field.FieldType == typeof(DiagnosticDescriptor)).Select(field => (DiagnosticDescriptor)field.GetValue(null)!).ToList();

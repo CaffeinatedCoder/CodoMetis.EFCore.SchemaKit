@@ -915,6 +915,12 @@ what only shows when the code runs, such as a variable that holds null:
   (`A_value_whose_text_is_another_in_the_database_is_refused_in_a_condition`,
   [#518](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/518)).
 - **A method that is not in the list above.**
+- **A key with a value in front of a `??`,** such as `name ?? x.Nick` with a text in `name`. The `??` ends
+  at that text, so the index would hold it for each row. Write `x.Nick ?? name`. If you mean one value,
+  as for a unique index that allows one active row, write the value alone: `x => 1`
+  (`A_key_that_reads_nothing_of_the_row_is_refused_where_it_is_written`,
+  `A_unique_index_over_one_value_lets_one_row_of_its_condition_in`,
+  [#662](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/662)).
 - **Anything else that is no property, value or condition,** such as `new { x.Id, x.Code }`, `x is Rush`
   or `x.Tags[0]` (`SK2019`, `A_shape_is_reported_exactly_when_the_factory_refuses_it`). For a key of
   two properties, declare a list of two keys.

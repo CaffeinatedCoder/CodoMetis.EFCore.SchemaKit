@@ -329,6 +329,11 @@ internal static class SchemaKitStrings
            "would compare those. Name the property by itself, or a ?? of properties stored through one converter, or write the key over what is stored " +
            $"as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
 
+    public static string KeyReadsNothing(object lambda, object endedBy)
+        => $"The key '{lambda}' has one value for every row: a ?? ends at its first operand that is not null, which is {endedBy}, and the property behind " +
+           "it is never read. An index over one value serves no query, and a unique one lets one row into the table. Drop the value in front of the " +
+           "property, or write it behind the property (x.Nick ?? \"none\"). If one value for every row is meant, write a value alone (x => 1).";
+
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
         => $"The model changed after the declaration {declaration} on {entity} was bound: a convention that runs after SchemaKit's changed a " +
            $"column's nullability or a property's conversion. Stored: {stored}. Bound on the finalized model: {now}.";

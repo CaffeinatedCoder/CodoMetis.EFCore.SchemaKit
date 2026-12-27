@@ -45,6 +45,7 @@ public sealed class NormalizingTests
         public Extra? Spare { get; set; }
         public int Floated { get; set; }
         public Handle? Handle { get; set; }
+        public Guid? Seal { get; set; }
 
         // The model says otherwise than C# of both: see Parcels.
         public string? Always { get; set; }
@@ -181,6 +182,117 @@ public sealed class NormalizingTests
         Assert.AreEqual("{Nick}", Key(x => none ?? x.Nick));
         Assert.AreEqual("coalesce({Nick}, {Note})", Key(x => x.Nick ?? (none ?? x.Note)));
         Assert.AreEqual("coalesce({Nick}, NULL)", Key(x => x.Nick ?? none));
+    }
+
+    /// <summary>
+    /// A value in front of a <c>??</c> is the whole of it, so a key made of one has one value for every row (#662):
+    /// PostgreSQL rejected a text (42704) and took anything else, and EF Core's query leaves such an ORDER BY out.
+    /// Refused where it is written, as every factory asks, and by the model alike.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_reads_nothing_of_the_row_is_refused_where_it_is_written()
+    {
+        string name = "s", other = "t";
+        string? none = null;
+        int? seven = 7;
+        long? wide = 7;
+        Guid? guid = Guid.Empty;
+
+        Refused<string?>(x => name ?? x.Nick);
+        Refused<int?>(x => seven ?? x.Rank);
+        Refused<int>(x => seven ?? x.Count);
+        Refused<long?>(x => wide ?? x.Rank);
+        Refused<Guid?>(x => guid ?? x.Seal);
+        Refused<string?>(x => "s" ?? x.Nick);
+
+        // Behind nulls, and behind what is a value itself.
+        Refused<string?>(x => none ?? name ?? x.Nick);
+        Refused<string?>(x => none ?? (name ?? x.Nick));
+        Refused<string?>(x => (name ?? x.Nick) ?? x.Code);
+        Refused<string?>(x => (name ?? x.Nick)!.ToLower() ?? x.Code);
+
+        // Whatever is made of it.
+        Refused<string>(x => other + (name ?? x.Nick));
+        Refused<string>(x => (name ?? x.Nick)!.ToLower().Replace("a", other));
+        Refused<int>(x => (name ?? x.Nick)!.Length);
+        Refused<bool>(x => (seven ?? x.Rank).HasValue);
+        Refused<int>(x => (seven ?? x.Rank)!.Value);
+        Refused<object?>(x => (object?)(seven ?? x.Rank));
+
+        // Named is the value that ended the ??, and not a null in front of it.
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of((Expression<Func<Parcel, string>>)(x => other + (none ?? name ?? x.Nick)), Shipped.Spelling)).Message, "which is \"s\",");
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of((Expression<Func<Parcel, long?>>)(x => wide ?? x.Rank), Shipped.Spelling)).Message, "which is 7,");
+
+        static void Refused<T>(Expression<Func<Parcel, T>> key)
+        {
+            const string says = "has one value for every row";
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of(key, Shipped.Spelling), $"{key}").Message, says);
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Key(key), $"{key}, by the model").Message, says);
+        }
+    }
+
+    /// <summary>What an index over such a key would be there for: EF Core's query has no word of it, on any provider.</summary>
+    [TestMethod]
+    [DataRow(Provider.Npgsql)]
+    [DataRow(Provider.SqlServer)]
+    [DataRow(Provider.Sqlite)]
+    public void EF_Cores_query_leaves_out_an_order_by_what_reads_nothing_of_the_row(Provider provider)
+    {
+        string name = "s";
+        string? none = null;
+        int? seven = 7;
+        Guid? guid = Guid.Empty;
+        using var context = new Parcels(new DbContextOptionsBuilder<Parcels>().UseProvider(provider).UseSchemaKit().Options);
+
+        Assert.DoesNotContain("ORDER BY", Ordered(x => name ?? x.Nick));
+        Assert.DoesNotContain("ORDER BY", Ordered(x => "s" ?? x.Nick));
+        Assert.DoesNotContain("ORDER BY", Ordered(x => seven ?? x.Rank));
+        Assert.DoesNotContain("ORDER BY", Ordered(x => (int?)7 ?? x.Rank));
+        Assert.DoesNotContain("ORDER BY", Ordered(x => guid ?? x.Seal));
+        Assert.DoesNotContain("ORDER BY", Ordered(x => 1));
+        Assert.Contains("ORDER BY", Ordered(x => none ?? x.Nick));
+
+        string Ordered<T>(Expression<Func<Parcel, T>> key) => context.Set<Parcel>().OrderBy(key).ToQueryString();
+    }
+
+    /// <summary>One operand of it reads the row, or may, or nobody but its writer knows.</summary>
+    [TestMethod]
+    public void A_key_with_a_value_in_it_that_reads_the_row_is_taken()
+    {
+        string name = "s";
+        string? none = null;
+        int? seven = 7;
+
+        Taken("{Nick}", x => none ?? x.Nick);
+        Taken("coalesce({Nick}, 's')", x => none ?? x.Nick ?? name);
+        Taken("coalesce({Nick}, 's')", x => x.Nick ?? name ?? x.Note);
+        Taken("('s' || {Code})", x => name + x.Code);
+        Taken("('s' || {Code})", x => (name ?? x.Nick) + x.Code);
+        Taken("replace({Code}, 'a', 's')", x => x.Code.Replace("a", name ?? x.Code));
+        Taken("replace('s', 'a', {Code})", x => name.Replace("a", x.Code));
+        Taken("replace('s', 'a', {Code})", x => (name ?? x.Nick)!.Replace("a", x.Code));
+        Taken("({Count} || 7)", x => x.Count + "" + (seven ?? x.Rank), exact: false);
+        Taken("{Rank} IS NOT NULL", x => x.Rank.HasValue, exact: false);
+        Taken("1", x => Sql.Raw<int>("1"), exact: false);
+        Taken("{Code}", x => Sql.Raw<string>("{Code}"), exact: false);
+
+        // A value that names no entity is meant as one: one row under a unique index with a condition.
+        Taken("1", x => 1);
+        Taken("TRUE", x => true);
+        Taken("'s'", x => name);
+        Taken("('s' || 'a')", x => name + "a", exact: false);
+        Taken("NULL", x => none);
+
+        // A condition may be the same for every row, and is none of a key's.
+        Assert.AreEqual("TRUE", Where(x => true));
+        Assert.AreEqual("'s' = 's'", Where(x => (name ?? x.Nick) == name));
+
+        static void Taken<T>(string sql, Expression<Func<Parcel, T>> key, bool exact = true)
+        {
+            KeyTarget.Of(key, Shipped.Spelling);
+            var written = RawSql.Template(Key(key)).ToString();
+            if (exact) Assert.AreEqual(sql, written, $"{key}");
+        }
     }
 
     /// <summary>

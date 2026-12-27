@@ -135,6 +135,14 @@ internal static class Descriptors
         "'{0}' has no translation in a declaration {1}." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    // The translator's KeyReadsNothing (#662), where the code decides it: it names the entity, and is no translation of it.
+    public static readonly DiagnosticDescriptor KeyReadsNothing = new(
+        "SK2019",
+        "A key whose ?? ends before it reads a property",
+        "'{0}' has one value for every row: a ?? ends at its first operand that is not null, and the property behind it is never read. "
+        + "Drop the value in front of the property, or write it behind the property (x.Nick ?? \"none\"). If one value for every row is meant, write a value alone (x => 1).",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     /// <summary>What is translated where a condition stands, and where a value does.</summary>
     public const string WhereAConditionStands = "where a condition stands. Translated there are comparisons, null tests, boolean properties, &&, || and !";
 
