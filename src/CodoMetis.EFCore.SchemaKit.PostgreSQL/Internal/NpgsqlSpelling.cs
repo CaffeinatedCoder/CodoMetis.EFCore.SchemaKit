@@ -247,7 +247,8 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
     // What is no string to C# and has a || of its own is a text by a cast, as it is where it can be null (#705). A literal beside
     // it took its type, and "Doc" || '1' was the jsonb [{"a": 1}, 1] in an index of a lambda that has {"a": 1}1. A JsonElement
-    // is cast beside a string that is a jsonb too, as the query casts it; a JsonDocument is not, and neither is the key.
+    // is cast beside a string that is a jsonb too, as the query casts it; a JsonDocument is not, and neither is the key. Nor
+    // is a vector or a halfvec beside a string stored as one: the query merges the two, and the key is there for it (#740).
     // Beside a text column the server makes a text of it by itself, and the query's key has no cast: it stays as it is, with
     // what stands further back, where there is a text on the left. An array is no text there either, "Text" || "Tags" is a
     // text[] in the query too. Behind a number no query runs, and the number is a text already, so the array is cast. The server
@@ -271,7 +272,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
             // Beside a string column a member is a text already: the column has a cast itself (#673).
             if (IsAStringToCSharp(other)
-                    ? other.IsValue || (type is not "jsonb" || isJsonElement)
+                    ? other.IsValue || (type is not ("jsonb" or "vector" or "halfvec") || isJsonElement)
                       && (type is "jsonb" && IsReadAsJson(other) || operand.StoreType is not null && other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type))
                     : type is AnArray)
                 written[i] = Text(operand);
