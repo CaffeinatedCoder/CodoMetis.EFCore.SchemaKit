@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL;
-using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -36,7 +35,7 @@ internal static class JoinedKeys
         public override string UnlessTrue(string comparison) => PgSchema.Spelling.UnlessTrue(comparison);
     }
 
-    /// <summary>PostgreSQL's spelling as one that is not told what EF Core's query casts: what every key was written as before (issues 747 and 757).</summary>
+    /// <summary>PostgreSQL's spelling as one that is not told what EF Core's query casts: what every key was written as before (issues 747 and 757), and what a condition is.</summary>
     internal sealed class WithoutTheCastOfTheQuery() : SqlSpelling("PostgreSQL")
     {
         public override IReadOnlyDictionary<MethodInfo, SpelledCall> Methods => PgSchema.Spelling.Methods;

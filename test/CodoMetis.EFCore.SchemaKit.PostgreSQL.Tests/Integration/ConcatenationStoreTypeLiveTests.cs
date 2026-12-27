@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Net;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -388,7 +389,8 @@ public sealed class ConcatenationStoreTypeLiveTests
                                  && Refusal(storeType, Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, Expression.Constant("a")), key.Parameters)) is not null);
 
     /// <summary>
-    /// Exactly the operands the server joins otherwise than C#, by the text a key has for each lambda. No condition is
+    /// Exactly the operands the server joins otherwise than C#, by the text a condition has for each lambda, which is a key's without the casts
+    /// that has for EF Core's query (#757). No condition is
     /// refused whose value is C#'s, and none is taken whose value is another: it is C#'s, or the server rejects it.
     /// </summary>
     [TestMethod]
@@ -410,7 +412,8 @@ public sealed class ConcatenationStoreTypeLiveTests
         var rows = Fill(connection, storeType, doc, other);
         Expression<Func<Paper, string>>[] keys = [.. Joined(vectors ? "[7]" : "1")];
 
-        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
+        var asACondition = new JoinedKeys.WithoutTheCastOfTheQuery();
+        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(x => x.Id, name: $"ix_{i}").Map(index => index with { Keys = [new BTreeKey(KeyTarget.Of(key, asACondition))] }))]);
         List<string> wrong = [];
         var refusals = 0;
 
