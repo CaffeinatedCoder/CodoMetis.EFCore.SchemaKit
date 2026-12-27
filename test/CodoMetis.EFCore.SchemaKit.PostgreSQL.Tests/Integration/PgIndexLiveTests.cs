@@ -90,6 +90,32 @@ public sealed class PgIndexLiveTests
         Assert.AreEqual(index, ((PostgresException)refusal.InnerException!).ConstraintName);
     }
 
+    private sealed class OneActiveRow : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Models.Bare.Build(modelBuilder);
+            modelBuilder.Entity<RoleGrant>().DeclarePostgres(pg => [pg.Unique(x => 1, where: x => x.RevokedOn == null, name: "ux_one_active")]);
+        }
+    }
+
+    /// <summary>
+    /// A key that is a value and names no entity is taken (#662): under a unique index with a condition it lets one
+    /// row of the condition's in, whatever the row holds, and does not ask the others.
+    /// </summary>
+    [TestMethod]
+    public void A_unique_index_over_one_value_lets_one_row_of_its_condition_in()
+    {
+        using var database = new LiveDatabase();
+        database.Create<OneActiveRow>();
+        Assert.Contains("""((1)) WHERE ("RevokedOn" IS NULL)""", database.Indexes().Single());
+
+        Save<OneActiveRow>(database, Grant(1, 1));
+        AssertRefused<OneActiveRow>(database, Grant(2, 2), "ux_one_active");
+        Save<OneActiveRow>(database, Grant(3, 3, revoked: true));
+        Save<OneActiveRow>(database, Grant(4, 4, revoked: true));
+    }
+
     [TestMethod]
     public void A_second_row_with_the_key_is_refused_and_rows_outside_the_condition_are_not()
     {

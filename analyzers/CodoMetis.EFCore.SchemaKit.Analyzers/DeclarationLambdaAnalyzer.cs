@@ -32,7 +32,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
         [Descriptors.Conversion, Descriptors.CodeOfAChar, Descriptors.TwoKinds, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
-         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput, Descriptors.Text, Descriptors.NotTranslated,
+         Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput, Descriptors.Text, Descriptors.NotTranslated, Descriptors.KeyReadsNothing,
          Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
     /// <inheritdoc />
@@ -83,7 +83,11 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             // A lambda that is more than one property is said once: where the parameter takes a
             // property alone, that is what to say of it.
             if (!RoleRules.Check(role, lambda.Symbol.Parameters[0], body, context.ReportDiagnostic))
+            {
                 check.Translated(body, condition);
+                if (!condition)
+                    check.KeyReadsTheRow(body);
+            }
         }
     }
 
@@ -131,6 +135,27 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 translated.Condition(body);
             else
                 translated.Value(body);
+        }
+
+        public void KeyReadsTheRow(IOperation body)
+        {
+            // One that names no entity is a value on purpose, x => 1 under a unique index with a condition.
+            if (Reads(body) && !ReadsTheRow(body))
+                report(Diagnostic.Create(Descriptors.KeyReadsNothing, body.Syntax.GetLocation(), body.Syntax.ToString()));
+        }
+
+        // The translator's ReadsTheRow (#662), for what the code decides. A variable in front of a ??
+        // may hold a null, and what is behind it is then the key.
+        private bool ReadsTheRow(IOperation node)
+        {
+            node = Operations.Peel(node).Core;
+            return Reads(node) && node switch
+            {
+                IParameterReferenceOperation => true,
+                IInvocationOperation call when Operations.IsRaw(call) => true,
+                ICoalesceOperation coalesce => ReadsTheRow(coalesce.Value) || (!Reads(coalesce.Value) && ValueRules.Of(coalesce.Value).CanBeNull && ReadsTheRow(coalesce.WhenNull)),
+                _ => node.ChildOperations.Any(child => ReadsTheRow(child is IArgumentOperation argument ? argument.Value : child)),
+            };
         }
 
         public void Visit(IOperation? node)

@@ -60,7 +60,9 @@ public sealed class AnalyzerGridTests
     ];
 
     private static readonly string[] KeySlots =
-        ["x.NCount ?? V", "x.NAmount ?? V", "x.NStatus ?? V", "x.NGuid ?? V", "x.NStr ?? V", "x.Str + V", "x.Str.Substring(1, V)", "x.Str.Replace(\"a\", V)"];
+        ["x.NCount ?? V", "x.NAmount ?? V", "x.NStatus ?? V", "x.NGuid ?? V", "x.NStr ?? V", "x.Str + V", "x.Str.Substring(1, V)", "x.Str.Replace(\"a\", V)",
+         // A value where nothing of the row may be left in the key (#662).
+         "V ?? x.NStr", "V ?? x.NCount", "V ?? x.Count", "V ?? x.NGuid", "V ?? (object)x.Count", "x.NStr ?? V ?? x.Str", "V ?? x.NStr ?? x.Str", "x.Str + (V ?? x.NStr)", "\"b\" + (V ?? x.NStr)", "(V ?? x.NStr)!.ToLower()", "(V ?? x.NStr)!.Length", "(V ?? x.NCount).HasValue", "(V ?? x.NCount)!.Value"];
 
     private static IEnumerable<Row> ValueRows()
     {
@@ -207,6 +209,10 @@ public sealed class AnalyzerGridTests
 
         // A number that is not finite, which SQL Server has none of.
         .. Conditions("x.Dbl != double.NaN", "x.Dbl > double.NegativeInfinity", "x.NDbl == double.NaN", "(x.NDbl ?? 0) < double.PositiveInfinity", "x.NFlt == float.NaN", "x.Dbl != 0"),
+        // A value alone, which is a key on purpose, a value a method is called on, whose argument alone reads the row, and one where nothing does (#662).
+        .. Keys("1", "true", "\"a\"", "\"a\" + 1", "(int?)7", "nameof(x.Str)"), new Row(false, "x => v", "string?"), new Row(false, "x => v", "int?"),
+        .. Keys("\"b\".Replace(\"a\", x.Str)", "(\"b\" ?? x.NStr).Replace(\"a\", x.Str)", "(\"b\" ?? x.NStr).Replace(\"a\", \"c\" ?? x.Str)"),
+
         .. Keys("x.NDbl ?? double.NaN", "x.NFlt ?? float.PositiveInfinity", "x.NDbl ?? 0"),
 
         // A ?? that widens (#603), alone, inside another and in a text.
