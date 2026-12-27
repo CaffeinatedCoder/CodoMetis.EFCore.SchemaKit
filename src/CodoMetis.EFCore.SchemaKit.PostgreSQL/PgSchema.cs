@@ -348,6 +348,11 @@ public readonly struct PgSchema<TEntity>
     /// returns is not yet a constraint's elements: it becomes that with the first element compared
     /// by another operator.
     /// </summary>
+    /// <remarks>
+    /// PostgreSQL does not check a row with a null in such an element: under <c>pg.Equal(x =&gt; x.RoomId)</c>
+    /// two rows without a room may overlap. Write <c>pg.Equal(x =&gt; x.RoomId ?? 0)</c>, with a value no
+    /// row has, to have them checked.
+    /// </remarks>
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The operand's type.</typeparam>
     public ExclusionDraft<TEntity> Equal<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)
@@ -616,6 +621,7 @@ public sealed class ExclusionElements<TEntity>
     public ValueList<ExclusionElement> Elements { get; }
 
     /// <summary>Adds an element compared by <c>=</c>.</summary>
+    /// <inheritdoc cref="PgSchema{TEntity}.Equal" path="/remarks" />
     /// <param name="key">A property, or an expression over the entity.</param>
     /// <typeparam name="TValue">The operand's type.</typeparam>
     public ExclusionElements<TEntity> Equal<TValue>([DeclarationLambda(NpgsqlSpelling.ProviderName)] Expression<Func<TEntity, TValue>> key)

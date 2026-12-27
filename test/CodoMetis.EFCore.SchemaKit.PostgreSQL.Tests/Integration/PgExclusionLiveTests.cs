@@ -1,6 +1,7 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -16,10 +17,11 @@ internal sealed class LiveDatabase : IDisposable
 {
     private readonly string _name = $"sk_{Guid.NewGuid():N}";
 
-    public LiveDatabase()
+    /// <param name="options">What follows the name in <c>CREATE DATABASE</c>, such as a locale; nothing for the server's own.</param>
+    public LiveDatabase(string options = "")
     {
         using var server = PostgresServer.Open();
-        server.Execute($"CREATE DATABASE \"{_name}\"");
+        server.Execute($"CREATE DATABASE \"{_name}\" {options}");
         ConnectionString = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(PostgresServer.Variable)) { Database = _name, Pooling = false }.ToString();
     }
 
@@ -372,6 +374,56 @@ public sealed class PgExclusionLiveTests
 
         using var read = Contexts.Of<Models.Immediate>(database.ConnectionString);
         Assert.AreEqual(6, read.Grants.Count());
+    }
+
+    private sealed class RoomBooking
+    {
+        public int Id { get; set; }
+        public int? RoomId { get; set; }
+        public NpgsqlRange<DateOnly> Period { get; set; }
+    }
+
+    private sealed class RoomBookings(string connection, bool noRoomIsARoom) : DbContext
+    {
+        public DbSet<RoomBooking> Bookings => Set<RoomBooking>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder options)
+            => options.UseNpgsql(connection, o => o.UseSchemaKit()).EnableServiceProviderCaching(false).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<RoomBooking>().DeclarePostgres(pg =>
+        [
+            pg.Exclusion(noRoomIsARoom ? pg.Equal(x => x.RoomId ?? 0).Overlaps(x => x.Period) : pg.Equal(x => x.RoomId).Overlaps(x => x.Period), name: "ex_room"),
+        ]);
+    }
+
+    /// <summary>
+    /// A record, and a sentence of the package's README and of <c>Equal</c> (#730): PostgreSQL does not check a row with a null
+    /// in an element compared by <c>=</c>, and a value in the null's place has it checked.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, "2 taken")]
+    [DataRow(true, "23P01")]
+    public void A_row_with_a_null_compared_by_equality_is_checked_only_with_a_value_in_its_place(bool noRoomIsARoom, string twoWithoutARoom)
+    {
+        using var database = new LiveDatabase();
+        using (var context = new RoomBookings(database.ConnectionString, noRoomIsARoom)) context.Database.EnsureCreated();
+
+        Assert.AreEqual(twoWithoutARoom, Two(null));
+        Assert.AreEqual("23P01", Two(7));
+
+        string Two(int? room)
+        {
+            using var context = new RoomBookings(database.ConnectionString, noRoomIsARoom);
+            context.AddRange(new RoomBooking { RoomId = room, Period = Days(1, 10) }, new RoomBooking { RoomId = room, Period = Days(5, 15) });
+            try
+            {
+                return $"{context.SaveChanges()} taken";
+            }
+            catch (DbUpdateException refused) when (refused.InnerException is PostgresException { ConstraintName: "ex_room" } inner)
+            {
+                return inner.SqlState;
+            }
+        }
     }
 
     /// <summary>
