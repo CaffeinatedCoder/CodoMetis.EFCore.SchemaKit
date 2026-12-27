@@ -40,7 +40,7 @@ public static class LineBreakModels
         new("escaped_separator", "\"Note\" = E'a\\\u2028b'", @"""Note"" = E'a\u2028b'"),
         new("escaped_backslash_quote", "\"Note\" = E'\\\\''\nb\\\\\\''", @"""Note"" = E'\\''\nb\\\''"),
         new("backslash_at_the_end", "\"Note\" = 'a\nb\\'", @"""Note"" = E'a\nb\\'"),
-        new("behind_a_backslash", "\"Note\" = 'c:\\'\nOR \"Note\" = 'a\nb'", "\"Note\" = 'c:\\'\nOR \"Note\" = E'a\\nb'"),
+        new("behind_a_backslash", "\"Note\" = 'c:\\'\nOR \"Note\" = 'a\nb'", "\"Note\" = E'c:\\\\'\nOR \"Note\" = E'a\\nb'"),
         new("backslash_quote", "\"Note\" = $$\\'\nb$$", @"""Note"" = E'\\''\nb'"),
         new("dollar", "\"Note\" = $$it's\nb$$", @"""Note"" = E'it''s\nb'"),
         new("dollar_tag", "\"Note\" = $t$a$$\nb$t$", @"""Note"" = E'a$$\nb'"),
@@ -69,6 +69,42 @@ public static class LineBreakModels
         new("scripts_tag_escaped", "\"Note\" = E'\\$EF$'", @"""Note"" = E'\x24EF$'"),
         new("scripts_tag_as_a_quote", "\"Note\" = $EF$it's$EF$", @"""Note"" = E'it''s'"),
         new("scripts_tag_of_code_points", "\"Note\" = U&'\\0061$EF$'", @"""Note"" = U&'\0061\0024EF$'"),
+        .. Backslashes,
+    ];
+
+    /// <summary>
+    /// Each form with a backslash in a literal, which a session with <c>standard_conforming_strings</c> off
+    /// reads as an escape unless the literal is one, and what it is written as (#737).
+    /// </summary>
+    public static LineBreakForm[] Backslashes =>
+    [
+        new("slash_path", @"""Note"" = 'c:\temp'", @"""Note"" = E'c:\\temp'"),
+        new("slash_at_the_end", "\"RoleId\" > 1\nAND \"Note\" = 'c:\\'", "\"RoleId\" > 1\nAND \"Note\" = E'c:\\\\'"),
+        new("slash_ahead_of_words", "\"Note\" = 'c:\\'\nAND \"RoleId\" > 1", "\"Note\" = E'c:\\\\'\nAND \"RoleId\" > 1"),
+        new("slash_ahead_of_a_quote", @"""Note"" = 'it\''s'", @"""Note"" = E'it\\''s'"),
+        new("slash_twice", @"""Note"" = '\\host\new'", @"""Note"" = E'\\\\host\\new'"),
+        new("slash_behind_a_word", @"""Note"" LIKE'\d%'", @"""Note"" LIKE E'\\d%'"),
+        new("slash_behind_a_type", @"""Note"" = text 'a\tb'", @"""Note"" = text E'a\\tb'"),
+        new("slash_in_two_parts", "\"Note\" = 'a\\t'\n'b\\n'", @"""Note"" = E'a\\tb\\n'"),
+        new("slash_in_the_second_part", "\"Note\" = 'a' -- c\n'\\101'", @"""Note"" = E'a\\101'"),
+        new("slash_in_a_national_text", @"""Note"" = N'a\tb'", @"""Note"" = nchar E'a\\tb'"),
+        new("slash_in_a_national_text_with_a_quote", @"""Note"" = N'it''s \d $EF$'", @"""Note"" = nchar E'it''s \\d \x24EF$'"),
+        new("slash_behind_national", @"""Note"" LIKE n'a\tb'", @"""Note"" LIKE nchar E'a\\tb'"),
+        .. BackslashesAsTheyAre,
+    ];
+
+    /// <summary>Each form whose backslash means one thing in every session: what has no escapes, or its own, and is written as it was.</summary>
+    public static LineBreakForm[] BackslashesAsTheyAre =>
+    [
+        .. from form in new LineBreakForm[]
+           {
+               new("slash_escape", @"""Note"" = E'a\tb'"),
+               new("slash_escape_doubled", @"""Note"" = e'c:\\temp' OR ""Note"" = E'it\'s'"),
+               new("slash_escape_in_two_parts", "\"Note\" = E'a\\t'\n'\\tb'"),
+               new("slash_dollar", @"""Note"" = $$c:\temp$$ OR ""Note"" = $t$it's \$t$"),
+               new("slash_in_a_comment", @"""Note"" = 'a' /* it's c:\temp */ AND ""RoleId"" > 1"),
+           }
+           select form with { Written = form.Sql },
     ];
 
     /// <summary>Each form with a line break inside a quote that nothing writes otherwise: the findings of <c>SK4001</c>.</summary>
@@ -91,8 +127,6 @@ public static class LineBreakModels
         new("literal_continued_behind_a_comment", "\"Note\" = 'a' -- it's\n  'b'"),
         new("escape_continued", "\"Note\" = E'a\\'b'\n'c\\'d' AND\n\"RoleId\" > 1"),
         new("escape_string", "\"Note\" = E'a\\nb'\nAND \"RoleId\" > 1"),
-        new("backslash_at_the_end", "\"RoleId\" > 1\nAND \"Note\" = 'c:\\'"),
-        new("words_behind_a_backslash", "\"Note\" = 'c:\\'\nAND \"RoleId\" > 1"),
         new("dollar_on_one_line", "\"Note\" = $t$it's$t$\nAND \"RoleId\" > 1"),
         new("column", "\"Note\"\n=\n'a'"),
         // No line ends at one of these, for EF Core's script or for C#.
@@ -117,6 +151,37 @@ public static class LineBreakModels
     public sealed class CarriedForms : ITestModel
     {
         public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Carried);
+    }
+
+    public sealed class BackslashForms : ITestModel
+    {
+        public static void Build(ModelBuilder modelBuilder) => Declare(modelBuilder, Backslashes);
+    }
+
+    /// <summary>A path with a backslash in a lambda of every kind of object, and in a key.</summary>
+    public sealed class BackslashScenario : ITestModel
+    {
+        public const string Path = @"c:\temp";
+
+        public static void Build(ModelBuilder modelBuilder)
+        {
+            Grants(modelBuilder).DeclarePostgres(pg =>
+            [
+                pg.Unique(x => x.GranteeId, where: x => x.Note == Path, name: "ux_path"),
+                pg.Exclusion(pg.Overlaps(x => x.Period), where: x => x.Note == Path, name: "ex_path"),
+                pg.DeleteGuard("rc_path", when: x => x.Note == Path),
+                pg.BTree(x => x.Note!.Replace(@"\t", "/"), name: "ix_path"),
+            ]);
+
+            // A JSON name, which the dialect writes as a literal: one step down, and two.
+            var people = JsonModels.People(modelBuilder);
+            people.ComplexProperty(x => x.Prefs, prefs =>
+            {
+                prefs.Property(x => x.Nick).HasJsonPropertyName(@"n\t");
+                prefs.ComplexProperty(x => x.Address, address => address.Property(x => x.City).HasJsonPropertyName(@"c\101"));
+            });
+            people.DeclarePostgres(pg => [pg.BTree(x => x.Prefs.Nick, name: "ix_nick"), pg.BTree(x => x.Name, where: x => x.Prefs.Address.City == "Berlin", name: "ix_city")]);
+        }
     }
 
     public sealed class RefusedForms : ITestModel
@@ -333,6 +398,14 @@ public sealed class ScenarioMigration : LineBreakStep<LineBreakModels.Scenario>;
 [DbContext(typeof(LineBreakSteps<LineBreakModels.CarriedForms>))]
 [Migration("20261222100001_LineBreaks")]
 public sealed class CarriedFormsMigration : LineBreakStep<LineBreakModels.CarriedForms>;
+
+[DbContext(typeof(LineBreakSteps<LineBreakModels.BackslashForms>))]
+[Migration("20261222100001_LineBreaks")]
+public sealed class BackslashFormsMigration : LineBreakStep<LineBreakModels.BackslashForms>;
+
+[DbContext(typeof(LineBreakSteps<LineBreakModels.BackslashScenario>))]
+[Migration("20261222100001_LineBreaks")]
+public sealed class BackslashScenarioMigration : LineBreakStep<LineBreakModels.BackslashScenario>;
 
 [DbContext(typeof(LineBreakSteps<LineBreakModels.WithChr>))]
 [Migration("20261222100001_LineBreaks")]

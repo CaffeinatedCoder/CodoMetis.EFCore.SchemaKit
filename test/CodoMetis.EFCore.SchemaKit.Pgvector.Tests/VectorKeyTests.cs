@@ -1,15 +1,19 @@
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Pgvector.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Pgvector;
 
 namespace CodoMetis.EFCore.SchemaKit.Pgvector.Tests;
 
 /// <summary>
 /// A key of the PostgreSQL package's own index that joins a vector to a literal (#705). pgvector's <c>||</c> reads the literal as a
-/// vector, and one that is none is rejected: the vector is cast, as a <c>bytea</c> is.
+/// vector, and one that is none is rejected: the vector is cast, as a <c>bytea</c> is. Beside a string that is stored as a vector
+/// the key is what EF Core's query has, which merges the two (#740, decided by the maintainer on 2026-12-27).
 /// </summary>
 [TestClass]
 public sealed class VectorKeyTests
@@ -20,6 +24,7 @@ public sealed class VectorKeyTests
         public Vector Embedding { get; set; } = null!;
         public HalfVector Half { get; set; } = null!;
         public string Stored { get; set; } = "";
+        public string HalfStored { get; set; } = "";
         public string Title { get; set; } = "";
     }
 
@@ -34,6 +39,7 @@ public sealed class VectorKeyTests
                 shelf.Property(x => x.Embedding).HasColumnType("vector(2)");
                 shelf.Property(x => x.Half).HasColumnType("halfvec(2)");
                 shelf.Property(x => x.Stored).HasColumnType("vector(2)");
+                shelf.Property(x => x.HalfStored).HasColumnType("halfvec(2)");
                 shelf.DeclarePostgres(pg =>
                 [
                     pg.BTree(x => x.Embedding + "[7]", name: "ix_a"), pg.BTree(x => "a" + (x.Half + x.Title), name: "ix_b"), pg.BTree(x => x.Embedding + x.Stored, name: "ix_c"),
@@ -44,16 +50,16 @@ public sealed class VectorKeyTests
     }
 
     [TestMethod]
-    public void A_vector_beside_a_literal_or_a_string_of_its_type_is_a_text()
+    public void A_vector_beside_a_literal_is_a_text_and_beside_a_string_of_its_type_what_the_query_has()
         => CollectionAssert.AreEqual(
             new[]
             {
                 "CREATE INDEX ix_a ON shelves (((\"Embedding\"::text || '[7]')));", "CREATE INDEX ix_b ON shelves (((('a' || \"Half\"::text) || \"Title\")));",
-                "CREATE INDEX ix_c ON shelves (((\"Embedding\"::text || \"Stored\")));", "CREATE INDEX ix_d ON shelves (((\"Embedding\" || \"Title\")));",
+                "CREATE INDEX ix_c ON shelves (((\"Embedding\" || \"Stored\")));", "CREATE INDEX ix_d ON shelves (((\"Embedding\" || \"Title\")));",
             },
             Contexts.Initial<Joined>().Sql().Order(StringComparer.Ordinal).ToArray());
 
-    /// <summary>PostgreSQL takes each of them into an index, and each is a text.</summary>
+    /// <summary>PostgreSQL takes each of them into an index, and each is a text but the one beside a stored vector.</summary>
     [TestMethod]
     [TestCategory("Integration")]
     public void PostgreSQL_takes_each_into_an_index()
@@ -61,15 +67,65 @@ public sealed class VectorKeyTests
         using var database = new LiveDatabase();
         using (var context = Contexts.Of<Joined>(database.ConnectionString)) context.Database.EnsureCreated();
         using var connection = database.Open();
-        connection.Execute("INSERT INTO shelves (\"Id\", \"Embedding\", \"Half\", \"Stored\", \"Title\") VALUES (1, '[1,2]', '[3,4]', '[5,6]', 'z')");
+        connection.Execute("INSERT INTO shelves (\"Id\", \"Embedding\", \"Half\", \"Stored\", \"HalfStored\", \"Title\") VALUES (1, '[1,2]', '[3,4]', '[5,6]', '[7,8]', 'z')");
 
-        foreach (var (index, holds) in new[] { ("ix_a", "[1,2][7]"), ("ix_b", "a[3,4]z"), ("ix_c", "[1,2][5,6]"), ("ix_d", "[1,2]z") })
+        foreach (var (index, holds) in new[] { ("ix_a", "text [1,2][7]"), ("ix_b", "text a[3,4]z"), ("ix_c", "vector [1,2,5,6]"), ("ix_d", "text [1,2]z") })
         {
             var stored = connection.Column($"SELECT pg_get_indexdef('{index}'::regclass, 1, true)").Single();
-            Assert.AreEqual("text " + holds, connection.Column($"SELECT concat(pg_typeof({stored}), ' ', {stored}) FROM shelves").Single(), index);
+            Assert.AreEqual(holds, connection.Column($"SELECT concat(pg_typeof({stored}), ' ', {stored}) FROM shelves").Single(), index);
         }
 
         // What the first held without the cast.
         Assert.AreEqual("vector [1,2,7]", connection.Column("SELECT concat(pg_typeof(\"Embedding\" || '[7]'), ' ', \"Embedding\" || '[7]') FROM shelves").Single());
+    }
+
+    private sealed class ShelfContext(Expression<Func<Shelf, string>> key, string connection) : DbContext(
+        new DbContextOptionsBuilder<ShelfContext>().ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .UseNpgsql(connection, o => { o.UseSchemaKit(); o.UseVector(); }).ReplaceService<IModelCacheKeyFactory, PerContext>().Options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.HasPostgresExtension("vector");
+            modelBuilder.Entity<Shelf>(shelf =>
+            {
+                shelf.ToTable("shelves").Property(x => x.Id).ValueGeneratedNever();
+                shelf.Property(x => x.Embedding).HasColumnType("vector(2)");
+                shelf.Property(x => x.Half).HasColumnType("halfvec(2)");
+                shelf.Property(x => x.Stored).HasColumnType("vector(2)");
+                shelf.Property(x => x.HalfStored).HasColumnType("halfvec(2)");
+                shelf.DeclarePostgres(pg => [pg.BTree(key, name: "ix_key")]);
+            });
+        }
+    }
+
+    private sealed class PerContext : IModelCacheKeyFactory
+    {
+        public object Create(DbContext context, bool designTime) => (context, designTime);
+    }
+
+    /// <summary>
+    /// A vector and a string stored as one, on either side, with a text behind, and of each of the two types: the
+    /// index serves the query EF Core writes with the key's lambda. Cast, the key was another expression and
+    /// the index served none.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Beside_a_string_of_its_type_the_index_serves_the_query_EF_Core_writes()
+    {
+        foreach (var key in new Expression<Func<Shelf, string>>[]
+                 {
+                     x => x.Embedding + x.Stored, x => x.Stored + x.Embedding, x => x.Embedding + (x.Stored + x.Title), x => x.Half + x.HalfStored, x => x.HalfStored + x.Half, x => x.Half + (x.HalfStored + x.Title),
+                     // Of the two types, which had no cast before.
+                     x => x.Embedding + x.HalfStored, x => x.Stored + x.Half,
+                 })
+        {
+            using var database = new LiveDatabase();
+            using var context = new ShelfContext(key, database.ConnectionString);
+            context.Database.EnsureCreated();
+            using var connection = database.Open();
+            connection.Execute("SET enable_seqscan = off; SET enable_bitmapscan = off");
+            var plan = string.Join("\n", connection.Column("EXPLAIN " + context.Set<Shelf>().OrderBy(key).Select(x => x.Id).ToQueryString()));
+            StringAssert.Contains(plan, " using ix_key ", $"{key}\n{plan}");
+        }
     }
 }

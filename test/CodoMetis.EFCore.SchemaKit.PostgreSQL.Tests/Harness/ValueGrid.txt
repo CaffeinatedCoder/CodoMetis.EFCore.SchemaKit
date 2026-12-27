@@ -368,49 +368,91 @@ numeric Single
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.10000000149011612
-  C == 4: "C" = -3.4028234663852886E+38
-  C == 5: "C" = 3.4028234663852886E+38
-  C == 6: "C" = 1.401298464324817E-45
-  C == 7: "C" = NaN
-  C == 8: "C" = Infinity
-  C == 9: "C" = -Infinity
+  C == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.10000000149011612
-  member == 4: "M" = -3.4028234663852886E+38
-  member == 5: "M" = 3.4028234663852886E+38
-  member == 6: "M" = 1.401298464324817E-45
-  member == 7: "M" = 'NaN'
-  member == 8: "M" = 'Infinity'
-  member == 9: "M" = '-Infinity'
+  member == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.10000000149011612
-  N != 4: "N" <> -3.4028234663852886E+38
-  N != 5: "N" <> 3.4028234663852886E+38
-  N != 6: "N" <> 1.401298464324817E-45
-  N != 7: "N" <> NaN
-  N != 8: "N" <> Infinity
-  N != 9: "N" <> -Infinity
+  N != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.10000000149011612))
-  key C ?? 4: (coalesce("C", -3.4028234663852886E+38))
-  key C ?? 5: (coalesce("C", 3.4028234663852886E+38))
-  key C ?? 6: (coalesce("C", 1.401298464324817E-45))
-  key C ?? 7: (coalesce("C", 'NaN'))
-  key C ?? 8: (coalesce("C", 'Infinity'))
-  key C ?? 9: (coalesce("C", '-Infinity'))
+  key C ?? 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.10000000149011612) = 0.10000000149011612
-  (C ??) == 4: coalesce("C", -3.4028234663852886E+38) = -3.4028234663852886E+38
-  (C ??) == 5: coalesce("C", 3.4028234663852886E+38) = 3.4028234663852886E+38
-  (C ??) == 6: coalesce("C", 1.401298464324817E-45) = 1.401298464324817E-45
-  (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
-  (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
-  (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ??) == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -438,49 +480,91 @@ numeric Double
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0.0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.1
-  C == 4: "C" = -179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  C == 5: "C" = 179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  C == 6: "C" = 0.0
-  C == 7: "C" = NaN
-  C == 8: "C" = Infinity
-  C == 9: "C" = -Infinity
+  C == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.1
-  member == 4: "M" = -1.7976931348623157E+308
-  member == 5: "M" = 1.7976931348623157E+308
-  member == 6: "M" = 5E-324
-  member == 7: "M" = 'NaN'
-  member == 8: "M" = 'Infinity'
-  member == 9: "M" = '-Infinity'
+  member == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0.0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.1
-  N != 4: "N" <> -179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  N != 5: "N" <> 179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  N != 6: "N" <> 0.0
-  N != 7: "N" <> NaN
-  N != 8: "N" <> Infinity
-  N != 9: "N" <> -Infinity
+  N != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.1))
-  key C ?? 4: (coalesce("C", -1.7976931348623157E+308))
-  key C ?? 5: (coalesce("C", 1.7976931348623157E+308))
-  key C ?? 6: (coalesce("C", 5E-324))
-  key C ?? 7: (coalesce("C", 'NaN'))
-  key C ?? 8: (coalesce("C", 'Infinity'))
-  key C ?? 9: (coalesce("C", '-Infinity'))
+  key C ?? 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.1) = 0.1
-  (C ??) == 4: coalesce("C", -1.7976931348623157E+308) = -1.7976931348623157E+308
-  (C ??) == 5: coalesce("C", 1.7976931348623157E+308) = 1.7976931348623157E+308
-  (C ??) == 6: coalesce("C", 5E-324) = 5E-324
-  (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
-  (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
-  (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ??) == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -614,49 +698,85 @@ numeric(10,2) Single
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.10000000149011612
-  C == 4: "C" = -3.4028234663852886E+38
-  C == 5: "C" = 3.4028234663852886E+38
-  C == 6: "C" = 1.401298464324817E-45
-  C == 7: "C" = NaN
-  C == 8: "C" = Infinity
-  C == 9: "C" = -Infinity
+  C == 3: "C" = 0.1
+  C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.10000000149011612
-  member == 4: "M" = -3.4028234663852886E+38
-  member == 5: "M" = 3.4028234663852886E+38
-  member == 6: "M" = 1.401298464324817E-45
-  member == 7: "M" = 'NaN'
-  member == 8: "M" = 'Infinity'
-  member == 9: "M" = '-Infinity'
+  member == 3: "M" = 0.1
+  member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.10000000149011612
-  N != 4: "N" <> -3.4028234663852886E+38
-  N != 5: "N" <> 3.4028234663852886E+38
-  N != 6: "N" <> 1.401298464324817E-45
-  N != 7: "N" <> NaN
-  N != 8: "N" <> Infinity
-  N != 9: "N" <> -Infinity
+  N != 3: "N" <> 0.1
+  N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.10000000149011612))
-  key C ?? 4: (coalesce("C", -3.4028234663852886E+38))
-  key C ?? 5: (coalesce("C", 3.4028234663852886E+38))
-  key C ?? 6: (coalesce("C", 1.401298464324817E-45))
-  key C ?? 7: (coalesce("C", 'NaN'))
-  key C ?? 8: (coalesce("C", 'Infinity'))
-  key C ?? 9: (coalesce("C", '-Infinity'))
+  key C ?? 3: (coalesce("C", 0.1))
+  key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.10000000149011612) = 0.10000000149011612
-  (C ??) == 4: coalesce("C", -3.4028234663852886E+38) = -3.4028234663852886E+38
-  (C ??) == 5: coalesce("C", 3.4028234663852886E+38) = 3.4028234663852886E+38
-  (C ??) == 6: coalesce("C", 1.401298464324817E-45) = 1.401298464324817E-45
-  (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
-  (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
-  (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ??) == 3: coalesce("C", 0.1) = 0.1
+  (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -685,48 +805,84 @@ numeric(10,2) Double
   C == 1: "C" = 0.0
   C == 2: "C" = -5.5
   C == 3: "C" = 0.1
-  C == 4: "C" = -179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  C == 5: "C" = 179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  C == 6: "C" = 0.0
-  C == 7: "C" = NaN
-  C == 8: "C" = Infinity
-  C == 9: "C" = -Infinity
+  C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
   member == 3: "M" = 0.1
-  member == 4: "M" = -1.7976931348623157E+308
-  member == 5: "M" = 1.7976931348623157E+308
-  member == 6: "M" = 5E-324
-  member == 7: "M" = 'NaN'
-  member == 8: "M" = 'Infinity'
-  member == 9: "M" = '-Infinity'
+  member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0.0
   N != 2: "N" <> -5.5
   N != 3: "N" <> 0.1
-  N != 4: "N" <> -179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  N != 5: "N" <> 179769313486232000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0
-  N != 6: "N" <> 0.0
-  N != 7: "N" <> NaN
-  N != 8: "N" <> Infinity
-  N != 9: "N" <> -Infinity
+  N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
   key C ?? 3: (coalesce("C", 0.1))
-  key C ?? 4: (coalesce("C", -1.7976931348623157E+308))
-  key C ?? 5: (coalesce("C", 1.7976931348623157E+308))
-  key C ?? 6: (coalesce("C", 5E-324))
-  key C ?? 7: (coalesce("C", 'NaN'))
-  key C ?? 8: (coalesce("C", 'Infinity'))
-  key C ?? 9: (coalesce("C", '-Infinity'))
+  key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
   (C ??) == 3: coalesce("C", 0.1) = 0.1
-  (C ??) == 4: coalesce("C", -1.7976931348623157E+308) = -1.7976931348623157E+308
-  (C ??) == 5: coalesce("C", 1.7976931348623157E+308) = 1.7976931348623157E+308
-  (C ??) == 6: coalesce("C", 5E-324) = 5E-324
-  (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
-  (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
-  (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -901,14 +1057,14 @@ money Decimal
   C == 7: "C" = 92233720368547758.07::money
   C == 8: "C" = (-92233720368547758.08)::money
   C == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
-  member == 1: "M" = 0
-  member == 2: "M" = -5.5
-  member == 3: "M" = 5.5
+  member == 1: "M" = 0.0::money
+  member == 2: "M" = (-5.5)::money
+  member == 3: "M" = 5.5::money
   member == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  member == 5: "M" = 1.23
+  member == 5: "M" = 1.23::money
   member == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  member == 7: "M" = 92233720368547758.07
-  member == 8: "M" = -92233720368547758.08
+  member == 7: "M" = 92233720368547758.07::money
+  member == 8: "M" = (-92233720368547758.08)::money
   member == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   C != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -937,23 +1093,23 @@ money Decimal
   member > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member > 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
-  key C ?? 1: (coalesce("C", 0.0))
-  key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 5.5))
+  key C ?? 1: (coalesce("C", 0.0::money))
+  key C ?? 2: (coalesce("C", (-5.5)::money))
+  key C ?? 3: (coalesce("C", 5.5::money))
   key C ?? 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  key C ?? 5: (coalesce("C", 1.23))
+  key C ?? 5: (coalesce("C", 1.23::money))
   key C ?? 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  key C ?? 7: (coalesce("C", 92233720368547758.07))
-  key C ?? 8: (coalesce("C", -92233720368547758.08))
+  key C ?? 7: (coalesce("C", 92233720368547758.07::money))
+  key C ?? 8: (coalesce("C", (-92233720368547758.08)::money))
   key C ?? 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
-  (C ??) == 1: coalesce("C", 0.0) = 0.0
-  (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 5.5) = 5.5
+  (C ??) == 1: coalesce("C", 0.0::money) = 0.0::money
+  (C ??) == 2: coalesce("C", (-5.5)::money) = (-5.5)::money
+  (C ??) == 3: coalesce("C", 5.5::money) = 5.5::money
   (C ??) == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  (C ??) == 5: coalesce("C", 1.23) = 1.23
+  (C ??) == 5: coalesce("C", 1.23::money) = 1.23::money
   (C ??) == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
-  (C ??) == 7: coalesce("C", 92233720368547758.07) = 92233720368547758.07
-  (C ??) == 8: coalesce("C", -92233720368547758.08) = -92233720368547758.08
+  (C ??) == 7: coalesce("C", 92233720368547758.07::money) = 92233720368547758.07::money
+  (C ??) == 8: coalesce("C", (-92233720368547758.08)::money) = (-92233720368547758.08)::money
   (C ??) == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -1019,35 +1175,35 @@ text String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -1112,35 +1268,35 @@ character varying String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -1205,7 +1361,7 @@ character varying(50) String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   C == 9: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1214,7 +1370,7 @@ character varying(50) String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   member == 9: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1223,7 +1379,7 @@ character varying(50) String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   N != 9: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1232,7 +1388,7 @@ character varying(50) String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
   key C ?? 9: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
@@ -1241,7 +1397,7 @@ character varying(50) String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1308,7 +1464,7 @@ character(5) String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'abcde'
   C == 9: "C" = 'abcdef'
@@ -1317,7 +1473,7 @@ character(5) String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'abcde'
   member == 9: "M" = 'abcdef'
@@ -1326,7 +1482,7 @@ character(5) String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'abcde'
   N != 9: "N" <> 'abcdef'
@@ -1335,7 +1491,7 @@ character(5) String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'abcde'))
   key C ?? 9: (coalesce("C", 'abcdef'))
@@ -1344,7 +1500,7 @@ character(5) String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'abcde') = 'abcde'
   (C ??) == 9: coalesce("C", 'abcdef') = 'abcdef'
@@ -1411,7 +1567,7 @@ name String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -1420,7 +1576,7 @@ name String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -1430,7 +1586,7 @@ name String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -1440,7 +1596,7 @@ name String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
   key C ?? 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -1449,7 +1605,7 @@ name String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
@@ -1516,35 +1672,35 @@ citext String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -2447,15 +2603,15 @@ json JsonDocument
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{"a":1}'
   C == 2: "C" = '1'
-  C == 3: "C" = '"it\\u0027s"'
+  C == 3: "C" = E'"it\\\\u0027s"'
   C == 4: "C" = '[1,null]'
   member == 1: "M" = '{"a":1}'
   member == 2: "M" = '1'
-  member == 3: "M" = '"it\\u0027s"'
+  member == 3: "M" = E'"it\\\\u0027s"'
   member == 4: "M" = '[1,null]'
   N != 1: "N" <> '{"a":1}'
   N != 2: "N" <> '1'
-  N != 3: "N" <> '"it\\u0027s"'
+  N != 3: "N" <> E'"it\\\\u0027s"'
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
@@ -2605,15 +2761,15 @@ jsonb JsonDocument
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{"a":1}'
   C == 2: "C" = '1'
-  C == 3: "C" = '"it\\u0027s"'
+  C == 3: "C" = E'"it\\\\u0027s"'
   C == 4: "C" = '[1,null]'
   member == 1: "M" = '{"a":1}'
   member == 2: "M" = '1'
-  member == 3: "M" = '"it\\u0027s"'
+  member == 3: "M" = E'"it\\\\u0027s"'
   member == 4: "M" = '[1,null]'
   N != 1: "N" <> '{"a":1}'
   N != 2: "N" <> '1'
-  N != 3: "N" <> '"it\\u0027s"'
+  N != 3: "N" <> E'"it\\\\u0027s"'
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
@@ -3463,19 +3619,19 @@ xid UInt32
   values: 1 = 0 | 2 = 5 | 3 = 4294967295
   C == 1: "C" = 0
   C == 2: "C" = 5
-  C == 3: "C" = 4294967295
+  C == 3: "C" = '4294967295'::xid
   member == 1: "M" = 0
   member == 2: "M" = 5
-  member == 3: "M" = 4294967295
+  member == 3: "M" = '4294967295'::xid
   N != 1: "N" <> 0
   N != 2: "N" <> 5
-  N != 3: "N" <> 4294967295
-  key C ?? 1: (coalesce("C", 0))
-  key C ?? 2: (coalesce("C", 5))
-  key C ?? 3: (coalesce("C", 4294967295))
-  (C ??) == 1: coalesce("C", 0) = 0
-  (C ??) == 2: coalesce("C", 5) = 5
-  (C ??) == 3: coalesce("C", 4294967295) = 4294967295
+  N != 3: "N" <> '4294967295'::xid
+  key C ?? 1: (coalesce("C", '0'::xid))
+  key C ?? 2: (coalesce("C", '5'::xid))
+  key C ?? 3: (coalesce("C", '4294967295'::xid))
+  (C ??) == 1: coalesce("C", '0'::xid) = 0
+  (C ??) == 2: coalesce("C", '5'::xid) = 5
+  (C ??) == 3: coalesce("C", '4294967295'::xid) = '4294967295'::xid
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '4294967295z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3522,21 +3678,21 @@ xid UInt32
   "1" + (N + text) ==: (('1' || "N") || "Text") = '14294967295z'
 xid8 UInt64
   values: 1 = 0 | 2 = 5 | 3 = 18446744073709551615
-  C == 1: "C" = 0
-  C == 2: "C" = 5
-  C == 3: "C" = 18446744073709551615
-  member == 1: "M" = 0
-  member == 2: "M" = 5
-  member == 3: "M" = 18446744073709551615
-  N != 1: "N" <> 0
-  N != 2: "N" <> 5
-  N != 3: "N" <> 18446744073709551615
-  key C ?? 1: (coalesce("C", 0.0))
-  key C ?? 2: (coalesce("C", 5.0))
-  key C ?? 3: (coalesce("C", 18446744073709551615.0))
-  (C ??) == 1: coalesce("C", 0.0) = 0.0
-  (C ??) == 2: coalesce("C", 5.0) = 5.0
-  (C ??) == 3: coalesce("C", 18446744073709551615.0) = 18446744073709551615.0
+  C == 1: "C" = '0'::xid8
+  C == 2: "C" = '5'::xid8
+  C == 3: "C" = '18446744073709551615'::xid8
+  member == 1: "M" = '0'::xid8
+  member == 2: "M" = '5'::xid8
+  member == 3: "M" = '18446744073709551615'::xid8
+  N != 1: "N" <> '0'::xid8
+  N != 2: "N" <> '5'::xid8
+  N != 3: "N" <> '18446744073709551615'::xid8
+  key C ?? 1: (coalesce("C", '0'::xid8))
+  key C ?? 2: (coalesce("C", '5'::xid8))
+  key C ?? 3: (coalesce("C", '18446744073709551615'::xid8))
+  (C ??) == 1: coalesce("C", '0'::xid8) = '0'::xid8
+  (C ??) == 2: coalesce("C", '5'::xid8) = '5'::xid8
+  (C ??) == 3: coalesce("C", '18446744073709551615'::xid8) = '18446744073709551615'::xid8
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '18446744073709551615z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3583,21 +3739,21 @@ xid8 UInt64
   "1" + (N + text) ==: (('1' || "N") || "Text") = '118446744073709551615z'
 cid UInt32
   values: 1 = 0 | 2 = 5 | 3 = 4294967295
-  C == 1: "C" = 0
-  C == 2: "C" = 5
-  C == 3: "C" = 4294967295
-  member == 1: "M" = 0
-  member == 2: "M" = 5
-  member == 3: "M" = 4294967295
-  N != 1: "N" <> 0
-  N != 2: "N" <> 5
-  N != 3: "N" <> 4294967295
-  key C ?? 1: (coalesce("C", 0))
-  key C ?? 2: (coalesce("C", 5))
-  key C ?? 3: (coalesce("C", 4294967295))
-  (C ??) == 1: coalesce("C", 0) = 0
-  (C ??) == 2: coalesce("C", 5) = 5
-  (C ??) == 3: coalesce("C", 4294967295) = 4294967295
+  C == 1: "C" = '0'::cid
+  C == 2: "C" = '5'::cid
+  C == 3: "C" = '4294967295'::cid
+  member == 1: "M" = '0'::cid
+  member == 2: "M" = '5'::cid
+  member == 3: "M" = '4294967295'::cid
+  N != 1: "N" <> '0'::cid
+  N != 2: "N" <> '5'::cid
+  N != 3: "N" <> '4294967295'::cid
+  key C ?? 1: (coalesce("C", '0'::cid))
+  key C ?? 2: (coalesce("C", '5'::cid))
+  key C ?? 3: (coalesce("C", '4294967295'::cid))
+  (C ??) == 1: coalesce("C", '0'::cid) = '0'::cid
+  (C ??) == 2: coalesce("C", '5'::cid) = '5'::cid
+  (C ??) == 3: coalesce("C", '4294967295'::cid) = '4294967295'::cid
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '4294967295z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -4543,13 +4699,13 @@ hstore Dictionary<String, String>
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = HSTORE ''
   C == 2: "C" = HSTORE '"a"=>"1","b"=>"it''s"'
-  C == 3: "C" = HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  C == 3: "C" = HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   member == 1: "M" = HSTORE ''
   member == 2: "M" = HSTORE '"a"=>"1","b"=>"it''s"'
-  member == 3: "M" = HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  member == 3: "M" = HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   N != 1: "N" <> HSTORE ''
   N != 2: "N" <> HSTORE '"a"=>"1","b"=>"it''s"'
-  N != 3: "N" <> HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  N != 3: "N" <> HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -5023,35 +5179,35 @@ note String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'

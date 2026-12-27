@@ -219,6 +219,9 @@ internal sealed class PgHostileGrid : HostileGrid
     {
         private readonly string _name = $"sk_{Guid.NewGuid():N}";
 
+        // A backslash in a plain literal is an escape there (#737).
+        public IReadOnlyList<(string Setting, IHostileDatabase Database)> Otherwise => [("standard_conforming_strings off", new Session(this, ConnectionString + ";Options=-c standard_conforming_strings=off"))];
+
         public Database()
         {
             using var server = PostgresServer.Open();
@@ -230,9 +233,11 @@ internal sealed class PgHostileGrid : HostileGrid
 
         public void Empty() => Run("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
 
-        public void Run(string script)
+        public void Run(string script) => Run(script, ConnectionString);
+
+        private static void Run(string script, string session)
         {
-            using var connection = new NpgsqlConnection(ConnectionString);
+            using var connection = new NpgsqlConnection(session);
             connection.Open();
             connection.Execute(script.TrimStart('\uFEFF'));
         }
@@ -254,9 +259,25 @@ internal sealed class PgHostileGrid : HostileGrid
 
         public void Dispose()
         {
-            NpgsqlConnection.ClearPool(new NpgsqlConnection(ConnectionString));
+            foreach (var session in (string[])[ConnectionString, Otherwise[0].Database.ConnectionString]) NpgsqlConnection.ClearPool(new NpgsqlConnection(session));
             using var server = PostgresServer.Open();
             server.Execute($"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)");
+        }
+
+        private sealed class Session(Database database, string connection) : IHostileDatabase
+        {
+            public string ConnectionString => connection;
+
+            public void Empty() => database.Empty();
+
+            public void Run(string script) => Database.Run(script, connection);
+
+            public string Catalog() => database.Catalog();
+
+            // The database is the outer one's to drop.
+            public void Dispose()
+            {
+            }
         }
     }
 }

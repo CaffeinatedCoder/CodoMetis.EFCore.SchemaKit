@@ -31,6 +31,10 @@ public sealed class Cabin : ILabelled
     public NpgsqlCircle[] Zones { get; set; } = [];
     public NpgsqlPath Route { get; set; } = new(new NpgsqlPoint(0, 0));
 
+    /// <summary>In a numeric.</summary>
+    public double Ratio { get; set; }
+    public double? Share { get; set; }
+
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
 
@@ -55,7 +59,9 @@ public sealed class WaysOutTests
         cabin.Property(x => x.At).HasColumnType("time");
         cabin.Property(x => x.Day).HasColumnType("date");
         cabin.Property(x => x.Hour).HasColumnType("timetz");
-        modelBuilder.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp without time zone");
+        cabin.Property(x => x.Closed).HasColumnType("timestamp without time zone");
+        cabin.Property(x => x.Ratio).HasColumnType("numeric");
+        cabin.Property(x => x.Share).HasColumnType("numeric");
     }
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
@@ -85,6 +91,8 @@ public sealed class WaysOutTests
     private static readonly Action<ModelBuilder> SameT = Declared(pg => pg.Exclusion(pg.Equal(x => x.T).Overlaps(x => x.Open), name: "ex"));
 
     private static Action<ModelBuilder> Generated(bool stored) => m => m.Entity<Cabin>().Property(x => x.Shout).HasComputedColumnSql("upper(\"T\")", stored);
+
+    private static void AsADouble(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Ratio).HasColumnType("double precision");
 
     private static void Money(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Price).HasColumnType("money");
 
@@ -124,6 +132,17 @@ public sealed class WaysOutTests
 
         // ── A value the column cannot hold ──
         Row("NoTimeOfDay", "Compare it with a value within the day", Where(x => x.At > TimeSpan.FromHours(25)), Where(x => x.At > TimeSpan.FromHours(23)), "WHERE \"At\" > TIME '23:00:00';"),
+        Row("NoNumeric", "Compare it with a number the column holds", Where(x => x.Ratio < double.PositiveInfinity), Where(x => x.Ratio < 1e6), "WHERE \"Ratio\" < 1000000.0;"),
+        Row("NoNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio != double.NaN),
+            Both(Where(x => x.Ratio != double.NaN), AsADouble), "WHERE \"Ratio\" <> 'NaN';"),
+        Row("CutByNumeric", "Compare it with", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 0), "WHERE \"Ratio\" > 0.0;"),
+        Row("CutByNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio > double.Epsilon),
+            Both(Where(x => x.Ratio > double.Epsilon), AsADouble), "WHERE \"Ratio\" > 4.9406564584124654E-324;"),
+        Row("TwoNumbers", "Make the property a decimal in C#", Where(x => x.Ratio == 0.1), Where(x => x.Price == 0.1m), "WHERE \"Price\" = 0.1;"),
+        Row("TwoNumbers", "read the column as a floating-point number in SQL written by hand", Where(x => x.Ratio == 0.1), Where(x => Sql.Raw<bool>("{Ratio}::double precision = 0.1")),
+            "WHERE \"Ratio\"::double precision = 0.1;"),
+        Row("TwoNumbers", "for a key with a fallback", Declared(pg => pg.Unique(x => x.Share ?? 0.1, name: "ix")), Declared(pg => pg.Unique(x => Sql.Raw<double>("coalesce({Share}::double precision, 0.1)"), name: "ix")),
+            "((coalesce(\"Share\"::double precision, 0.1)));"),
         Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE \"Day\" = DATE '2026-01-02';"),
         Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE \"Day\" <= DATE '2026-01-02';"),
         Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE \"Day\" > DATE '2026-01-02';"),

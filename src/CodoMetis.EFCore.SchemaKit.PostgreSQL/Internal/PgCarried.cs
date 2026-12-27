@@ -12,7 +12,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// U+2028 and U+2029, which EF Core leaves in the migration's code, where they end a line of C#
 /// (#541); and the text <c>$EF$</c>, between which Npgsql writes an idempotent script's block. Each
 /// is written as its code: a literal as an escape string, a name with its code points. It is the
-/// same object to the server.
+/// same object to the server. And a literal with a backslash is an escape string whatever else it
+/// holds, since what a backslash is in a plain one is a setting of the session's (#737).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,11 +32,18 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// PostgreSQL's own (#657).
 /// </para>
 /// <para>
-/// Two things stay as they are, since nothing here can say them otherwise: a quote that is never
-/// closed, and a literal behind <c>N</c>, <c>B</c> or <c>X</c>, or one of code points that states
-/// an escape character of its own. With a line break in it each is a finding of the context's own
-/// model. A backslash in a plain literal is a backslash, as <c>standard_conforming_strings</c>
-/// has it by default and as every literal Npgsql writes assumes.
+/// Two things stay as they are: a quote that is never closed, and a literal behind <c>N</c>,
+/// <c>B</c> or <c>X</c>, or one of code points that states an escape character of its own. With a
+/// line break in it each is a finding of the context's own model.
+/// </para>
+/// <para>
+/// A backslash in a plain literal is read as a backslash, as <c>standard_conforming_strings</c> has
+/// it by default and as every literal Npgsql writes assumes. In a session where that is off the
+/// server read <c>'c:\temp'</c> as <c>c:</c>, a tab and <c>emp</c>, and a guard kept another row
+/// than its lambda says. Written as <c>E'c:\\temp'</c> it is one text in every session. So is one
+/// behind <c>N</c>, which is <c>nchar</c> and a plain literal to the lexer. A dollar quote, a name
+/// and a comment have no escapes under either setting. What stands behind <c>B</c> or <c>X</c> takes
+/// no backslash, and a literal of code points is refused where the setting is off, whatever it holds.
 /// </para>
 /// </remarks>
 internal static partial class PgCarried
@@ -46,7 +54,7 @@ internal static partial class PgCarried
     private const string ScriptsTag = "$EF$";
 
     /// <summary>The statement as every way carries it. One that needs nothing is handed back as it is.</summary>
-    public static string Statement(string sql) => Holds(sql) || HoldsATerminatorWithin(sql) ? Read(sql, []) : sql;
+    public static string Statement(string sql) => Holds(sql) || HoldsATerminatorWithin(sql) || sql.Contains('\\') ? Read(sql, []) : sql;
 
     /// <summary>The quoted texts of the SQL that hold a line break and cannot be written otherwise, in order.</summary>
     public static IReadOnlyList<string> NotCarried(string sql)
@@ -163,9 +171,9 @@ internal static partial class PgCarried
                 if (literal.End < 0) { Leave(start, sql.Length); break; }
 
                 i = literal.End;
-                if (literal.Holds) Write(escapes ? OfAnEscapeString(literal.Content) : AsEscapeString(literal.Content.Replace("''", "'", StringComparison.Ordinal)));
+                if (escapes && literal.Holds) Write(OfAnEscapeString(literal.Content));
+                else if (!escapes && (literal.Holds || literal.Content.Contains('\\'))) Write(AsEscapeString(OfAPlainLiteral(literal)));
                 else text.Append(sql, start, i - start);
-
             }
             else if (IsWordStart(c))
             {
@@ -187,10 +195,13 @@ internal static partial class PgCarried
                 }
                 else if (behind == '\'' && word is "N" or "n" or "B" or "b" or "X" or "x")
                 {
-                    i = LiteralAt(sql, i, escapes: false).End;
-                    if (i < 0) { Leave(start, sql.Length); break; }
+                    var literal = LiteralAt(sql, i, escapes: false);
+                    if (literal.End < 0) { Leave(start, sql.Length); break; }
 
-                    Leave(start, i);
+                    i = literal.End;
+                    // One with a line end in it is a finding with a backslash as without.
+                    if (word is "N" or "n" && literal.Content.Contains('\\') && literal.Content.IndexOfAny(LineEnds) < 0) text.Append("nchar ").Append(AsEscapeString(OfAPlainLiteral(literal)));
+                    else Leave(start, i);
                 }
                 else
                 {
@@ -253,6 +264,8 @@ internal static partial class PgCarried
     // one without a digit is the letter.
     private static string WithItsLastEscapeInFull(string part)
         => ShortEscapeAtTheEnd().Replace(part, escape => escape.Groups["hex"] is { Success: true } hex ? hex.Length == 0 ? "x" : $@"\x0{hex.Value}" : $@"\{escape.Groups["octal"].Value.PadLeft(3, '0')}");
+
+    private static string OfAPlainLiteral(Quoted literal) => literal.Content.Replace("''", "'", StringComparison.Ordinal);
 
     private static string AsEscapeString(string text)
         => "E'" + WithoutTheTag(string.Concat(text.Select(c => c switch { '\'' => "''", '\\' => @"\\", _ => Escaped(c) ?? c.ToString() })), @"\x24") + "'";

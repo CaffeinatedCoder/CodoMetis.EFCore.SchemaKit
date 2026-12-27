@@ -1586,8 +1586,9 @@ what is still missing: `[SchemaFunction]`).
   refusal of #272 (`An_order_through_a_member_its_converter_makes_another_type_is_refused`).
   That the conversions around the member are to and from `Nullable<T>` alone is held by no
   test: the walk refuses every other conversion that is not between two numbers first.
-- **A value the translator has a literal of its own for is still the translator's to write
-  beside a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
+- **A value the translator has a literal of its own for is still the spelling's to write
+  beside a member** (`ValueOfTheModelAlone`), and the spelling is told the column's store type since #690
+  (`ColumnLiteral`, below): `x.Price.Value == 5m` is `5` beside a `numeric`, where the mapping
   writes `5.0` for the same comparison on the property, and inside an expression (#548, below). Handing every value to the mapping
   moves a condition that is stored, so the difference stays, as intended (#272): the two
   texts are one number, since the resolver's walk refuses a member whose converter changes
@@ -1595,6 +1596,36 @@ what is still missing: `[SchemaFunction]`).
   `A_value_the_translator_writes_is_written_through_a_member_as_before` holds the stored text
   for a string, a boolean, a decimal, a double and a float, beside what EF Core writes on the
   property: it fails when either moves.
+- **A value beside a column is written as a value of the column's type, on every route** (#690, #697, #701, decided
+  by the maintainer on 2026-12-26, rule 2 of #691). `SqlSpelling.ColumnLiteral` has the last word on the
+  mapping's literal and on the spelling's own: beside a member (`BesideTheColumn`), in a `??` and beside one, where
+  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A
+  spelling that says nothing keeps its text, which `ColumnLiteralTests` of the second provider holds. It is not asked inside a
+  concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518). `ColumnLiteralRouteTests` holds that, the
+  finite `float`, the `char` and the check of the value's C# type.
+- **PostgreSQL's has three such types** (`InTheColumnsType`). An amount is `5.5::money`; a number beside an `xid8` and a `cid` is
+  `'5'::xid8`; and beside an `xid` only what no integer holds is `'4294967295'::xid`, since `"Version" = 5` applied
+  before and serves EF Core's query, which a cast would not
+  (`An_index_over_a_transactions_id_holds_the_rows_its_lambda_is_true_of`). In a `??` over an xid every number is cast,
+  by `Coalesce`: the two types have an operator and no common type. A `cid` has an `=` and no `<>`, so `!=` over one
+  stays the server's to reject, as an order over either is
+  (`An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject`, #560). An array is written by its elements
+  (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
+- **A `double` or a `float` beside a `numeric` is refused where no literal is right for every row** (#697, decided by the maintainer on
+  2026-12-27; `PgNumericLiterals`). `HasData`, a default and Npgsql before .NET 11 save 0.1 as
+  `0.1`, Npgsql on .NET 11 as `0.1000000000000000055511151231` (`decimal.CreateChecked` changed), and C# reads both as 0.1
+  (`Rows_hold_two_numbers_for_one_and_the_comparison_by_hand_finds_both`). A value the two are one number for keeps its text. One whose
+  short digits are another value to C#, 1.0 / 3 or 2^53, is written as the exact number, which is right for every row
+  (`A_row_with_fifteen_digits_of_another_number_is_no_row_of_the_lambda`). Both forms are
+  worked out in whole numbers and never by `decimal.CreateChecked`, whose answer is the runtime's. Refused too is what no row holds: NaN, the
+  infinities, what a `decimal` has no room for, and `5E-324`, saved as 0.
+- **Under a scale the question is which numbers the column has for the value.** One, 0.10 for 0.1: that is the literal, and a `float`'s
+  digits as a `double`, which are another number, go. None, 2.675 under `numeric(10,2)`: any literal between the same two numbers of the
+  column is right, so the text stays where it is one and is the shortest digits otherwise. Several, since the scale keeps more digits than the value
+  has: refused where the two forms differ and C# reads both as the value. `Every_literal_compares_as_CSharp_does_with_the_numbers_a_column_holds` asks it of 60,000 values.
+- **SQL Server's writes a text of ASCII beside a `varchar` or a `char` without its `N`** (#690): a filter takes no
+  constant that ranks above the column (Msg 10611). Any other text keeps it and is rejected, since without it a letter is what the
+  database's code page has for it, and a rejected statement would be a silent one (`Any_other_text_keeps_the_N`).
 - **EF Core has no query for a member of a converted property,** so the oracle for such a row
   is the query for the same comparison on the property, `x.Rank == new VoucherRank(…)`, which
   is the query a consumer writes. `Each_is_what_EF_Core_writes_for_the_comparison_on_the_property`
@@ -1882,7 +1913,9 @@ what is still missing: `[SchemaFunction]`).
   `tsquery`, an `hstore`, a `JsonDocument` and a `JsonElement` among the first two operands, beside a literal, which took its type. A
   member of a document too, by `MemberStoreType`, and one stated `json` as a `jsonb`, since `->` makes one of it. Beside a string
   stored as `jsonb`, or a member read as one, a `JsonElement` alone is cast, as the query casts it; a `JsonDocument` is not, and the
-  key is the query's (#688, `A_JsonDocument_beside_a_jsonb_is_what_the_query_has`). In a condition they are refused (#518).
+  key is the query's (#688, `A_JsonDocument_beside_a_jsonb_is_what_the_query_has`). So is a `Vector` or a `HalfVector` beside a
+  string stored as one: the query merges the two, and a cast there served no query (#740, decided by the maintainer on 2026-12-27,
+  `Beside_a_string_of_its_type_the_index_serves_the_query_EF_Core_writes` of the pgvector satellite). In a condition they are refused (#518).
   **Only a key that did not hold its lambda's text, or was rejected, may move, and none from rejected to silent.** So three things are left:
   what stands beside a text column, a `byte[]`'s four forms among them; bits beside a literal of their two digits, and a `bytea`, an
   `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
@@ -3423,6 +3456,21 @@ what is still missing).
   too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
   model (`A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object`). Every other
   statement is the text it was, but for one thing it takes out.
+- **A plain literal with a backslash is an escape string too, `E'c:\\temp'`, by the same pass** (#737,
+  decided by the maintainer on 2026-12-27). In a session with `standard_conforming_strings` off the server
+  reads a tab in `'c:\temp'`, so a guard kept other rows than its lambda, in a migration that applied. The
+  text is read as the default has it, SQL written by hand and a 5.x replay included, and written so that no
+  setting reads it otherwise; one behind `N` is `nchar E'…'`, which is what the lexer makes of it. Left as they
+  are, since nothing there is read by the setting: an escape string, a dollar quote, a name, a comment, and the
+  digits behind `B` and `X`, of which a backslash is none. A literal of code points, `U&'…'`, is refused by the
+  server where the setting is off, whatever it holds (0A000). Nothing stored moved and no line of the golden
+  corpus: `ValueGrid.txt` has the texts that did
+  (`A_text_with_a_backslash_is_an_escape_string_in_every_kind_of_object_and_no_migration`). The server's word,
+  with the setting on and off, is `Every_path_builds_the_object_a_backslash_means_also_where_a_session_takes_it_for_an_escape`,
+  `A_text_with_a_backslash_guards_after_every_way` and `Every_two_texts_mean_the_same_to_the_server_as_they_are_carried`,
+  and `HostileTextTests` applies every text in every slot in a session of the other kind as well
+  (`IHostileDatabase.Otherwise`). SQL Server's literals have no escapes and no such setting; what it does with a
+  backslash ahead of a line break is `SK3005` (#540).
 - **A `;` that only blanks and comments part from the next one, or from a closing parenthesis, is
   taken out by the same pass** (#657). The kernel leaves one of SQL written by hand where its readings do
   not agree, `'c:\'; -- it's the root` or `$$a -- b$$; -- c`, and the statement's own behind the comment's
@@ -3441,7 +3489,7 @@ what is still missing).
 - **`SK4001`, `LineBreakInQuotes`, is what is left:** a line break inside a quote nothing here
   writes otherwise, which only SQL written by hand has: a literal behind `N`, `B` or `X` or with
   `UESCAPE`, and a quote that never closes. A backslash ahead of a quote ends no reading: it is read
-  as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes.
+  as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes (#737, above).
   `UESCAPE` is looked for past comments, as the server does. U+0085, U+2028 and U+2029 in such a quote
   are the same finding with a reason of their own, that the migration does not compile
   (`A_character_that_no_migration_carries_is_refused_for_that_reason`).
