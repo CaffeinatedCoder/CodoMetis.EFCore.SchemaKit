@@ -37,6 +37,13 @@ Work is tracked as labelled issues. Open the issue before the work.
 | `stacked` | A PR whose base is another open PR |
 | `epic`, `roadmap` | A release or theme, and the pinned issue that lists them |
 
+Before you file a finding, ask EF Core's own query over the same rows, with the value as a
+constant and as a variable. It answers as C# does and the object does not: `bug`, and `silent`
+where the migration applies. It answers as the object does: `documentation`, and a point on the
+[page of differences](docs/where-the-database-answers-otherwise.md) with its row. EF Core has no
+query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
+`silent`. [CLAUDE.md](CLAUDE.md#what-counts-as-correct) says what the issue has to hold.
+
 A release is an `epic` with a milestone of the same version. Its work is attached as sub-issues
 and carries the milestone.
 

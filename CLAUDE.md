@@ -4998,6 +4998,26 @@ SQL, and the removal of each registration in turn from a packed consumer.
 
 A guard is not done until it has been shown to fail without what it guards.
 
+- **EF Core's own query says whether a finding is a defect** (#715, points 4 to 7; #729; decided by the
+  maintainer on 2026-12-27). A lambda whose parts are measured means what C# says. Everything else means what
+  the same lambda means in an EF Core query on that database. So before a finding is filed, or called silent,
+  the query is asked: `Where(lambda)`, or for a key the query that orders or filters by it, over the same rows
+  in the same database, once with the value as a constant and once as a variable. It is judged by its rows,
+  never by its text. The answer sorts the finding:
+  (a) the query answers as C# does and the object does not: `bug`, with `silent` where the migration applies,
+  and it is fixed or refused;
+  (b) the query answers as the object does: `documentation`, neither `bug` nor `silent`. It gets a point on
+  `docs/where-the-database-answers-otherwise.md` with its row. The issue says whether an enforcing object lets
+  rows through and how likely a consumer writes it, which decide whether it is refused by default;
+  (c) EF Core has no query for it, or the query throws: `bug`, and the proposal is a refusal;
+  (d) the server rejects the statement: `bug` without `silent`.
+  Only (a) changes what is written; no text is invented for a (b) or a (c).
+- **An issue for a finding names where it belongs.** It names its group in part 3 of
+  `design/coverage-inventory.md`, or says that the inventory lacks the dimension. A value or an operand beside
+  a column whose pair of store type and C# type no grid measures is #715's and gets no issue of its own. The
+  issue has the declaration, the rows, what C#, the object and EF Core's query in both forms answer, which of
+  (a) to (d) it is, the group and the servers. One that was only read has `question` beside its labels.
+
 ## Upstream pins
 
 Npgsql EF 11.0.0 depends on EF Core `[11.0.0, 12.0.0)`, and the three packages reference their

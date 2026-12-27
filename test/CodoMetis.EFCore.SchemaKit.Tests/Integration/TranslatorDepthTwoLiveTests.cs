@@ -26,8 +26,8 @@ public sealed partial class TranslatorDepthTwoLiveTests
     /// The compiled lambda of every row of the sweep over a hundred rows, against the stored text on
     /// the server (issues 549, 550 and 518): a condition is true of the rows its lambda is true of,
     /// and a key has the lambda's value. The rows hold none of what PostgreSQL reads otherwise than
-    /// C# whatever is written, a no-break space, a letter outside ASCII: each of those is a record of
-    /// <c>LambdaOverARowLiveTests</c>.
+    /// C# whatever is written: a no-break space, a letter outside ASCII, whose case the locale of the
+    /// database decides. Each of those is a record of <c>LambdaOverARowLiveTests</c>.
     /// </summary>
     [TestMethod]
     public void Every_lambda_of_the_sweep_answers_over_a_row_as_its_text_does_on_the_server()
