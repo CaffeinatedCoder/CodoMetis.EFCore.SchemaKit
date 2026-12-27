@@ -31,26 +31,30 @@ public sealed class ValueGridTests
         new("a plain number beside a transaction's id", "#701", (cell, column, _) => column.Store is "xid" or "xid8" or "cid" && cell.Code is "42883" or "42804" or "42846"),
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
         new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.TakesMore),
-        new("the type has an equality of its own", "#702", (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
-        new("one moment in two time zones is two times of day", "#702", (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
+        new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
+        new("a jsonpath is read back with quotes around its names", Page, (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
+        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
         new("a NaN is equal to itself and above every number", Page, (cell, column, value) => (column.Store is "real" or "double precision" || IsFloatInNumeric(column)) && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
         new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Operator is "<" or ">" && cell.Rows is { Found.Count: > 0 }),
 
         // The column beside another operand.
-        new("the blanks behind a character(n) are lost", "#702", (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.Rows is { Found.Count: > 0, Wanted.Count: 0 }),
+        new("the blanks behind a character(n) are lost", Page, (cell, column, _) => column.Store is "character(5)" && cell.IsJoined && cell.Rows is { Found.Count: > 0, Wanted.Count: 0 }),
         // What #673 leaves to the server: a type the package does not know, and a number in front of an ltree, which would be joined with a dot.
         new("a string of a type of one's own, or an ltree behind a number", "#673", (cell, column, _) => cell.IsJoined && (IsOnesOwn(column) && (cell.Code is "42883" || cell.Code is "22P02" && IsNullable(cell)) || column.Store is "ltree" && cell.Place.Contains("number + ", StringComparison.Ordinal) && cell.Code is "42883")),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
         new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => HasItsOwnOperator(column) && cell.IsKey && cell.IsJoined && (cell.Code is "22P02" or "42883" or "42601" || cell.Word.EndsWith("and no text", StringComparison.Ordinal) || column.Clr == typeof(JsonElement) && cell.IsSilent && !IsNullable(cell) && cell.Place.Contains("\"1\"", StringComparison.Ordinal))),
-        new("a key whose query EF Core writes otherwise", "#706", (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
+        new("a key whose query EF Core writes otherwise", PackagePage, (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
     ];
 
     /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
     private const string Page = "docs/where-the-database-answers-otherwise.md";
+
+    /// <summary>What the package's page says of such a key: it is the text C# makes, and serves no query (#706, <c>ConcatenationStoreTypeLiveTests</c>).</summary>
+    private const string PackagePage = "src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md";
 
     private static object? ValueOf(ValueGrid.Column column, int row) => row <= column.Values.Count ? column.Values[row - 1] : null;
 
@@ -93,9 +97,9 @@ public sealed class ValueGridTests
 
     private static bool HasNoEquality(string store) => store is "json" or "json[]" or "xml" or "jsonpath" or "lquery" or "ltxtquery" or "point" or "line" or "box" or "path" or "polygon" or "point[]" or "pair";
 
-    // A jsonb without its blanks, a jsonpath with its quotes, a citext, a character(n) with blanks behind, an address of six bytes in eight, a range of days or integers, which ends before its end, and a multirange, whose ranges are one where they meet.
+    // A jsonb without its blanks, a citext, a character(n) with blanks behind, an address of six bytes in eight, a range of days or integers, which ends before its end, and a multirange, whose ranges are one where they meet.
     private static bool HasItsOwnEquality(ValueGrid.Column column)
-        => column.Store is "jsonb" or "jsonpath" or "citext" or "citext[]" or "character(5)" or "macaddr8" or "int4range" or "int8range" or "daterange" or "daterange[]" or "int4multirange" or "int8multirange" or "datemultirange" or "nummultirange" or "tsmultirange" or "tstzmultirange";
+        => column.Store is "jsonb" or "citext" or "citext[]" or "character(5)" or "macaddr8" or "int4range" or "int8range" or "daterange" or "daterange[]" or "int4multirange" or "int8multirange" or "datemultirange" or "nummultirange" or "tsmultirange" or "tstzmultirange";
 
     // The day of a moment or its time, a microsecond, a cent and the 63 bytes of a name.
     private static bool IsCut(ValueGrid.Column column, object? value) => value switch
