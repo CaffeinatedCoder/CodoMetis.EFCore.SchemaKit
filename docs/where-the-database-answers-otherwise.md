@@ -62,7 +62,7 @@ true for.
 
 ## On SQL Server
 
-The condition of an index can only compare a column with a value, so the first four points are the ones
+The condition of an index can only compare a column with a value, so the first five points are the ones
 you meet there. The others matter if you write a package of your own that uses
 `SqlServerSchema.Spelling`.
 
@@ -71,6 +71,10 @@ you meet there. The others matter if you write a package of your own that uses
   apart if you need C#'s answer: `UseCollation("Latin1_General_100_CS_AS")` on the property.
 - **`==` passes over blanks at the end of a text,** under every collation. `Active` followed by a
   blank is equal to `Active`.
+- **A `varchar` holds the letters of its code page,** which comes with the collation. SQL Server stores
+  another letter for one it does not have: `ł` is `l` under the default collation. In your condition it
+  does the same, so `x.Code == "ł"` is also true for `l`. Use an `nvarchar`, which is what a `string`
+  gets unless you say otherwise.
 - **`==` passes over zeros at the end of bytes.** In a `binary` or a `varbinary` column, `0x0100` is equal
   to `0x01`.
 - **`<` and `>` order a `Guid` from its last group.** C# compares the first group first. So
@@ -107,11 +111,35 @@ is rejected with a message that says how:
   `x.Code + x.Papers.Slip == "…"`. PostgreSQL reads it as JSON, with quotes around the text. Your model
   fails to build (`NotSupportedException`). Read the member as a text:
   `x.Code + Sql.Raw<string>("{Papers} ->> 'Slip'") == "…"`. A cast to `text` keeps the quotes.
+- **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
+  be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
+  the column holds of the value and how to keep the rows you mean. For the rows before that noon, for
+  example, compare with 2 January by `<=`, and for the rows from that noon on, by `>`.
+  On PostgreSQL this happens for a time beside a `date`, for a fraction finer than a microsecond, for a
+  third decimal of `money`, and for a text longer than 63 bytes beside a `name`. On SQL Server it
+  happens for a time beside a `date`, for a fraction a `datetime` rounds, for seconds beside a
+  `smalldatetime`, and for more digits than a `datetime2(3)`, `datetimeoffset(3)` or `time(3)` has.
+  Two values you may use on purpose are among them: `TimeOnly.MaxValue` beside PostgreSQL's `time`,
+  and `DateTime.MaxValue` beside SQL Server's `date`. A member of a JSON document is not judged: a condition
+  with that noon beside a member you gave the type `date` is about the whole day
+  ([#726](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/726)).
+- **A value your column cannot hold,** such as `DateTime.MinValue` beside SQL Server's `datetime`, which
+  begins in 1753, 25 hours beside a `time`, or a `DateTimeOffset` with a date beside PostgreSQL's
+  `timetz`. Your model fails to build in the same way. So does a `double` nearer to zero than
+  `2.2250738585072014E-308` on SQL Server, which reads such a number as 0.
+- **A `circle`, a `box` or a `path` compared with a value on PostgreSQL.** `==` would compare the area
+  of two circles or boxes, and the number of points of two paths. Your model fails to build
+  (`NotSupportedException`). For a circle and a box, write PostgreSQL's operator for the same shape as
+  SQL: `Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")`. A path has no such operator, so write what you
+  need to know about it, for example `Sql.Raw<bool>("npoints({Route}) = 2")`. Two such columns compared with
+  each other are not rejected and have the same `=`.
 - **A property that can be null, passed to `Replace`.** The result would be null in the database. Your
   build fails (`SK2017`).
 - **A property with a value converter inside an expression.** The database would compute with what is
   stored. Your model fails to build (`NotSupportedException`).
 
 Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
-`LambdaOverARowLiveTests`, and `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
-`vector`, `halfvec` and a domain over one, and `OwnOperatorKeyLiveTests` for a member stated `json`.
+`LambdaOverARowLiveTests`, `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
+`vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`, and
+`CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
+cannot hold.

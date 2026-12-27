@@ -42,6 +42,9 @@ public sealed class ColumnLiteralTests
         public Order Order { get; set; }
         public bool Late { get; set; }
         public bool? Lost { get; set; }
+        public string? Label { get; set; }
+        public string? Other { get; set; }
+        public string Tag { get; set; } = "";
         public SlotDoc Doc { get; set; } = new();
     }
 
@@ -75,6 +78,9 @@ public sealed class ColumnLiteralTests
         slots.Property(x => x.Order).HasConversion(v => v.Value, v => new Order(v));
         slots.Property(x => x.Late).HasConversion(v => v ? 1 : -1, v => v == 1);
         slots.Property(x => x.Lost).HasConversion<int>();
+        slots.Property(x => x.Label).HasColumnType("varchar(20)");
+        slots.Property(x => x.Other).HasColumnType("VARCHAR(20)");
+        slots.Property(x => x.Tag).HasColumnType("varchar(50)");
     }
 
     private static readonly DateOnly Day = new(2026, 1, 2);
@@ -126,6 +132,8 @@ public sealed class ColumnLiteralTests
             (x => x.Rank.Value == Kind.High, (7, "int", "7")),
             (x => x.Order == "5", (5, "int", "5")),
             (x => x.Late, (1, "int", "1")),
+            (x => x.Order.Value == 5, (5, "int", "5")),
+            (x => 5 < x.Order.Value, (5, "int", "5")),
         ];
 
         foreach (var (condition, expected) in rows)
@@ -148,5 +156,48 @@ public sealed class ColumnLiteralTests
         var spelling = new LastWord((value, storeType, _) => throw new NotSupportedException($"No {storeType} holds {value}."));
 
         Assert.AreEqual("A value compared with 'Price' on Slot cannot be written as that column stores it: No decimal(9,2) holds 7.", Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Slot>(x => x.Price == new Price(7m), WithoutTheDocument, spelling)).Message);
+    }
+
+    /// <summary>
+    /// What the spelling wrote itself is handed to it too (#690): the value beside the member a converter stores, and in and
+    /// beside a <c>??</c> whose columns have one store type. One that says nothing keeps what it wrote.
+    /// </summary>
+    [TestMethod]
+    public void A_spelling_has_the_last_word_on_its_own_literal_beside_a_member_and_beside_a_fallback()
+    {
+        var spelling = new LastWord((value, storeType, literal) => $"<{value} {storeType} {literal}>");
+        (Expression<Func<Slot, bool>> Condition, string Said, string Nothing)[] rows =
+        [
+            (x => x.Order.Value == 5, "{Order.Value} = <5 int 5>", "{Order.Value} = 5"),
+            (x => 5 < x.Order.Value, "<5 int 5> < {Order.Value}", "5 < {Order.Value}"),
+            (x => (x.Label ?? "a") == "b", "COALESCE({Label}, <a varchar(20) N'a'>) = <b varchar(20) N'b'>", "COALESCE({Label}, N'a') = N'b'"),
+            (x => (x.Label ?? x.Other ?? "a") == "b", "COALESCE({Label}, {Other}, <a varchar(20) N'a'>) = <b varchar(20) N'b'>", "COALESCE({Label}, {Other}, N'a') = N'b'"),
+        ];
+
+        foreach (var (condition, said, nothing) in rows)
+        {
+            Assert.AreEqual(said, Bound.Where(condition, WithoutTheDocument, spelling));
+            Assert.AreEqual(nothing, Bound.Where(condition, WithoutTheDocument));
+        }
+    }
+
+    /// <summary>No column says the type of an argument, of what a function makes, or of a ?? over two types, and it is not asked.</summary>
+    [TestMethod]
+    public void A_spelling_is_not_asked_where_no_one_column_says_a_type()
+    {
+        var spelling = new LastWord((_, _, literal) => $"<{literal}>");
+
+        Assert.AreEqual("LOWER({Label}) = N'a'", Bound.Where<Slot>(x => x.Label!.ToLower() == "a", WithoutTheDocument, spelling));
+        Assert.AreEqual("COALESCE({Label}, {Tag}) = N'b'", Bound.Where<Slot>(x => (x.Label ?? x.Tag) == "b", WithoutTheDocument, spelling));
+        Assert.AreEqual("COALESCE({Label}, {Other}, {Tag}) = N'b'", Bound.Where<Slot>(x => (x.Label ?? x.Other ?? x.Tag) == "b", WithoutTheDocument, spelling));
+    }
+
+    /// <summary>A refusal of a fallback names the property whose column it stands beside.</summary>
+    [TestMethod]
+    public void A_refused_fallback_names_its_property()
+    {
+        var spelling = new LastWord((value, storeType, literal) => value is "a" ? throw new NotSupportedException($"No {storeType} holds {value}.") : literal);
+
+        Assert.AreEqual("A value compared with 'Label' on Slot cannot be written as that column stores it: No varchar(20) holds a.", Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Slot>(x => (x.Label ?? "a") == "b", WithoutTheDocument, spelling)).Message);
     }
 }
