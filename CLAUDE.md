@@ -1862,7 +1862,9 @@ what is still missing: `[SchemaFunction]`).
   `tsquery`, an `hstore`, a `JsonDocument` and a `JsonElement` among the first two operands, beside a literal, which took its type. A
   member of a document too, by `MemberStoreType`, and one stated `json` as a `jsonb`, since `->` makes one of it. Beside a string
   stored as `jsonb`, or a member read as one, a `JsonElement` alone is cast, as the query casts it; a `JsonDocument` is not, and the
-  key is the query's (#688, `A_JsonDocument_beside_a_jsonb_is_what_the_query_has`). In a condition they are refused (#518).
+  key is the query's (#688, `A_JsonDocument_beside_a_jsonb_is_what_the_query_has`). So is a `Vector` or a `HalfVector` beside a
+  string stored as one: the query merges the two, and a cast there served no query (#740, decided by the maintainer on 2026-12-27,
+  `Beside_a_string_of_its_type_the_index_serves_the_query_EF_Core_writes` of the pgvector satellite). In a condition they are refused (#518).
   **Only a key that did not hold its lambda's text, or was rejected, may move, and none from rejected to silent.** So three things are left:
   what stands beside a text column, a `byte[]`'s four forms among them; bits beside a literal of their two digits, and a `bytea`, an
   `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
