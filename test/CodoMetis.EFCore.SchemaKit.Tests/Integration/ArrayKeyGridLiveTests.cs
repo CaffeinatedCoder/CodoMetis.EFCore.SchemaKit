@@ -18,10 +18,11 @@ using NpgsqlTypes;
 namespace CodoMetis.EFCore.SchemaKit.Tests.Integration;
 
 /// <summary>
-/// A key that joins an array (issue 727), beside every other operand, two, three and four in a row. PostgreSQL takes a text beside an
+/// A key that joins an array (issue 727), beside every other operand, two and three in a row, and four with a <c>string</c> or a <c>jsonb</c> in
+/// third place and the array in fourth, which are not all there are (issue 756). PostgreSQL takes a text beside an
 /// array as one more element of it, so a cast can turn what the server rejects into an index that holds no text. Whether that
-/// is right, EF Core's own query says: it has the same array, or the server rejects the key. The other way round nothing the query has is
-/// rejected.
+/// is right, EF Core's own query says: it has the same array, or the server rejects the key, or took it without that cast as well. What
+/// is rejected though the query has it is on a list.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
