@@ -7,7 +7,8 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 /// A <c>double</c> or a <c>float</c> beside a <c>numeric</c> column (#697). The column holds a decimal number, and which
 /// one it holds for 0.1 depends on what saved the row: <c>HasData</c>, a default and Npgsql before .NET 11 write the
 /// short digits, <c>0.1</c>, and Npgsql on .NET 11 the number the <c>double</c> exactly is, to the 28 digits behind the point a
-/// <c>decimal</c> has. C# reads both as 0.1. A value the two differ for is refused, since no literal is equal to both.
+/// <c>decimal</c> has. C# reads both as 0.1, and such a value is refused, since no literal is equal to both. Fifteen digits of
+/// 1.0 / 3 are another <c>double</c> to C# as well: there the second number is the literal, and right for every row.
 /// </summary>
 /// <remarks>
 /// Both forms are worked out here, in whole numbers: <c>decimal.CreateChecked</c> is what changed, and asked by it
@@ -24,19 +25,20 @@ internal static class PgNumericLiterals
     /// <param name="storeType">A <c>numeric</c>, with or without its facets.</param>
     /// <param name="scale">The digits the column keeps behind the point, or null where it keeps what it is given.</param>
     /// <param name="literal">The plain number written for the value so far.</param>
+    /// <param name="isElement">Whether the value is an element of an array, for the words of a refusal.</param>
     /// <exception cref="NotSupportedException">No row holds the value, or two rows hold two numbers for it.</exception>
-    public static string? Of(object value, string storeType, int? scale, string literal)
+    public static string? Of(object value, string storeType, int? scale, string literal, bool isElement)
     {
         var wide = value is float single ? single : (double)value;
-        if (!double.IsFinite(wide)) throw new NotSupportedException(PgStrings.NoNumeric(value, storeType));
+        if (!double.IsFinite(wide)) throw new NotSupportedException(PgStrings.NoNumeric(value, storeType, isElement));
 
         var exact = Number.Exactly(wide);
-        if (exact.Abs() > Largest) throw new NotSupportedException(PgStrings.NoNumeric(value, storeType));
+        if (exact.Abs() > Largest) throw new NotSupportedException(PgStrings.NoNumeric(value, storeType, isElement));
 
         var saved = exact.AsADecimal();
-        if (!IsReadAs(saved, value)) throw new NotSupportedException(PgStrings.CutByNumeric(value, storeType, saved.ToString()));
+        if (!IsReadAs(saved, value)) throw new NotSupportedException(PgStrings.CutByNumeric(value, storeType, saved.ToString(), isElement));
 
-        // The digits .NET takes for precise, 15 of a double and 7 of a float.
+        // The digits .NET takes for precise, 15 of a double and 7 of a float, which HasData and a default write too.
         var brief = Number.Read(value is float ? wide.ToString("E6", CultureInfo.InvariantCulture) : wide.ToString("E14", CultureInfo.InvariantCulture)).AsADecimal();
         if (scale is { } digits)
         {
@@ -49,7 +51,8 @@ internal static class PgNumericLiterals
             (saved, brief) = (saved.Round(digits), brief.Round(digits));
         }
 
-        if (saved != brief) throw new NotSupportedException(PgStrings.TwoNumbers(value, storeType, brief.ToString(), saved.ToString()));
+        // A row with a brief number that is another value to C# is on the side of the saved one the lambda has it on.
+        if (saved != brief && IsReadAs(brief, value)) throw new NotSupportedException(PgStrings.TwoNumbers(value, storeType, brief.ToString(), saved.ToString(), isElement));
 
         return Number.Read(literal) == saved ? null : saved.ToString();
     }

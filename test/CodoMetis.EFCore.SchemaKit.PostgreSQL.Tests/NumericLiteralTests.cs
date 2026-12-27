@@ -29,7 +29,7 @@ public sealed class Density
 
 /// <summary>
 /// A <c>double</c> or a <c>float</c> compared with a <c>numeric</c> column (issue 697). A value no row holds is refused, and
-/// so is one for which two rows hold two numbers, by what saved them: no literal is equal to both.
+/// so is one for which two rows hold two numbers that C# reads as it, by what saved them: no literal is equal to both.
 /// </summary>
 [TestClass]
 public sealed class NumericLiteralTests
@@ -74,22 +74,45 @@ public sealed class NumericLiteralTests
         foreach (var (value, said, brief, exact) in new[]
                  {
                      (0.1, "0.1", "0.1", "0.1000000000000000055511151231"), (-0.1, "-0.1", "-0.1", "-0.1000000000000000055511151231"),
-                     (1.0 / 3, "0.3333333333333333", "0.333333333333333", "0.3333333333333333148296162562"),
-                     (1234567.1, "1234567.1", "1234567.1", "1234567.1000000000931322574615"), (12345678901234567890d, "1.2345678901234567E+19", "12345678901234600000", "12345678901234567168"),
-                     // A half behind the 28th digit, which .NET 11 rounds to the even one.
-                     (Math.Pow(2, -29), "1.862645149230957E-09", "0.00000000186264514923096", "0.0000000018626451492309570312"),
+                     (1234567.1, "1234567.1", "1234567.1", "1234567.1000000000931322574615"), (0.123456789012345, "0.123456789012345", "0.123456789012345", "0.1234567890123449973582836492"),
                  })
             foreach (var (condition, path, type) in Beside(value).Where(row => row.Type != "numeric(10,2)"))
                 Assert.AreEqual(
                     $"A value compared with '{path}' on Density cannot be written as that column stores it: A row of a column of the type '{type}' holds {brief} or {exact} for {said}, and no one literal is "
-                    + "equal to both. HasData, a default and Npgsql before .NET 11 save the first, Npgsql on .NET 11 the second, and C# reads both as the same value. Map the property as a decimal, or compare it "
-                    + $"as a floating-point number with SQL written by hand, the column by its property's path: Sql.Raw<bool>(\"{{Property}}::double precision = {said}\").",
+                    + "equal to both. HasData, a default and Npgsql before .NET 11 save the first, Npgsql on .NET 11 the second, and C# reads both as the same value. Make the property a decimal in C#: a "
+                    + "conversion to decimal is not enough. Or read the column as a floating-point number in SQL written by hand, the column by its property's path: "
+                    + $"Sql.Raw<bool>(\"{{Property}}::double precision = {said}\") for a comparison, and Sql.Raw<double>(\"coalesce({{Property}}::double precision, {said})\") for a key with a fallback.",
                     Assert.ThrowsExactly<NotSupportedException>(() => Where(condition), condition.ToString()).Message);
 
         StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Key(x => x.Maybe ?? 0.1)).Message, "holds 0.1 or 0.1000000000000000055511151231 for 0.1");
         var single = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Single == 0.1f)).Message;
         StringAssert.Contains(single, "holds 0.1 or 0.100000001490116119384765625 for 0.1,");
-        StringAssert.EndsWith(single, "Sql.Raw<bool>(\"{Property}::real = 0.1::real\").");
+        StringAssert.EndsWith(single, "Sql.Raw<bool>(\"{Property}::real = 0.1::real\") for a comparison, and Sql.Raw<float>(\"coalesce({Property}::real, 0.1::real)\") for a key with a fallback.");
+    }
+
+    /// <summary>
+    /// Fifteen digits of 1.0 / 3 are another double, and a row that holds them is no row of the lambda's. So the exact number is right for
+    /// every row, where the fifteen digits of before were right for none.
+    /// </summary>
+    [TestMethod]
+    public void A_number_only_one_of_the_two_is_read_as_is_written_as_that_one()
+    {
+        Assert.AreEqual("\"Ratio\" = 0.3333333333333333148296162562", Where(x => x.Ratio == 1.0 / 3));
+        Assert.AreEqual("\"Ratio\" = 1766836800000001", Where(x => x.Ratio == 1766836800000001d));
+        Assert.AreEqual("\"Ratio\" < 9007199254740992", Where(x => x.Ratio < 9007199254740992d));
+        Assert.AreEqual("\"Ratio\" = 12345678901234567168", Where(x => x.Ratio == 12345678901234567890d));
+        Assert.AreEqual("(coalesce(\"Maybe\", 0.3333333333333333148296162562))", Key(x => x.Maybe ?? 1.0 / 3));
+
+        // A half behind the 28th digit, which .NET 11 rounds to the even one.
+        Assert.AreEqual("\"Ratio\" = 0.0000000018626451492309570312", Where(x => x.Ratio == 1.862645149230957E-09));
+
+        // Right before: the digits of a double that is a whole number are all of it, also beside a float and a value object's member.
+        Assert.AreEqual("\"Single\" = 16777216", Where(x => x.Single == 16777216f));
+        Assert.AreEqual("\"Share\" = 1766836800000001", Where(x => x.Share.Value == 1766836800000001d));
+        Assert.AreEqual("1766836800000001", PgSchema.Spelling.ColumnLiteral(1766836800000001d, "numeric(20,0)", "1766836800000000.0"));
+
+        // Rounded to hundreds the column has no number for it, and the literal has to be behind the one below.
+        Assert.AreEqual("1766836800000001", PgSchema.Spelling.ColumnLiteral(1766836800000001d, "numeric(20,-2)", "1766836800000000.0"));
     }
 
     [TestMethod]
@@ -144,12 +167,12 @@ public sealed class NumericLiteralTests
     public void Every_literal_compares_as_CSharp_does_with_the_numbers_a_column_holds()
     {
         var random = new Random(697);
-        var (taken, moved, refused) = (0, 0, 0);
+        var (taken, moved, refused, floats) = (0, 0, 0, 0);
         for (var i = 0; i < 60000; i++)
         {
             var scale  = random.Next(0, 16);
             var wide   = Math.Round((random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-3, 9)), random.Next(0, 16));
-            object value = i % 3 == 0 ? (float)wide : i % 3 == 1 ? wide : BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(wide) + random.Next(-2, 3));
+            object value = i % 3 == 0 ? (object)(float)wide : i % 3 == 1 ? wide : BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(wide) + random.Next(-2, 3));
             if (Convert.ToDouble(value) is var number && !(Math.Abs(number) >= 1e-9)) continue;
 
             // As main writes it: a float with the digits of a double, a double with fifteen.
@@ -157,17 +180,19 @@ public sealed class NumericLiteralTests
             if (literal.Contains('E')) continue;
             var unit = 1m;
             for (var digit = 0; digit < scale; digit++) unit /= 10;
-            var nearest = decimal.Round(decimal.Parse(number.ToString("F28", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), scale, MidpointRounding.AwayFromZero);
+            if (value is float) floats++;
+
+            // What a row holds for it: saved on .NET 11, and by HasData, a default and an earlier runtime.
+            var nearest = Held(number.ToString("F28", CultureInfo.InvariantCulture));
+            var brief   = Held(number.ToString(value is float ? "E6" : "E14", CultureInfo.InvariantCulture));
             try
             {
                 var written = decimal.Parse(PgSchema.Spelling.ColumnLiteral(value, $"numeric(30,{scale})", literal), CultureInfo.InvariantCulture);
-                for (var step = -3; step <= 3; step++)
+                foreach (var held in Enumerable.Range(-3, 7).Select(step => nearest + step * unit).Append(brief))
                 {
-                    var held = nearest + step * unit;
-                    var text = held.ToString(CultureInfo.InvariantCulture);
-                    var read = value is float single ? float.Parse(text, CultureInfo.InvariantCulture).CompareTo(single) : double.Parse(text, CultureInfo.InvariantCulture).CompareTo(number);
-                    // Beside the one that is saved, another number may be read as the value where the scale has more digits than it.
-                    if (read == 0 && step != 0) continue;
+                    var read = ReadBeside(held);
+                    // Beside those two, another number may be read as the value where the scale has more digits than it.
+                    if (read == 0 && held != nearest && held != brief) continue;
                     Assert.AreEqual(Math.Sign(read), Math.Sign(held.CompareTo(written)), $"{value:R} as {written} beside {held} in a numeric(30,{scale})");
                 }
 
@@ -176,13 +201,20 @@ public sealed class NumericLiteralTests
             }
             catch (NotSupportedException)
             {
-                var brief = decimal.Round(decimal.Parse(value is float ? number.ToString("E6", CultureInfo.InvariantCulture) : number.ToString("E14", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture), scale, MidpointRounding.AwayFromZero);
-                Assert.AreNotEqual(nearest, brief, $"{value:R} in a numeric(30,{scale})");
+                Assert.IsTrue(nearest != brief && ReadBeside(nearest) == 0 && ReadBeside(brief) == 0, $"{value:R} in a numeric(30,{scale})");
                 refused++;
+            }
+
+            decimal Held(string text) => decimal.Round(decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture), scale, MidpointRounding.AwayFromZero);
+
+            int ReadBeside(decimal held)
+            {
+                var text = held.ToString(CultureInfo.InvariantCulture);
+                return value is float single ? float.Parse(text, CultureInfo.InvariantCulture).CompareTo(single) : double.Parse(text, CultureInfo.InvariantCulture).CompareTo(number);
             }
         }
 
-        Assert.IsTrue(taken > 20000 && moved > 500 && refused > 500, $"The premise: {taken} taken, {moved} with another literal, {refused} refused.");
+        Assert.IsTrue(taken > 20000 && moved > 5000 && refused > 500 && floats > 10000, $"The premise: {taken} taken, {moved} with another literal, {refused} refused, {floats} floats.");
     }
 
     [TestMethod]
@@ -190,8 +222,13 @@ public sealed class NumericLiteralTests
     {
         Assert.AreEqual("\"Series\" = ARRAY[0.5,5.0,-2.25]::numeric[]", Where(x => x.Series == new[] { 0.5, 5, -2.25 }));
         Assert.AreEqual("\"Rounded\" = ARRAY[0.1,NULL]::numeric(10,2)[]", Where(x => x.Rounded == new float?[] { 0.1f, null }));
-        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.NaN })).Message, "'Series' on Density cannot be written as that column stores it: Npgsql saves no NaN");
-        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, 0.1 })).Message, "'Series' on Density cannot be written as that column stores it: A row of a column of the type 'numeric' holds 0.1 or");
+        var none = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.NaN })).Message;
+        StringAssert.Contains(none, "'Series' on Density cannot be written as that column stores it: Npgsql saves no NaN");
+        StringAssert.EndsWith(none, "or store the property as a floating-point number, with HasColumnType(\"double precision[]\").");
+        StringAssert.EndsWith(Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, double.Epsilon })).Message, "with HasColumnType(\"double precision[]\").");
+        var two = Assert.ThrowsExactly<NotSupportedException>(() => Where(x => x.Series == new[] { 1, 0.1 })).Message;
+        StringAssert.Contains(two, "'Series' on Density cannot be written as that column stores it: A row of a column of the type 'numeric' holds 0.1 or");
+        StringAssert.EndsWith(two, "and C# reads both as the same value. Make the property an array of decimal in C#: a conversion to decimal is not enough.");
     }
 
     /// <summary>A record of why: HasData and a default write the short digits on every runtime, in the script that creates the table.</summary>
@@ -423,5 +460,38 @@ public sealed class NumericLiteralTests
         foreach (var id in new[] { 1, 2 })
             Assert.AreEqual("23514", Assert.ThrowsExactly<Npgsql.PostgresException>(() => connection.Execute($"DELETE FROM readings WHERE \"Id\" = {id}")).SqlState);
         connection.Execute("DELETE FROM readings WHERE \"Id\" = 3");
+    }
+
+    /// <summary>
+    /// Where only the exact number is read as the value, it is the one the lambda is true of: a row HasData wrote fifteen digits
+    /// into, or seven of a float, is no such row to C# either.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_row_with_fifteen_digits_of_another_number_is_no_row_of_the_lambda()
+    {
+        const double third = 1.0 / 3, whole = 1766836800000001;
+        static void Seeded(ModelBuilder modelBuilder) => modelBuilder.Entity<Density>().HasData(new Density { Id = 1, Ratio = third, Maybe = whole, Single = 16777216f });
+
+        using var database = new LiveDatabase();
+        using (var tables = Context(Seeded, database.ConnectionString)) tables.Database.EnsureCreated();
+        using (var context = Context(Seeded, database.ConnectionString))
+        {
+            context.Add(new Density { Id = 2, Ratio = third, Maybe = whole, Single = 16777216f });
+            context.SaveChanges();
+        }
+
+        using var connection = database.Open();
+        CollectionAssert.AreEqual(new[] { "0.333333333333333 1766836800000000.0 16777220.0", "0.3333333333333333148296162562 1766836800000001 16777216" },
+            connection.Column("SELECT concat_ws(' ', \"Ratio\", \"Maybe\", \"Single\") FROM readings ORDER BY \"Id\"").ToArray());
+
+        List<Density> rows;
+        using (var context = Context(Seeded, database.ConnectionString)) rows = [.. context.Set<Density>().OrderBy(x => x.Id)];
+        foreach (var condition in new Expression<Func<Density, bool>>[]
+                 {
+                     x => x.Ratio == third, x => x.Ratio < third, x => x.Ratio > third, x => x.Maybe == whole, x => x.Maybe < whole, x => (x.Maybe ?? whole) == whole, x => x.Single == 16777216f, x => x.Single > 16777216f,
+                 })
+            Assert.AreEqual(string.Join(" ", rows.Where(condition.Compile()).Select(row => row.Id)),
+                string.Join(" ", connection.Column($"SELECT \"Id\"::text FROM readings WHERE {Where(condition)} ORDER BY readings.\"Id\"")), condition.ToString());
     }
 }

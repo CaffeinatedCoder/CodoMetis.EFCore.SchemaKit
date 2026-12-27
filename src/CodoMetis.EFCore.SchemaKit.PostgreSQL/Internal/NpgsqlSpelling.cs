@@ -131,14 +131,14 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // xid has one with an integer, "Version" = 5, which is what EF Core's query has and what an index stored so
     // far, so a number an integer holds stays as it is. No domain over one is told by its name, and stays the server's to
     // reject. An amount has a digit behind the point, as the mapping writes it: 5.0::money.
-    private static string? InTheColumnsType(object value, string storeType, string literal)
+    private static string? InTheColumnsType(object value, string storeType, string literal, bool isElement = false)
         => PgKeyTypes.NameOf(storeType) switch
         {
             "money" when PlainNumber().IsMatch(literal)               => value is decimal amount ? Money(Digits(amount)) : Money(literal),
             "xid8"                                                    => AsAText(value, "xid8"),
             "cid"                                                     => AsAText(value, "cid"),
             "xid" when value is > (uint)int.MaxValue                  => AsAText(value, "xid"),
-            "numeric" when value is double or float                   => PgNumericLiterals.Of(value, storeType, ScaleOf(storeType), literal),
+            "numeric" when value is double or float                   => PgNumericLiterals.Of(value, storeType, ScaleOf(storeType), literal, isElement),
             _                                                         => null,
         };
 
@@ -152,7 +152,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         var (elements, written, type) = (several.Cast<object?>().ToList(), array.Groups["elements"].Value.Split(','), storeType[..^2]);
         if (elements.Count != written.Length) return null;
 
-        var own = written.Select((text, at) => elements[at] is not { } element ? text : InTheColumnsType(element, type, text) ?? (PgKeyTypes.NameOf(type) is "xid" ? AsAText(element, "xid") : null) ?? text).ToList();
+        var own = written.Select((text, at) => elements[at] is not { } element ? text : InTheColumnsType(element, type, text, isElement: true) ?? (PgKeyTypes.NameOf(type) is "xid" ? AsAText(element, "xid") : null) ?? text).ToList();
         return own.SequenceEqual(written) ? null : literal.Replace(array.Groups["elements"].Value, string.Join(",", own), StringComparison.Ordinal);
     }
 

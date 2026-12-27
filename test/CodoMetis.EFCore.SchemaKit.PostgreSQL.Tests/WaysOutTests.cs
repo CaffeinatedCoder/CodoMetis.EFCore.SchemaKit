@@ -29,6 +29,7 @@ public sealed class Cabin : ILabelled
 
     /// <summary>In a numeric.</summary>
     public double Ratio { get; set; }
+    public double? Share { get; set; }
 
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
@@ -55,6 +56,7 @@ public sealed class WaysOutTests
         cabin.Property(x => x.Day).HasColumnType("date");
         cabin.Property(x => x.Hour).HasColumnType("timetz");
         cabin.Property(x => x.Ratio).HasColumnType("numeric");
+        cabin.Property(x => x.Share).HasColumnType("numeric");
     }
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
@@ -131,9 +133,11 @@ public sealed class WaysOutTests
         Row("CutByNumeric", "Compare it with", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 0), "WHERE \"Ratio\" > 0.0;"),
         Row("CutByNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio > double.Epsilon),
             Both(Where(x => x.Ratio > double.Epsilon), AsADouble), "WHERE \"Ratio\" > 4.9406564584124654E-324;"),
-        Row("TwoNumbers", "Map the property as a decimal", Where(x => x.Ratio == 0.1), Where(x => x.Price == 0.1m), "WHERE \"Price\" = 0.1;"),
-        Row("TwoNumbers", "compare it as a floating-point number with SQL written by hand", Where(x => x.Ratio == 0.1), Where(x => Sql.Raw<bool>("{Ratio}::double precision = 0.1")),
+        Row("TwoNumbers", "Make the property a decimal in C#", Where(x => x.Ratio == 0.1), Where(x => x.Price == 0.1m), "WHERE \"Price\" = 0.1;"),
+        Row("TwoNumbers", "read the column as a floating-point number in SQL written by hand", Where(x => x.Ratio == 0.1), Where(x => Sql.Raw<bool>("{Ratio}::double precision = 0.1")),
             "WHERE \"Ratio\"::double precision = 0.1;"),
+        Row("TwoNumbers", "for a key with a fallback", Declared(pg => pg.Unique(x => x.Share ?? 0.1, name: "ix")), Declared(pg => pg.Unique(x => Sql.Raw<double>("coalesce({Share}::double precision, 0.1)"), name: "ix")),
+            "((coalesce(\"Share\"::double precision, 0.1)));"),
         Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE \"Day\" = DATE '2026-01-02';"),
         Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE \"Day\" <= DATE '2026-01-02';"),
         Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE \"Day\" > DATE '2026-01-02';"),
