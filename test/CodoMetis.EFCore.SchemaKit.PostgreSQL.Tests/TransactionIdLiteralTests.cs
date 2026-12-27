@@ -166,4 +166,45 @@ public sealed class TransactionIdLiteralTests
         foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xid < 5, x => x.Xid > uint.MaxValue, x => x.Command < 5, x => x.Command != 5, x => x.MaybeCommand != 5 })
             Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(Index(condition))).SqlState);
     }
+
+    /// <summary>
+    /// A record: C# widens a <c>uint</c> that is compared with a <c>long</c> or a <c>ulong</c>, the widening is written as
+    /// EF Core's query writes it, and PostgreSQL has no cast from an xid or a cid to either type (#719). The query is
+    /// rejected with the same code, so no other text is written. An oid has the cast to a <c>bigint</c> and none to the
+    /// <c>numeric</c> a <c>ulong</c> is. A <c>uint</c> in the lambda is the way round it.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void An_xid_or_a_cid_compared_with_a_wider_number_is_the_servers_to_reject()
+    {
+        long five = 5;
+        ulong wide = 5;
+        using var database = new LiveDatabase();
+        using (var tables = Context(connection: database.ConnectionString)) tables.Database.EnsureCreated();
+        using var connection = database.Open();
+        using var context = Context(connection: database.ConnectionString);
+        foreach (var (condition, written) in new (Expression<Func<Trace, bool>>, string)[]
+                 {
+                     (x => x.Xid == five, "CAST(\"Xid\" AS bigint) = 5"), (x => x.Xid == 5L, "CAST(\"Xid\" AS bigint) = 5"), (x => x.Xid > five, "CAST(\"Xid\" AS bigint) > 5"),
+                     (x => x.MaybeXid != five, "(CAST(\"MaybeXid\" AS bigint) <> 5 OR \"MaybeXid\" IS NULL)"), (x => x.Command == five, "CAST(\"Command\" AS bigint) = 5"),
+                     (x => x.Xid == wide, "CAST(\"Xid\" AS numeric(20,0)) = 5.0"), (x => x.Xid == 5UL, "CAST(\"Xid\" AS numeric(20,0)) = 5.0"), (x => x.Command == wide, "CAST(\"Command\" AS numeric(20,0)) = 5.0"),
+                     (x => x.Oid == wide, "CAST(\"Oid\" AS numeric(20,0)) = 5.0"),
+                 })
+        {
+            Assert.AreEqual(written, Where(condition));
+            Assert.AreEqual("42846", Assert.ThrowsExactly<PostgresException>(() => connection.Execute(Index(condition))).SqlState, written);
+            Assert.AreEqual("42846", Assert.ThrowsExactly<PostgresException>(() => context.Set<Trace>().Where(condition).ToList()).SqlState, $"EF Core's query, {written}");
+        }
+
+        context.AddRange(new Trace { Id = 1, Xid = 5, Command = 5, Oid = 5 }, new Trace { Id = 2, Xid = 6, Command = 6, Oid = 6 });
+        context.SaveChanges();
+        uint narrow = 5;
+        foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xid == narrow, x => x.Command == narrow, x => x.Oid == narrow, x => x.Oid == five })
+        {
+            connection.Execute(Index(condition));
+            connection.Execute("DROP INDEX probe");
+            Assert.AreEqual("1", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM traces WHERE {Where(condition)}")));
+            Assert.AreEqual(1, context.Set<Trace>().Where(condition).Select(row => row.Id).Single(), $"EF Core's query, {Where(condition)}");
+        }
+    }
 }
