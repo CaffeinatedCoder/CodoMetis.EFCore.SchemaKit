@@ -329,7 +329,8 @@ public sealed class RefusalTableTests
             "ReadThroughAnotherMember", "MadeOverAnInterfaceByAnotherPackage", "CollationNeedsAName", "OperatorClassNeedsAName", "SchemaNeedsAName",
             "CollationSchemaWithoutACollation", "OutOfRange", "EmptySchema", "GuardNeedsAName",
         ]),
-        ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (TimeOfDayLiteralTests).", ["NoTimeOfDay"]),
+        ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (CutValueTests and TimeOfDayLiteralTests).",
+            ["NoTimeOfDay", "TimeOfAnotherDay", "ColumnCuts", "NoAmountOfMoney", "EqualByTheirArea", "EqualByTheNumberOfPoints"]),
         ("The same of two columns: a snapshot that holds the text is read both ways (ComparedMomentsTests).", ["ReadInTheSessionsTimeZone"]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).",
         [

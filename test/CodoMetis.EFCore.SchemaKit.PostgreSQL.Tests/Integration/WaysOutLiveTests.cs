@@ -38,7 +38,13 @@ public sealed class WaysOutLiveTests
                     database.Execute("CREATE OPERATOR CLASS cash_ops FOR TYPE money USING hash AS OPERATOR 1 =, FUNCTION 1 cash_hash(money)");
                     return database.ConnectionString;
                 },
-                connection => databases.Single(database => database.ConnectionString == connection).Indexes());
+                connection =>
+                {
+                    var database = databases.Single(database => database.ConnectionString == connection);
+                    using var open = database.Open();
+                    // A row guard is no index, and a way that ends in one has to be seen too.
+                    return [.. database.Indexes(), .. open.Column("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname")];
+                });
         }
         finally
         {

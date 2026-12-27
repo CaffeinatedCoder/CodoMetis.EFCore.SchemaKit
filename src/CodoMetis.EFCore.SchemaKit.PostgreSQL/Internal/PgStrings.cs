@@ -55,13 +55,45 @@ internal static class PgStrings
             : $"PostgreSQL takes {parameter} from {low} to {high}.";
 
     public static string NoTimeOfDay(TimeSpan value, string storeType)
-        => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {value.ToString("c", System.Globalization.CultureInfo.InvariantCulture)} is none. "
+        => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {ValueText.Of(value)} is none. "
            + "Compare it with a value within the day.";
 
     public static string ReadInTheSessionsTimeZone(string withTimeZone, string without)
         => $"{withTimeZone} is a timestamp with time zone and {without} a timestamp without time zone, which PostgreSQL reads in the time zone of the session there: the declaration would "
            + "hold for other rows in another session, and EF Core has no query that compares the two. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
            + $"with the properties' paths, Sql.Raw<T>(\"… {without} AT TIME ZONE 'UTC' …\").";
+
+    /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
+    /// <param name="storeType">The column's type.</param>
+    /// <param name="left">What the column holds of the value, or its literal where the column keeps fewer digits than that.</param>
+    /// <param name="isBelow">Whether that is less than the value, where the two have an order: which operators keep the rows.</param>
+    /// <param name="keepsFewer">Whether the column's precision keeps fewer digits than its literal has.</param>
+    public static string ColumnCuts(string value, string storeType, string left, bool? isBelow, bool keepsFewer)
+        => $"a column of the type '{storeType}' does not hold {value}"
+           + (keepsFewer ? $", and its literal has no more than microseconds: {left} is left of it in the literal." : $": {left} is left of it there.")
+           + $" Write {left} instead"
+           + isBelow switch
+           {
+               null  => ".",
+               true  => $", which is below {value}: with <= in place of <, and with > in place of >=.",
+               false => $", which is above {value}: with >= in place of >, and with < in place of <=.",
+           };
+
+    public static string TimeOfAnotherDay(string value, string storeType, string left)
+        => $"a column of the type '{storeType}' holds a time and no day, and is read as a time of 0001-01-02, so no row holds {value}. Write {left} instead.";
+
+    public static string NoAmountOfMoney(string value, string storeType)
+        => $"a column of the type '{storeType}' holds an amount from -92233720368547758.08 to 92233720368547758.07, and {value} is none. Compare it with an amount between the two.";
+
+    public static string EqualByTheirArea(string shapes, string? literal)
+        => $"PostgreSQL's = compares the area of two {shapes} and not the {shapes}, so it holds for every one of the same size. "
+           + (literal is null
+               ? "Write the condition by hand, with Sql.Raw<bool>(…)."
+               : $"Write the operator that compares them by hand, with the property's path in the braces: Sql.Raw<bool>(\"{{Property}} ~= {literal}\").");
+
+    public const string EqualByTheNumberOfPoints =
+        "PostgreSQL's = compares how many points two paths have and not the points, so it holds for every path of as many, and no operator of PostgreSQL's compares the points. "
+        + "Write by hand what the condition asks of the path, with Sql.Raw<bool>(…).";
 
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";

@@ -26,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// class's: the spelling says how a query writes a lambda, whatever the lambda is for.
 /// </para>
 /// </remarks>
-internal sealed class SqlServerSpelling : SqlSpelling
+internal sealed partial class SqlServerSpelling : SqlSpelling
 {
     /// <summary>The spelling's provider, which <see cref="DeclarationLambdaAttribute" /> names.</summary>
     public const string ProviderName = "SQL Server";
