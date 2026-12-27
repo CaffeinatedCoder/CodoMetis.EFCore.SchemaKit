@@ -19,7 +19,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Integration;
 
 /// <summary>
 /// A key that joins what is no string and has a <c>||</c> of its own (issue 705), beside every other operand, two and three in a
-/// row: it is the text of each operand joined, or the server rejects it, or it is what it was without the rule. No cast is one the
+/// row: it is the text of each operand joined, or the server rejects it, or another operand's operator joins it as it did without the rule. No cast is one the
 /// key did not need, so no key that held its text is written otherwise: without it the server rejects the key or joins something else.
 /// </summary>
 [TestClass]
@@ -168,7 +168,7 @@ public sealed class OwnOperatorKeyGridLiveTests
 
                 if (answer != expected && before == expected && !IsRejected(expected)) wrong.Add($"{joined}: {written} is {answer}, and was right");
                 if (answer == expected || IsRejected(answer)) continue;
-                if (answer == before) asBefore++;
+                if (answer == before && IsJoinedByAnother(names)) asBefore++;
                 // The query casts a JsonElement, and the text is an element of the array behind it in the query too.
                 else if (names is [_, _, "Tags"] && names.Take(2).Any(IsAJsonElement)) inTheQuery++;
                 else if (names.Take(2).Any(IsAnArray)) arrays++;
@@ -186,6 +186,20 @@ public sealed class OwnOperatorKeyGridLiveTests
         {
             server.Execute($"DROP DATABASE \"{name}\" WITH (FORCE)");
         }
+    }
+
+    /// <summary>
+    /// What is joined by an operator of another operand's, which the rule leaves: a string in an <c>ltree</c> or a <c>jsonb</c>, which a key
+    /// joins as the query does (#688), beside a literal, another and a <c>JsonDocument</c>, a member that is read as JSON among them
+    /// (#693), and an array beside a text or behind one, which the query has as an array too.
+    /// </summary>
+    private static bool IsJoinedByAnother(List<string> names)
+    {
+        var (first, second) = (names[0], names[1]);
+        return names.Contains("L") || names.Any(IsAnArray) || IsAJsonString(first) && IsMergedWithOne(second) || IsAJsonString(second) && IsMergedWithOne(first);
+
+        static bool IsAJsonString(string name) => name is "B" or "Json";
+        static bool IsMergedWithOne(string name) => IsAJsonString(name) || name is "Jd" or "a" or "1" or "" or "sign";
     }
 
     private static readonly Regex Casts = new(

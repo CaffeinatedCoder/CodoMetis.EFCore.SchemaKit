@@ -1848,7 +1848,7 @@ what is still missing: `[SchemaFunction]`).
   (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast). An array is cast beside a literal and
   behind a number, and rejected then (42P17); beside a text it stays the array the query has. `OwnOperatorKeyGridLiveTests` holds
   it for every operand beside every other, two and three in a row, and asks what each key was without the rule's casts: it is the text
-  of each joined, or rejected, or what it was, and no cast is one the key did not need. **A `string` member stated `json` or `jsonb` is read
+  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first

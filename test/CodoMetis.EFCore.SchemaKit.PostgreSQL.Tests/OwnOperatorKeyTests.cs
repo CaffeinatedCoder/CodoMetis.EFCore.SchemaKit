@@ -107,6 +107,7 @@ public sealed class OwnOperatorKeyTests
             (x => "" + (x.Data + x.Code), "('' || \"Data\") || \"Code\""),
             (x => x.Data + none + x.Nick, "(\"Data\" || '') || coalesce(\"Nick\", '')"),
             (x => x.Data + "" + none + x.Code, "((\"Data\" || '') || '') || \"Code\""),
+            (x => x.Data + "" + x.MaybeData, "(\"Data\" || '') || coalesce(\"MaybeData\"::text, '')"),
             (x => x.Pairs + "" + x.Code, "(\"Pairs\" || '') || \"Code\""),
             (x => x.Words + "" + x.Code, "(\"Words\" || '') || \"Code\""),
             (x => x.Asked + "" + x.Code, "(\"Asked\" || '') || \"Code\""),

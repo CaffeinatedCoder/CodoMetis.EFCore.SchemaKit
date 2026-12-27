@@ -233,7 +233,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")) || HoldsTheTextAsItIs(operands))
             return;
 
-        var inFrontOfAnArray = operands.Skip(2).Any(operand => !operand.CanBeNull && OwnTypeOf(operand) is AnArray);
+        var inFrontOfAnArray = operands.Skip(2).Any(operand => OwnTypeOf(operand) is AnArray);
 
         // One that can be null is written so already, and stays the same text.
         for (var i = 0; i < 2; i++)
