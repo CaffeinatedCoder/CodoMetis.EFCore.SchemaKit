@@ -2488,6 +2488,22 @@ refusal stays, for a compiler that runs no analyzer.
   every slot; a new form is one line there. What a method or a property of a library returns is not decided,
   whatever its annotation promises, and stays the factory's
   (`What_a_method_returns_is_the_factorys_to_judge`).
+- **A value under a conversion of the consumer's own is what the operator makes** (#743): `UnboundLambda`
+  has run it, so `(x.Made ?? x.Made) == "a"` compares a `Made`. The code decides the type; whether it is a
+  null, the operator's signature says (`ValueRules.MakesANull`), the one signature trusted here: a
+  return type annotated as no null, `[return: …]` attributes included, and for a value that can be null
+  only when the parameter takes one. `Made(string s)` handed a variable, `Made?` and code without
+  annotations are passed over, and so is a text or an object an operator makes of a struct that is no
+  constant: every struct has a default no constructor made, and `string(Slug s) => s._v` hands out a
+  null for it. The type is the one the operator says, and what it hands out may be a derived one, so
+  `SK2006` passes over `x.Round == "a"` under `Shape(string)` (`ValueRules.IsMadeByAnOperator`) and
+  reports `new Shape()` there. Each operator of `AnalyzerGridTests.OwnModel` hands out a null wherever
+  its signature leaves room for one, so a false report fails there. A null under such an operator is no
+  null the code decides (`IsDecidedNull`). SQL Server's filter looks for the null under the operator,
+  before it has run (`SqlServerFilters.IsNull`, #764), and so does `RoleRules`.
+- **A key that is a value alone is asked the literal rule as a value beside a property is** (#752, `Check.Literal`):
+  `x => Guid.Empty` is `SK2010`, `x => 1` is taken, and under the role `Path` either is `SK2012` alone.
+  The slot `V` of `AnalyzerGridTests.KeySlots` has every form of a value there.
 - **A comparison with a variable that can hold null counts as a null test** for `SK2017`:
   `x.Nick != none && x.Code.Replace("a", x.Nick) == "b"` is taken where `none` is null. And
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
