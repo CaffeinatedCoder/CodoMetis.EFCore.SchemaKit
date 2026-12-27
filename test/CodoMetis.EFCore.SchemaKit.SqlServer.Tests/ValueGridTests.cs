@@ -18,7 +18,8 @@ public sealed class ValueGridTests
     /// </summary>
     private static readonly ValueGrid.Known[] Known =
     [
-        new("a member of a value object in a column of another code page", "#690", (cell, column, _) => IsAnsi(column) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
+        // Decided with #690: without its N the letter would be another one, and a rejected index a silent one.
+        new("a letter of another code page beside a member of a value object", "SqlServerCodePageTextTests", (cell, column, value) => IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
         new("a letter the code page of the column lacks is another one", Page, (cell, column, value) => IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text) && cell.IsSilent && (cell.IsLiteral || cell.TakesMore)),
         new("a binary passes over zeros at the end", Page, (cell, column, _) => column.Clr == typeof(byte[]) && cell.TakesMore),
         new("a text passes over case and over blanks at the end", Page, (cell, column, value) => (column.Clr == typeof(string) || column.Clr == typeof(char)) && !(IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text)) && cell.TakesMore),

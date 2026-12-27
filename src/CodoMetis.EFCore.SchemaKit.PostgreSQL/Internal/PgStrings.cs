@@ -58,6 +58,26 @@ internal static class PgStrings
         => $"a column of the type '{storeType}' holds a time from 00:00 to 24:00, and {ValueText.Of(value)} is none. "
            + "Compare it with a value within the day.";
 
+    public static string NoNumeric(object value, string storeType, bool isElement)
+        => $"Npgsql saves no {ValueText.Of(value)} into a column of the type '{storeType}', so no row holds it. Compare it with a number the column holds, "
+           + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";
+
+    public static string CutByNumeric(object value, string storeType, string held, bool isElement)
+        => $"Npgsql saves {ValueText.Of(value)} into a column of the type '{storeType}' as {held}, which is another number. Compare it with {held}, "
+           + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";
+
+    /// <summary>What to write by hand is a comparison with the one value, and of an array there is none.</summary>
+    public static string TwoNumbers(object value, string storeType, string brief, string exact, bool isElement)
+        => $"A row of a column of the type '{storeType}' holds {brief} or {exact} for {ValueText.Of(value)}, and no one literal is equal to both. HasData, a default and Npgsql before .NET 11 "
+           + "save the first, Npgsql on .NET 11 the second, and C# reads both as the same value. Make the property "
+           + (isElement ? "an array of decimal in C#: a conversion to decimal is not enough."
+               : "a decimal in C#: a conversion to decimal is not enough. Or read the column as a floating-point number in SQL written by hand, the column by its property's path: "
+                 + $"Sql.Raw<bool>(\"{{Property}}::{FloatingPoint(value).Type} = {FloatingPoint(value).Number}\") for a comparison, and "
+                 + $"Sql.Raw<{FloatingPoint(value).Clr}>(\"coalesce({{Property}}::{FloatingPoint(value).Type}, {FloatingPoint(value).Number})\") for a key with a fallback.");
+
+    private static (string Type, string Number, string Clr) FloatingPoint(object value)
+        => value is float ? ("real", ValueText.Of(value) + "::real", "float") : ("double precision", ValueText.Of(value), "double");
+
     /// <param name="value">The value, as <see cref="ValueText" /> writes it.</param>
     /// <param name="storeType">The column's type.</param>
     /// <param name="left">What the column holds of the value, or its literal where the column keeps fewer digits than that.</param>

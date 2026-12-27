@@ -18,7 +18,7 @@ internal sealed partial class SqlServerSpelling
     {
         RefuseWhatTheColumnDoesNotHold(value, storeType);
 
-        return literal;
+        return InTheCodePage(storeType, literal);
     }
 
     private static void RefuseWhatTheColumnDoesNotHold(object value, string storeType)

@@ -118,11 +118,66 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     {
         RefuseWhatTheColumnDoesNotHold(value, storeType, literal);
 
+        if ((InTheColumnsType(value, storeType, literal) ?? EachInTheColumnsType(value, storeType, literal)) is { } own) return own;
+
         literal = SignOnTheDaysAlone().Replace(literal, "INTERVAL '-$1 days -$2'");
         return value is NpgsqlRange<TimeSpan> ? SignOnTheDaysOfABound().Replace(literal, "\"-$1 days -$2\"")
              : literal.Contains('\'') ? TimeOfDay(value, literal)
              : SignAheadOfACast().Replace(literal, "($1)::money");
     }
+
+    // A plain number is an integer or a numeric to PostgreSQL, and beside three kinds of column that is no value of
+    // theirs. A money has no operator with one (42883, #690), and an xid8 and a cid have none either (#701). An
+    // xid has one with an integer, "Version" = 5, which is what EF Core's query has and what an index stored so
+    // far, so a number an integer holds stays as it is. No domain over one is told by its name, and stays the server's to
+    // reject. An amount has a digit behind the point, as the mapping writes it: 5.0::money.
+    private static string? InTheColumnsType(object value, string storeType, string literal, bool isElement = false)
+        => PgKeyTypes.NameOf(storeType) switch
+        {
+            "money" when PlainNumber().IsMatch(literal)               => value is decimal amount ? Money(Digits(amount)) : Money(literal),
+            "xid8"                                                    => AsAText(value, "xid8"),
+            "cid"                                                     => AsAText(value, "cid"),
+            "xid" when value is > (uint)int.MaxValue                  => AsAText(value, "xid"),
+            "numeric" when value is double or float                   => PgNumericLiterals.Of(value, storeType, ScaleOf(storeType), literal, isElement),
+            _                                                         => null,
+        };
+
+    // Of an array each element. No number is cast to an xid, one an integer holds included.
+    // An array without a number is as the mapping wrote it.
+    private static string? EachInTheColumnsType(object value, string storeType, string literal)
+    {
+        if (value is not IEnumerable several || !storeType.EndsWith("[]", StringComparison.Ordinal) || Numbers().Match(literal) is not { Success: true } array)
+            return null;
+
+        var (elements, written, type) = (several.Cast<object?>().ToList(), array.Groups["elements"].Value.Split(','), storeType[..^2]);
+        if (elements.Count != written.Length) return null;
+
+        var own = written.Select((text, at) => elements[at] is not { } element ? text : InTheColumnsType(element, type, text, isElement: true) ?? (PgKeyTypes.NameOf(type) is "xid" ? AsAText(element, "xid") : null) ?? text).ToList();
+        return own.SequenceEqual(written) ? null : literal.Replace(array.Groups["elements"].Value, string.Join(",", own), StringComparison.Ordinal);
+    }
+
+    // The sign binds behind the cast: -5.5::money is minus (5.5::money), for which there is no operator (#687).
+    private static string Money(string number) => number.StartsWith('-') ? $"({number})::money" : $"{number}::money";
+
+    // The number in quotes, since no number is cast to one of the three (42846).
+    private static string? AsAText(object value, string type)
+        => value is uint or ulong or ushort or byte ? $"'{((IFormattable)value).ToString(null, CultureInfo.InvariantCulture)}'::{type}" : null;
+
+    private static string Digits(decimal number) => number.ToString("0.0###########################", CultureInfo.InvariantCulture);
+
+    // numeric(10,2) has two digits behind the point and numeric(10) none, and numeric keeps what it is given.
+    private static int? ScaleOf(string storeType)
+        => Facets().Match(storeType) is not { Success: true } facets ? null
+         : facets.Groups["scale"] is { Success: true } scale ? int.Parse(scale.Value, CultureInfo.InvariantCulture) : 0;
+
+    [GeneratedRegex(@"\(\s*\d+\s*(?:,\s*(?<scale>-?\d+)\s*)?\)", RegexOptions.CultureInvariant)]
+    private static partial Regex Facets();
+
+    [GeneratedRegex(@"\AARRAY\[(?<elements>[^'\[\]]+)\]::", RegexOptions.CultureInvariant)]
+    private static partial Regex Numbers();
+
+    [GeneratedRegex(@"\A-?\d+(?:\.\d+)?(?:E[+-]?\d+)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex PlainNumber();
 
     // The column holds 24:00 beside 00:00 and tells the two apart. Any other value outside the day it
     // rejects (22008), and is refused before this.
@@ -342,7 +397,12 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // One function for the whole chain, as Npgsql's queries write a ?? b ?? c: to the planner
     // coalesce(a, coalesce(b, c)) is another expression than COALESCE(a, b, c) (#519).
     /// <inheritdoc />
-    public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => $"coalesce({string.Join(", ", operands.Select(operand => operand.Sql))})";
+    public override string Coalesce(IReadOnlyList<SpelledOperand> operands)
+    {
+        // An integer has an operator with an xid and no type in common (42804, #701).
+        var besideAnXid = operands.Any(operand => operand.StoreType is { } storeType && PgKeyTypes.NameOf(storeType) is "xid");
+        return $"coalesce({string.Join(", ", operands.Select(operand => besideAnXid && operand.IsValue && PlainNumber().IsMatch(operand.Sql) ? $"'{operand.Sql}'::xid" : operand.Sql))})";
+    }
 
     // A boolean is a condition by itself.
     /// <inheritdoc />

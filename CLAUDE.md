@@ -1586,8 +1586,9 @@ what is still missing: `[SchemaFunction]`).
   refusal of #272 (`An_order_through_a_member_its_converter_makes_another_type_is_refused`).
   That the conversions around the member are to and from `Nullable<T>` alone is held by no
   test: the walk refuses every other conversion that is not between two numbers first.
-- **A value the translator has a literal of its own for is still the translator's to write
-  beside a member** (`ValueOfTheModelAlone`): `x.Price.Value == 5m` is `5`, where the mapping
+- **A value the translator has a literal of its own for is still the spelling's to write
+  beside a member** (`ValueOfTheModelAlone`), and the spelling is told the column's store type since #690
+  (`ColumnLiteral`, below): `x.Price.Value == 5m` is `5` beside a `numeric`, where the mapping
   writes `5.0` for the same comparison on the property, and inside an expression (#548, below). Handing every value to the mapping
   moves a condition that is stored, so the difference stays, as intended (#272): the two
   texts are one number, since the resolver's walk refuses a member whose converter changes
@@ -1595,6 +1596,36 @@ what is still missing: `[SchemaFunction]`).
   `A_value_the_translator_writes_is_written_through_a_member_as_before` holds the stored text
   for a string, a boolean, a decimal, a double and a float, beside what EF Core writes on the
   property: it fails when either moves.
+- **A value beside a column is written as a value of the column's type, on every route** (#690, #697, #701, decided
+  by the maintainer on 2026-12-26, rule 2 of #691). `SqlSpelling.ColumnLiteral` has the last word on the
+  mapping's literal and on the spelling's own: beside a member (`BesideTheColumn`), in a `??` and beside one, where
+  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A
+  spelling that says nothing keeps its text, which `ColumnLiteralTests` of the second provider holds. It is not asked inside a
+  concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518). `ColumnLiteralRouteTests` holds that, the
+  finite `float`, the `char` and the check of the value's C# type.
+- **PostgreSQL's has three such types** (`InTheColumnsType`). An amount is `5.5::money`; a number beside an `xid8` and a `cid` is
+  `'5'::xid8`; and beside an `xid` only what no integer holds is `'4294967295'::xid`, since `"Version" = 5` applied
+  before and serves EF Core's query, which a cast would not
+  (`An_index_over_a_transactions_id_holds_the_rows_its_lambda_is_true_of`). In a `??` over an xid every number is cast,
+  by `Coalesce`: the two types have an operator and no common type. A `cid` has an `=` and no `<>`, so `!=` over one
+  stays the server's to reject, as an order over either is
+  (`An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject`, #560). An array is written by its elements
+  (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
+- **A `double` or a `float` beside a `numeric` is refused where no literal is right for every row** (#697, decided by the maintainer on
+  2026-12-27; `PgNumericLiterals`). `HasData`, a default and Npgsql before .NET 11 save 0.1 as
+  `0.1`, Npgsql on .NET 11 as `0.1000000000000000055511151231` (`decimal.CreateChecked` changed), and C# reads both as 0.1
+  (`Rows_hold_two_numbers_for_one_and_the_comparison_by_hand_finds_both`). A value the two are one number for keeps its text. One whose
+  short digits are another value to C#, 1.0 / 3 or 2^53, is written as the exact number, which is right for every row
+  (`A_row_with_fifteen_digits_of_another_number_is_no_row_of_the_lambda`). Both forms are
+  worked out in whole numbers and never by `decimal.CreateChecked`, whose answer is the runtime's. Refused too is what no row holds: NaN, the
+  infinities, what a `decimal` has no room for, and `5E-324`, saved as 0.
+- **Under a scale the question is which numbers the column has for the value.** One, 0.10 for 0.1: that is the literal, and a `float`'s
+  digits as a `double`, which are another number, go. None, 2.675 under `numeric(10,2)`: any literal between the same two numbers of the
+  column is right, so the text stays where it is one and is the shortest digits otherwise. Several, since the scale keeps more digits than the value
+  has: refused where the two forms differ and C# reads both as the value. `Every_literal_compares_as_CSharp_does_with_the_numbers_a_column_holds` asks it of 60,000 values.
+- **SQL Server's writes a text of ASCII beside a `varchar` or a `char` without its `N`** (#690): a filter takes no
+  constant that ranks above the column (Msg 10611). Any other text keeps it and is rejected, since without it a letter is what the
+  database's code page has for it, and a rejected statement would be a silent one (`Any_other_text_keeps_the_N`).
 - **EF Core has no query for a member of a converted property,** so the oracle for such a row
   is the query for the same comparison on the property, `x.Rank == new VoucherRank(…)`, which
   is the query a consumer writes. `Each_is_what_EF_Core_writes_for_the_comparison_on_the_property`

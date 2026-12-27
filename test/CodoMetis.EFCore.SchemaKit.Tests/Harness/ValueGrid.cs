@@ -704,7 +704,7 @@ internal static class ValueGrid
         => $"{column.Name}: {(values.Count == column.Values.Count ? "every value" : values.Count == 0 ? "none" : string.Join(" ", values))}";
 
     /// <summary>What is said of cells that are not right, and where it is tracked.</summary>
-    /// <param name="Tracked">An issue, or the page that says it to a consumer.</param>
+    /// <param name="Tracked">An issue, the page that says it to a consumer, or the test class that holds what was decided.</param>
     public sealed record Known(string Cause, string Tracked, Func<Judged, Column, object?, bool> Is);
 
     /// <summary>
