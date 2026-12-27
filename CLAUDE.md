@@ -1606,13 +1606,16 @@ what is still missing: `[SchemaFunction]`).
   `'5'::xid8`; and beside an `xid` only what no integer holds is `'4294967295'::xid`, since `"Version" = 5` applied
   before and serves EF Core's query, which a cast would not
   (`An_index_over_a_transactions_id_holds_the_rows_its_lambda_is_true_of`). In a `??` over an xid every number is cast,
-  by `Coalesce`: the two types have an operator and no common type. An array is written by its elements
+  by `Coalesce`: the two types have an operator and no common type. A `cid` has an `=` and no `<>`, so `!=` over one
+  stays the server's to reject, as an order over either is
+  (`An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject`, #560). An array is written by its elements
   (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
 - **A `double` or a `float` beside a `numeric` is the number the column holds for it** (#697, `AsANumericHoldsIt`): the
   `decimal` of it, which is what Npgsql saves, 28 digits behind the point, rounded to the column's scale where the rounded
   number gives the value back. What a `decimal` cannot hold and what comes back as another number are refused, on every route, a
   `??` in a key included, which PostgreSQL took. A literal that stands to every number of the column's scale as the value does keeps its
-  text, or the index over it is built again for nothing. The digits are .NET 11's conversion, in Npgsql as here
+  text, or the index over it is built again for nothing; one with more digits than a `decimal` has goes, since the
+  server reads each of them (`1e-20f`). The digits are .NET 11's conversion, in Npgsql as here
   (`A_condition_over_a_numeric_is_true_of_the_rows_its_lambda_is_true_of` asks the server about a hundred numbers).
 - **SQL Server's writes a text of ASCII beside a `varchar` or a `char` without its `N`** (#690): a filter takes no
   constant that ranks above the column (Msg 10611). Any other text keeps it and is rejected, since without it a letter is what the
