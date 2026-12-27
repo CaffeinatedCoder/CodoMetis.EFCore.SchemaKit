@@ -33,6 +33,22 @@ true for.
   collation it is false.
 - **`==` on text can pass over case,** if you give the column a collation that is not deterministic.
   Under any other collation two texts are equal when they have the same characters, as in C#.
+- **`==` on a `citext` column passes over case.** `x.Handle == "abc"` is also true for `ABC`.
+- **A `character(n)` column fills a text up with blanks.** You save `abc` in a `character(5)` and EF Core
+  reads `abc` with two blanks behind it. `==` passes over those blanks. When you join the property to a
+  text, the blanks are gone.
+- **A `string` in a `jsonb` column has its own blanks.** You save `{"a":1}` and
+  read `{"a": 1}`. `==` compares the JSON, so it is true for both.
+- **A `string` in a `jsonpath` column gets quotes around its names.** You save `$.a` and read `$."a"`. When you
+  join the property to a text, the quotes are there: `x.Route + x.Code == "$.az"` is false for that row and a
+  `Code` of `z`. PostgreSQL rejects a condition that compares the property by itself (42883).
+- **A range of whole numbers or days has one form.** You save 1 to 5 with both ends included, and you read
+  1 to 6 without the 6. `==` is true for both. PostgreSQL also joins the ranges of a multirange where
+  they meet or overlap, so you may read one range where you saved two.
+- **A `macaddr8` column makes eight bytes of an address with six.** `==` with the six bytes is true for
+  the row, and in C# the two are different.
+- **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
+  moment, and `==` is true for them in C#. PostgreSQL calls them two values.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.
@@ -46,7 +62,7 @@ true for.
 
 ## On SQL Server
 
-The condition of an index can only compare a column with a value, so the first two points are the ones
+The condition of an index can only compare a column with a value, so the first four points are the ones
 you meet there. The others matter if you write a package of your own that uses
 `SqlServerSchema.Spelling`.
 
@@ -55,6 +71,11 @@ you meet there. The others matter if you write a package of your own that uses
   apart if you need C#'s answer: `UseCollation("Latin1_General_100_CS_AS")` on the property.
 - **`==` passes over blanks at the end of a text,** under every collation. `Active` followed by a
   blank is equal to `Active`.
+- **`==` passes over zeros at the end of bytes.** In a `binary` or a `varbinary` column, `0x0100` is equal
+  to `0x01`.
+- **`<` and `>` order a `Guid` from its last group.** C# compares the first group first. So
+  `00000001-0000-0000-0000-000000000000` is below `00000000-0000-0000-0000-000000000001` on SQL Server and
+  above it in C#. `==` and `!=` are the same in both.
 - **`Trim()` removes blanks alone.** A tab stays, for example.
 - **`Length` does not count blanks at the end.**
 - **`Replace` follows the collation too.** Under one that passes over case, `Replace("A", "b")` also

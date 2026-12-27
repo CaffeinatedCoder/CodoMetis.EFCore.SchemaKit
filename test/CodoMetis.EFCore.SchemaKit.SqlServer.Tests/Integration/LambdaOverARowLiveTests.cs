@@ -52,6 +52,47 @@ public sealed class LambdaOverARowLiveTests
         Assert.IsEmpty(differ, string.Join("\n", differ));
     }
 
+    private static readonly Guid FromTheLastGroup = new("00000000-0000-0000-0000-000000000001");
+
+    /// <summary>A row of bytes (#702).</summary>
+    private sealed class Token
+    {
+        public int Id { get; set; }
+        public byte[] Hash { get; set; } = [];
+    }
+
+    private sealed class Tokens(string connection, bool declared) : DbContext
+    {
+        public static readonly byte[] One = [1];
+
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlServer(connection, o => o.UseSchemaKit()).EnableServiceProviderCaching(false);
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Token>(token =>
+        {
+            token.ToTable("tokens").Property(x => x.Id).ValueGeneratedNever();
+            token.Property(x => x.Hash).HasColumnType("varbinary(8)");
+            if (declared) token.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: x => x.Hash == One, name: "IX_tokens_one")]);
+        });
+    }
+
+    /// <summary>A record of the page (#702): SQL Server passes over zeros at the end of bytes, in the filter of an index too.</summary>
+    [TestMethod]
+    public void Zeros_at_the_end_of_bytes_are_passed_over()
+    {
+        using var database = new LiveDatabase();
+        using (var context = new Tokens(database.ConnectionString, declared: true))
+        {
+            context.Database.EnsureCreated();
+            context.AddRange(new Token { Id = 1, Hash = [1] }, new Token { Id = 2, Hash = [1, 0] }, new Token { Id = 3, Hash = [1, 0, 0] }, new Token { Id = 4, Hash = [2] });
+            context.SaveChanges();
+        }
+
+        using var connection = database.Open();
+        var filter = connection.Column("SELECT filter_definition FROM sys.indexes WHERE name = 'IX_tokens_one'").Single();
+        Assert.AreEqual("1,2,3", string.Join(",", connection.Column($"SELECT [Id] FROM [tokens] WHERE {filter} ORDER BY [Id]")));
+        Assert.AreEqual("3", connection.Column("SELECT CONVERT(nvarchar(20), p.rows) FROM sys.partitions p JOIN sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id WHERE i.name = 'IX_tokens_one'").Single());
+    }
+
     /// <summary>
     /// Records, each a sentence of a page (#551): the condition is the one EF Core's query has, and
     /// SQL Server answers it otherwise than C#.
@@ -65,6 +106,7 @@ public sealed class LambdaOverARowLiveTests
             ("trailing blanks are passed over", new(x => x.Code == "Active", new Line { Code = "Active " }, new Line { Code = "Active" }), "1,2"),
             ("Trim takes off blanks alone", new(x => x.Code.Trim() == "ab", new Line { Code = "\tab" }, new Line { Code = "ab" }), "2"),
             ("Length does not count trailing blanks", new(x => x.Code.Length == 1, new Line { Code = "a " }, new Line { Code = "a" }), "1,2"),
+            ("a Guid is ordered from its last group (#708)", new(x => x.Key < FromTheLastGroup, new Line { Key = new Guid("00000001-0000-0000-0000-000000000000") }, new Line()), "1,2"),
             ("Replace passes over case", new(x => x.Code.Replace("A", "b") == "bb", new Line { Code = "ab" }, new Line { Code = "Ab" }), "1,2"),
         ];
 

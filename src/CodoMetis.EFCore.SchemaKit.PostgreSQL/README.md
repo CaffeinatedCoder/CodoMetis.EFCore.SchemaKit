@@ -75,8 +75,14 @@ lists them.
 
 A key is written so that PostgreSQL can use the index for the query EF Core writes with the same
 lambda. For a few keys EF Core's query is another expression and does not use the index, for example
-`x.Code + x.Address` with an `IPAddress` that can be null, or a `string` stored as `ltree` joined to a
-number.
+`x.Address + x.Code` with an `IPAddress` that can be null, or a `string` stored as `ltree` joined to a
+number. Such an index holds the text your lambda joins, with nothing in place of a null. A unique
+one works as you wrote it, but the index does not speed up a query.
+
+A key that joins a `byte[]`, as in `x.Data + x.Code`, holds the bytes as PostgreSQL writes them under the
+session's setting `bytea_output`. A session with another setting writes another text, so a unique
+index accepts the same bytes a second time from there. EF Core's query depends on the setting in the
+same way. Use one setting for every connection that writes to the table.
 
 Know what this means if you join strings that are stored as `jsonb`, `ltree`, `vector` or `halfvec`.
 PostgreSQL merges two `jsonb` values, so a unique index over `x.Doc + x.Other` compares the merged
