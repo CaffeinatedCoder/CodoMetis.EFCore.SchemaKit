@@ -92,7 +92,7 @@ public sealed class WaysOutTests
 
     private static void JsonTitle(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Title).HasColumnType("json"));
 
-    private static void OfAName(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasColumnType("refcursor");
+    private static void OfAName(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasColumnType("\"char\"");
 
     private static WayOut Unmeasured(string says, Expression<Func<Ware, bool>> followed, string writes)
         => new("SchemaKitStrings.PairNotMeasured", says) { Refused = Both(Where(x => x.S == "a"), OfAName), Before = Both(Wares, OfAName), Followed = Both(Where(followed), OfAName), Writes = writes };

@@ -85,7 +85,7 @@ public sealed class ArrayKeyGridLiveTests
         protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Crate>(crate =>
         {
             crate.ToTable("crates");
-            foreach (var (property, type) in new[] { ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.path"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Ten", "bit varying(10)"), ("One", "bit"), ("Pairs", "hstore") })
+            foreach (var (property, type) in new[] { ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.branch"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Ten", "bit varying(10)"), ("One", "bit"), ("Pairs", "hstore") })
                 crate.Property(property).HasColumnType(type);
             crate.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Json).HasColumnType("json"); doc.Property(x => x.Fm).HasColumnType("bit(4)"); });
         });
@@ -93,8 +93,8 @@ public sealed class ArrayKeyGridLiveTests
 
     private const string Table =
         """
-        CREATE EXTENSION hstore; CREATE EXTENSION ltree; CREATE EXTENSION citext; CREATE EXTENSION seg; CREATE SCHEMA ext; CREATE DOMAIN ext.path AS ltree;
-        CREATE TABLE crates ("Id" int, "T" text NOT NULL, "NT" text, "Ci" citext NOT NULL, "B" jsonb NOT NULL, "NB" jsonb, "J" json NOT NULL, "X" xml NOT NULL, "NX" xml, "L" ltree NOT NULL, "Q" ext.path NOT NULL, "S" seg NOT NULL,
+        CREATE EXTENSION hstore; CREATE EXTENSION ltree; CREATE EXTENSION citext; CREATE EXTENSION seg; CREATE SCHEMA ext; CREATE DOMAIN ext.branch AS ltree;
+        CREATE TABLE crates ("Id" int, "T" text NOT NULL, "NT" text, "Ci" citext NOT NULL, "B" jsonb NOT NULL, "NB" jsonb, "J" json NOT NULL, "X" xml NOT NULL, "NX" xml, "L" ltree NOT NULL, "Q" ext.branch NOT NULL, "S" seg NOT NULL,
             "I" int NOT NULL, "NI" int, "M" numeric NOT NULL, "G" uuid NOT NULL, "O" boolean NOT NULL, "C" character(1) NOT NULL, "D" timestamptz NOT NULL, "R" int4range NOT NULL, "Ip" inet NOT NULL,
             "Data" bytea NOT NULL, "NData" bytea, "Bits" bit varying NOT NULL, "Four" bit(4) NOT NULL, "Ten" bit varying(10) NOT NULL, "One" bit NOT NULL, "Je" jsonb NOT NULL, "Jd" jsonb NOT NULL, "Words" tsvector NOT NULL, "Asked" tsquery NOT NULL, "Pairs" hstore NOT NULL,
             "Tags" text[] NOT NULL, "NTags" text[], "Numbers" int[] NOT NULL, "Doc" jsonb NOT NULL);

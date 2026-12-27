@@ -70,6 +70,8 @@ public sealed class UncheckedPairsLiveTests
     [
         // The value is written as the float the provider's converter makes of it, with all of its digits.
         ("real Double | ", "#761"), ("real Decimal | ", "#761"),
+        // C#'s rows and the NaN's, which is above every number there: the literal is the number the float is (#127), and the query's is 0.1.
+        ("pg_catalog.float8 Single | ", "docs/where-the-database-answers-otherwise.md"),
     ];
 
     [TestMethod]

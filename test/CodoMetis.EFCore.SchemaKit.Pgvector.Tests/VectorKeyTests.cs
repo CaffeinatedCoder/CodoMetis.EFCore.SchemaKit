@@ -166,7 +166,7 @@ public sealed class VectorKeyTests
         {
             rack.ToTable("racks").Property(x => x.Embedding).HasColumnType("vector(2)");
             rack.Property(x => x.Stored).HasColumnType("vector(2)");
-            rack.DeclarePostgres(pg => [pg.BTree(key, name: "ix_key")]);
+            rack.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix_key")]);
         });
     }
 

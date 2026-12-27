@@ -161,7 +161,7 @@ public sealed class UncheckedTests
         Assert.IsNull(RefusedAs<TimeOnly>("time(6)", x => x.C == TimeOnly.MinValue));
         Assert.IsNull(RefusedAs<string[]>("varchar[]", x => x.C == new[] { "a" }));
 
-        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
+        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "\"char\"", "pg_catalog.char", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
         StringAssert.Contains(RefusedAs<string[]>("character varying(5)[]", x => x.C == new[] { "a" }), "has not measured");
         StringAssert.Contains(RefusedAs<decimal[]>("numeric(10,2)[]", x => x.C == new[] { 5m }), "has not measured");
 
