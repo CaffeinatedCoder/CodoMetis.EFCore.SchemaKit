@@ -182,3 +182,16 @@ CREATE INDEX ix_right ON turns ("Id") WHERE (("Took" > INTERVAL '1 02:03:04' AND
 CREATE TRIGGER rc_took BEFORE DELETE ON turns FOR EACH ROW WHEN (OLD."Took" = INTERVAL '-1 days -02:03:04') EXECUTE FUNCTION public.codometis_row_constraint();
 CREATE UNIQUE INDEX "IX_turns_Id" ON turns ("Id") WHERE "Maybe" < INTERVAL '-3 days -00:00:01';
 
+# SatchelContext
+CREATE INDEX "IX_satchels_1BodytextCode" ON satchels (((('1' || "Body"::text) || "Code")));
+CREATE INDEX "IX_satchels_Askedtexta" ON satchels ((("Asked"::text || 'a')));
+CREATE INDEX "IX_satchels_Bitstext1" ON satchels ((("Bits"::text || '1')));
+CREATE INDEX "IX_satchels_Bodytext1" ON satchels ((("Body"::text || '1')));
+CREATE INDEX "IX_satchels_BodytextDoc" ON satchels ((("Body"::text || "Doc")));
+CREATE INDEX "IX_satchels_CodePapersJ" ON satchels ((("Code" || ("Papers" -> 'J'))));
+CREATE INDEX "IX_satchels_DataCode" ON satchels ((("Data" || "Code")));
+CREATE INDEX "IX_satchels_Datatexta" ON satchels ((("Data"::text || 'a')));
+CREATE INDEX "IX_satchels_Pairstexta" ON satchels ((("Pairs"::text || 'a')));
+CREATE INDEX "IX_satchels_TagsCode" ON satchels ((("Tags" || "Code")));
+CREATE INDEX "IX_satchels_Wordstexta" ON satchels ((("Words"::text || 'a')));
+

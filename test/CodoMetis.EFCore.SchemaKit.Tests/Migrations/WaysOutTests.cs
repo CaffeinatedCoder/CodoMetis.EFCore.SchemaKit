@@ -88,6 +88,8 @@ public sealed class WaysOutTests
 
     private static void Json(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasColumnType("jsonb");
 
+    private static void JsonTitle(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Title).HasColumnType("json"));
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
     private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
@@ -234,6 +236,12 @@ public sealed class WaysOutTests
         {
             Refused = Both(Where(x => x.S + "-" + x.A == "{}-1"), Json), Before = Both(Wares, Json),
             Followed = Both(Where(x => Sql.Raw<string>("{S}::text") + "-" + x.A == "{}-1"), Json), Writes = "WHERE ((coalesce((\"S\"::text), '') || '-') || \"A\") = '{}-1';",
+        },
+        // Which members are read as JSON is that package's to say as well (#693).
+        new("SchemaKitStrings.MembersJoinedAsJson", "Read each out of the document as a text by SQL with the path of the document")
+        {
+            Refused = Both(Where(x => x.S + x.Papers.Title == "a-b"), JsonTitle), Before = Both(Wares, JsonTitle),
+            Followed = Both(Where(x => x.S + Sql.Raw<string>("{Papers} ->> 'Title'") == "a-b"), JsonTitle), Writes = "WHERE (\"S\" || coalesce((\"Papers\" ->> 'Title'), '')) = 'a-b';",
         },
         OfAKey("LiteralNotTranslated", AsSql, x => x.S + Some, x => Sql.Raw<string>("{S} || '-1'"), "(\"S\" || '-1')"),
     ];

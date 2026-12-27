@@ -676,6 +676,11 @@ internal static class SchemaKitStrings
            $"{string.Join(" and ", operands.Select(o => $"'{o.Operand}' is stored as {o.StoreType}"))}. The condition would hold for other rows than the lambda. " +
            "Write the text of each as SQL with the property's path and a cast to the database's text type, Sql.Raw<string>(\"… {Name} …\").";
 
+    public static string MembersJoinedAsJson(object concatenation, IReadOnlyList<(object Member, string? StoreType)> members)
+        => $"The condition reads '{concatenation}', and the database reads members of a JSON document there as JSON, with the quotes JSON has around a text: " +
+           $"{string.Join(" and ", members.Select(o => $"'{o.Member}' is stated as {o.StoreType}"))}. The condition would hold for other rows than the lambda. " +
+           "Read each out of the document as a text by SQL with the path of the document, Sql.Raw<string>(\"… {Document} …\"): a cast of the member to a text keeps the quotes.";
+
     public static string LiteralNotTranslated(Type type)
         => $"A value of type '{type.Name}' cannot be written as a SQL literal in a declaration: only strings, booleans and " +
            $"numbers have a spelling that does not depend on the database's settings. {WriteItAsSql}";

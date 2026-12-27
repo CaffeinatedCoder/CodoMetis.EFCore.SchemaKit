@@ -422,7 +422,7 @@ public sealed class RefusalTableTests
             "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnCodeThrew", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "CharacterComparedWithANumber", "CodeOfAChar", "TwoKindsUnderObject", "NumberMadeAnother", "NotFiniteBesideAnInteger",
-            "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "LiteralNotTranslated",
+            "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "MembersJoinedAsJson", "LiteralNotTranslated",
         ]),
         ("A declaration type or a codec of a package that breaks the contract: a defect of the package and nothing a consumer declared.",
         [
