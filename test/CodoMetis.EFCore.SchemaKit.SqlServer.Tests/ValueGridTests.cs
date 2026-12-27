@@ -20,9 +20,9 @@ public sealed class ValueGridTests
     [
         new("a member of a value object in a column of another code page", "#690", (cell, column, _) => IsAnsi(column) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
         new("a letter the code page of the column lacks is another one", Page, (cell, column, value) => IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text) && cell.IsSilent && (cell.IsLiteral || cell.TakesMore)),
-        new("a binary passes over zeros at the end", "#702", (cell, column, _) => column.Clr == typeof(byte[]) && cell.TakesMore),
+        new("a binary passes over zeros at the end", Page, (cell, column, _) => column.Clr == typeof(byte[]) && cell.TakesMore),
         new("a text passes over case and over blanks at the end", Page, (cell, column, value) => (column.Clr == typeof(string) || column.Clr == typeof(char)) && !(IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text)) && cell.TakesMore),
-        new("a uniqueidentifier is ordered from its last group", "#708", (cell, column, value) => column.Clr == typeof(Guid) && cell.Operator is "<" or ">" && value is Guid guid && cell.Differing.Count > 0 && cell.DiffersIn(row => row <= column.Values.Count && IsOrderedOtherwise(guid, (Guid)column.Values[row - 1]))),
+        new("a uniqueidentifier is ordered from its last group", Page, (cell, column, value) => column.Clr == typeof(Guid) && cell.Operator is "<" or ">" && value is Guid guid && cell.Differing.Count > 0 && cell.DiffersIn(row => row <= column.Values.Count && IsOrderedOtherwise(guid, (Guid)column.Values[row - 1]))),
     ];
 
     /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
