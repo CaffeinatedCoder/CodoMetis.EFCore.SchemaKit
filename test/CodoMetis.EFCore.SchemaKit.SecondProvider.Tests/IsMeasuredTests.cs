@@ -154,6 +154,12 @@ public sealed class IsMeasuredTests
             + "the property's path, Sql.Raw<T>(\"… {Zone} …\").",
             Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Crate>(x => x.Zone == "a" && x.Id > 1, Columns, spelling)).Message);
 
+        // The type is the one the property has, and not what a converter makes of it.
+        var none = new Measuring(_ => false);
+        foreach (var (condition, said) in new (Expression<Func<Crate, bool>>, string)[]
+                 { (x => x.Kind == Kind.High, "stored as 'int' and is a Kind in C#"), (x => x.Small == 5, "stored as 'int' and is a UInt16 in C#"), (x => x.Price == new Price(5m), "stored as 'decimal(9,2)' and is a Price in C#") })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where(condition, Columns, none)).Message, said);
+
         Assert.AreEqual("({Zone} = 'a' AND {Id} > 1)", Bound.Where<Crate>(x => Sql.Unchecked(x.Zone == "a") && x.Id > 1, Columns, spelling));
         Assert.AreEqual("{Code} = N'a'", Bound.Where<Crate>(x => x.Code == "a", Columns, spelling));
     }

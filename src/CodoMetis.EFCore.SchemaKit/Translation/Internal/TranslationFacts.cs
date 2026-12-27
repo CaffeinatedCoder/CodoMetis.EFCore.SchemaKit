@@ -473,8 +473,10 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         // The converter of a list is made of its elements'. An enum's and one the model states are looked through as a
         // scalar's are. One the type has by itself is not: a ulong[] is in a numeric(20,0)[], which cuts a decimal[]. A list
         // that is one text, as SQL Server's is, holds that text.
-        if (Mapping(property) is { ElementTypeMapping: { } elements } list && list.Converter?.ProviderClrType != typeof(string) && ElementOf(type) is { } element)
+        if (Mapping(property) is { ElementTypeMapping: { } elements } list && ElementOf(type) is { } element)
         {
+            if (list.Converter?.ProviderClrType == typeof(string)) return typeof(string);
+
             var held = Nullable.GetUnderlyingType(element) ?? element;
             if (elements.Converter is not { } each || !(held.IsEnum || IsStated(property.GetElementType()))) return type;
 
