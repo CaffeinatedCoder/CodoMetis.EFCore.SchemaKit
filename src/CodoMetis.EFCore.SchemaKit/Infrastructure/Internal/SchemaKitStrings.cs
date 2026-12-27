@@ -327,7 +327,7 @@ internal static class SchemaKitStrings
 
     public static string KeyReadsNothing(object lambda, object endedBy)
         => $"The key '{lambda}' has one value for every row: a ?? ends at its first operand that is not null, which is {endedBy}, and the property behind " +
-           "it is never read. An index over one value serves no query, and a unique one lets one row into the table. Drop the value in front of the " +
+           "it is never read. By itself such a key serves no query, and under a unique index it lets one row into the table. Drop the value in front of the " +
            "property, or write it behind the property (x.Nick ?? \"none\"). If one value for every row is meant, write a value alone (x => 1).";
 
     public static string ModelChangedAfterBinding(string entity, string declaration, string? stored, string now)
