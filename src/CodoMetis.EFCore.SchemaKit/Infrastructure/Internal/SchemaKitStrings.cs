@@ -305,8 +305,8 @@ internal static class SchemaKitStrings
            $"cover. EF Core has no query for it either. Compare the property with a value of its own type (x.{path} == new {TypeName(type)}(…)), or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
-    public static string ColumnsNotCompared(object node, string reason)
-        => $"'{node}' puts two columns beside each other that the database does not compare as C# does. {reason}";
+    public static string ColumnsNotCompared(object node, string entityType, string reason)
+        => $"'{node}' on {entityType} puts two columns beside each other that the database does not compare as C# does. {reason}";
 
     private static string? Written(object value) => value is string ? $"\"{value}\"" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
 

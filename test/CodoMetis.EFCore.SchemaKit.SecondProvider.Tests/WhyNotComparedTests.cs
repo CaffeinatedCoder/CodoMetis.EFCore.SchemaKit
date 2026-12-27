@@ -50,14 +50,23 @@ public sealed class WhyNotComparedTests
 
     private static readonly DateTime Day = new(2026, 1, 2);
 
-    /// <summary>A spelling that never heard of the question refuses nothing.</summary>
+    /// <summary>A spelling that never heard of the question refuses nothing: the probes' two write what they wrote, and what the member says by itself is null.</summary>
     [TestMethod]
     public void A_spelling_that_says_nothing_compares_any_two_columns()
-        => Assert.AreEqual("{From} > {To}", Bound.Where<Span>(x => x.From > x.To, Columns));
+    {
+        Assert.AreEqual("{From} > {To}", Bound.Where<Span>(x => x.From > x.To, Columns));
+        Assert.AreEqual("COALESCE({Until}, {To}) = {From}", Bound.Where<Span>(x => (x.Until ?? x.To) == x.From, Columns));
+
+        SpelledOperand from = new("{From}", typeof(DateTime), CanBeNull: false, HasDefaultStoreType: true, "datetime2"), to = new("{To}", typeof(DateTime), CanBeNull: false, HasDefaultStoreType: false, "datetime");
+        foreach (var spelling in new SqlSpelling[] { ProbeSqlServerSpelling.Instance, Sqlite.ProbeSqliteSpelling.Instance })
+            Assert.IsNull(spelling.WhyNotCompared(from, to));
+    }
 
     /// <summary>
     /// It is asked for each two that both read the entity, with what each is stored as: the sides of a
-    /// comparison, and every two operands of a <c>??</c>. Not for a value or a null test.
+    /// comparison, and every two operands of a <c>??</c>. Not for a value or a null test, and not for an operand that is
+    /// left out of the SQL. A lambda is bound twice, the second time to see that no convention changed the
+    /// model behind the first (<c>SchemaKitBindingCheckConvention</c>), so each is asked for once in either.
     /// </summary>
     [TestMethod]
     public void It_is_asked_of_each_two_columns_and_of_no_value()
@@ -65,32 +74,41 @@ public sealed class WhyNotComparedTests
         List<string> asked = [];
         var judge = new Judge((left, right) =>
         {
-            asked.Add($"{left.Sql} {left.StoreType ?? "member of " + left.MemberStoreType} | {right.Sql} {right.StoreType ?? "member of " + right.MemberStoreType}");
+            asked.Add($"{Said(left)} | {Said(right)}");
             return null;
         });
 
         Bound.Where<Span>(x => x.From > x.To, Columns, judge);
-        CollectionAssert.AreEqual(new[] { "{From} datetime2 | {To} datetime" }, asked.Distinct().ToList());
+        AssertAsked("{From} datetime2 | {To} datetime");
 
-        asked.Clear();
-        Bound.Where<Span>(x => (x.Until ?? x.Next ?? x.To) == Day, Columns, judge);
-        CollectionAssert.AreEqual(new[] { "{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime" }, asked.Distinct().ToList());
+        Bound.Where<Span>(x => (x.Until ?? x.Next ?? x.To) == x.From, Columns, judge);
+        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime", "COALESCE({Until}, {Next}, {To}) nothing said | {From} datetime2");
 
-        asked.Clear();
+        // What stands behind an operand that cannot be null is no part of the SQL, and neither is one twice.
+        Bound.Where<Span>(x => ((DateTime?)x.From ?? x.To) == x.From && (x.Until ?? x.Until ?? x.To) == x.From, Columns, judge);
+        AssertAsked("{From} datetime2 | {From} datetime2", "{Until} datetime2 | {To} datetime", "COALESCE({Until}, {To}) nothing said | {From} datetime2");
+
         Bound.Where<Span>(x => x.Doc.In < x.From, Columns, judge);
-        CollectionAssert.AreEqual(new[] { "{Doc.In} member of datetime2 | {From} datetime2" }, asked.Distinct().ToList());
+        AssertAsked("{Doc.In} member of datetime2 | {From} datetime2");
 
-        asked.Clear();
         Bound.Where<Span>(x => x.From > Day && x.Until != null && x.Id == 5, Columns, judge);
         Assert.IsEmpty(asked);
+
+        static string Said(SpelledOperand operand) => $"{operand.Sql} {operand.StoreType ?? (operand.MemberStoreType is { } member ? "member of " + member : "nothing said")}";
+
+        void AssertAsked(params string[] once)
+        {
+            Assert.AreEqual(string.Join("\n", once.Concat(once)), string.Join("\n", asked));
+            asked.Clear();
+        }
     }
 
-    /// <summary>What it answers is the end of the refusal, behind the lambda.</summary>
+    /// <summary>What it answers is the end of the refusal, behind the lambda and the entity type.</summary>
     [TestMethod]
     public void Its_answer_is_the_reason_of_the_refusal()
     {
         var refused = Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Span>(
             x => x.From > x.To, Columns, new Judge((left, right) => left.StoreType == right.StoreType ? null : $"{left.Sql} is a {left.StoreType}. Say otherwise.")));
-        Assert.AreEqual("'(x.From > x.To)' puts two columns beside each other that the database does not compare as C# does. {From} is a datetime2. Say otherwise.", refused.Message);
+        Assert.AreEqual("'(x.From > x.To)' on Span puts two columns beside each other that the database does not compare as C# does. {From} is a datetime2. Say otherwise.", refused.Message);
     }
 }

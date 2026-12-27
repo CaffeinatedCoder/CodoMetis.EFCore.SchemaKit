@@ -94,7 +94,7 @@ internal static class KindsFamily
 
         // A text beside a column that is none: PostgreSQL reads the literal as the column's type, 'A' as
         // the byte 65 (#636). Beside any other value the server has no operator.
-        foreach (var text in Values.Append("(object)(x.NStr ?? \"A\")").Where(value => value.Contains("'A'") || value.Contains('"')))
+        foreach (var text in Values.Where(value => value.Contains("'A'") || value.Contains('"')))
         foreach (var bytes in new[] { "(object)x.Bytes", "((object?)x.Bytes ?? x.Bytes)" })
         {
             yield return $"{bytes} == {text}";

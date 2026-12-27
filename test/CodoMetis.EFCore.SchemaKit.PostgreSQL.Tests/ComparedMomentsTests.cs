@@ -141,6 +141,7 @@ public sealed class ComparedMomentsTests
             Assert.IsNotNull(refused, $"{with} beside {without} is taken.");
             StringAssert.Contains(refused, $"{with} is a timestamp with time zone and {without} a timestamp without time zone, {Reason}");
             StringAssert.Contains(refused, $"{without} AT TIME ZONE 'UTC'");
+            StringAssert.Contains(refused, "' on Errand puts two columns beside each other");
         }
     }
 

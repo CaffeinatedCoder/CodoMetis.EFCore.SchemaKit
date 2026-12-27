@@ -26,6 +26,9 @@ internal abstract class TranslationFacts
     /// <summary>Whether the model's answers are used. False where the lambda is written.</summary>
     public abstract bool OfTheModel { get; }
 
+    /// <summary>What a message calls the entity type the declaration is on; empty where the lambda is written.</summary>
+    public virtual string EntityType => "";
+
     /// <summary>Whether the column of a property path can be null; null to ask the C# annotations.</summary>
     public abstract bool? CanBeNull(string path);
 
@@ -167,6 +170,8 @@ internal abstract class TranslationFacts
 internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalTypeMappingSource? mappings, IRelationalTypeMappingSource? types = null) : TranslationFacts
 {
     public override bool OfTheModel => true;
+
+    public override string EntityType => entityType.ShortName();
 
     public override bool? CanBeNull(string path)
     {

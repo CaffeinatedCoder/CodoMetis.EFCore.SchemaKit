@@ -998,14 +998,14 @@ internal static partial class LambdaTranslator
 
     // What a database makes of two columns can be another comparison than C#'s by their store types, which
     // only the provider's spelling knows: PostgreSQL reads a timestamp in the session's time zone beside a
-    // timestamptz (#731). Each two of the operands are asked, both read from the entity. Where the lambda is
-    // written no operand has a store type.
+    // timestamptz (#731). Each two of the operands are asked, both read from the entity, and
+    // not where the lambda is written: no operand has a store type there.
     private static void RequireComparable(System.Linq.Expressions.Expression node, IReadOnlyList<SpelledOperand> operands, Scope root)
     {
         for (var i = 0; i < operands.Count; i++)
         for (var j = i + 1; j < operands.Count; j++)
             if (!operands[i].IsValue && !operands[j].IsValue && root.Spelling.WhyNotCompared(operands[i], operands[j]) is { } reason)
-                throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, reason));
+                throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, root.Facts.EntityType, reason));
     }
 
     // Where the lambda is written nothing knows how the property is stored. A value the translator
@@ -1393,7 +1393,7 @@ internal static partial class LambdaTranslator
                         : DependsOnParameter(operand.Node, root)
                             ? Operand(operand.Sql, Conversions.Unconverted(operand.Node), root)
                             : Operand(BesideTheColumns(coalesce, Evaluate(operand.Node), operand.Sql, root), operand.Node, root))];
-                RequireComparable(coalesce, written, root);
+                if (root.Facts.OfTheModel) RequireComparable(coalesce, written, root);
                 return written is [var only] ? only.Sql : root.Spelling.Coalesce(written);
             }
 
