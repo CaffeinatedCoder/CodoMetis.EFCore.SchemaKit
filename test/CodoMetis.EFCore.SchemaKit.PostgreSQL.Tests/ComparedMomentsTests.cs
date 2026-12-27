@@ -255,7 +255,7 @@ public sealed class ComparedMomentsTests
                 var lambda = Expression.Lambda<Func<Errand, bool>>(Expression.Equal(Expression.Convert(Expression.Property(x, left), type), Expression.Convert(Expression.Property(x, right), type)), x);
                 var bound = Bound(lambda.InMarker(), out var refused);
                 if (type == typeof(object)) ofObject = bound;
-                else if (bound is not null && HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query");
+                else if (HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query");
 
                 if (refused is not null) refusals++;
                 if (MixesTimeZones(left, right) != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false) || bound != ofObject) wrong.Add($"{lambda}: {refused ?? bound}");
