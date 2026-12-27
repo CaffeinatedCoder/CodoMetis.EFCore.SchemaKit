@@ -19,6 +19,7 @@ public sealed class WhyNotComparedTests
     {
         public int Id { get; set; }
         public int? Count { get; set; }
+        public long Total { get; set; }
         public DateTime From { get; set; }
         public DateTime To { get; set; }
         public DateTime? Until { get; set; }
@@ -100,6 +101,10 @@ public sealed class WhyNotComparedTests
         AssertAsked("{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime");
         Bound.Where<Span>(x => ((IFormattable?)x.Until ?? x.Next) == (IFormattable)x.Doc.In, Columns, judge);
         AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {Doc.In} member of datetime2", "{Next} datetime2 | {Doc.In} member of datetime2");
+
+        // A cast that makes another value is written, and what it makes has no store type.
+        Bound.Where<Span>(x => x.Id == x.Total, Columns, judge);
+        AssertAsked("CAST({Id} AS bigint) nothing said | {Total} bigint");
 
         // One whose columns have one store type is asked about as a whole, and a value in it is nobody's column.
         Bound.Where<Span>(x => (x.Count ?? 5) == x.Id && (x.Until ?? x.Next) == x.From, Columns, judge);

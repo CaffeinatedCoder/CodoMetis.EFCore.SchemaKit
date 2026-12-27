@@ -290,8 +290,8 @@ No test uses `Properties<T>().HaveConversion()`, `HaveColumnType()` or `DefaultT
 `StoredAlike` compares converters and no store types, and every grid compares a column with a value or with a column of the same store type (parity at depth one and two; `ValueGrid` has no second column in a comparison). `timestamptz` beside `timestamp` is compared in the session's time zone: an index refuses it (42P17), a row guard takes it. `citext` beside `text` passes over case, `character(n)` beside `text` over blanks. A `??` over the two has the same question. A model with one instant and one local time is ordinary, comparing them less so.
 - Cell: `Due` as `timestamp with time zone`, `Closed` as `timestamp without time zone`, `pg.DeleteGuard("rc_late", when: x => x.Due > x.Closed)`
 - Row: `Due` 12:00Z, `Closed` 11:30, deleted by a session in `America/New_York`. C# compares 12:00 with 11:30 and guards it; the server compares with 16:30Z and deletes it.
-- Since #731, #742 and #758 (2026-12-27) the moments are held by grids: `ComparedMomentsTests` asks every two columns of nine, a `??` of two and of three beside a third, and the same under
-  `object`, `ValueType` and each interface, in three time zones on the server. A `timestamptz` beside a `timestamp` or a `date` is refused. A domain over one of them by itself is
+- Since #731, #742 and #758 (2026-12-27) the moments are held by grids: `ComparedMomentsTests` asks every two columns of nine, a `??` of two and of three beside another column, and every two under
+  `object`, `ValueType` and three interfaces, and chosen ones of each on a server in three time zones. A `timestamptz` beside a `timestamp` or a `date` is refused. A domain over one of them by itself is
   a point of the page. **Still open:** two texts, `citext` or `character(n)` beside `text`, which are taken and answer as EF Core's query does (#729).
 
 **5. A member of a JSON document beside a value** (1×12, 4×12, 7×12, 8×12, 10×12, 12×15, 12×16, 12×24, 12×26). Silent, plausible.

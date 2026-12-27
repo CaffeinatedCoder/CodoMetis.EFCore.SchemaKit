@@ -85,8 +85,8 @@ true for.
 - **A domain over a `timestamp` beside a `timestamp with time zone` is compared in the time zone of the session.**
   Your model does not say what type a domain is over, so `Sql.Unchecked(x.LocalNote > x.Due)` builds. PostgreSQL then
   reads `LocalNote` in the time zone of the client. A row guard keeps a row for a client in UTC and lets it go for one
-  in New York, and your query answers the same way. A domain over a `timestamp with time zone` beside a `timestamp`
-  does this too. Give both properties one column type, `HasColumnType("timestamp with time zone")`, or
+  in Tokyo, and your query answers the same way. A domain over a `timestamp with time zone` beside a `timestamp`
+  does this too, and EF Core has no query for it. Give both properties one column type, `HasColumnType("timestamp with time zone")`, or
   name the zone in SQL: `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
