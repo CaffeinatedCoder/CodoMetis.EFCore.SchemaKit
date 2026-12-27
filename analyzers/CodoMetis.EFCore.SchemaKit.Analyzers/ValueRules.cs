@@ -18,6 +18,9 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 /// box, a cast to an interface or a base class, and the way into a <c>Nullable&lt;T&gt;</c>. What a
 /// variable of <c>object</c>, an interface or a type parameter holds, and whether one that can
 /// hold null does, the code does not say, and the translator answers when the lambda is run.
+/// A conversion that is an operator of the consumer's own runs before the translator sees the value,
+/// so the value is what the operator makes and not what it was written as (#743): the operator says
+/// the type, and whether it can hand out a null by its signature.
 /// </remarks>
 internal static class ValueRules
 {
@@ -34,6 +37,9 @@ internal static class ValueRules
                 return (value.SemanticModel?.Compilation.GetTypeByMetadataName("System.FormattableString"), false);
 
             // An operator of the consumer's own makes what it says it returns.
+            case IConversionOperation { Conversion: { IsUserDefined: true, MethodSymbol: { } made }, Operand: { Type: { } from } operand, Type: { } to }:
+                return (OfType(to).Type, MakesANull(made, operand, from, Of(operand).CanBeNull));
+
             case IConversionOperation { Conversion.IsUserDefined: false, Type: { } to } conversion:
             {
                 if (to.TypeKind == TypeKind.TypeParameter || (to.IsValueType && !TypeRules.IsNullable(to)))
@@ -51,12 +57,15 @@ internal static class ValueRules
                 return made.Arguments.Length == 0 ? (null, true) : (TypeRules.Underlying(wrapped), false);
 
             // A text joined to anything is a text, also to a null (#644).
-            case IObjectCreationOperation or IArrayCreationOperation or IInterpolatedStringOperation
+            case IObjectCreationOperation or IArrayCreationOperation or IAnonymousObjectCreationOperation or IInterpolatedStringOperation
                 or IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, OperatorMethod: null, Type.SpecialType: SpecialType.System_String }
+                or ITypeOfOperation or IDelegateCreationOperation
                 or IFieldReferenceOperation { Field: { IsStatic: true, Name: nameof(string.Empty), ContainingType.SpecialType: SpecialType.System_String } }:
                 return (value.Type, false);
 
             // One of two values: a ?? is null where its right side is.
+            case ICoalesceOperation { ValueConversion: { IsUserDefined: true, MethodSymbol: { } made }, Value.Type: { } from } coalesce:
+                return (OfType(value.Type).Type, MakesANull(made, coalesce.Value, TypeRules.Underlying(from), false) || (Of(coalesce.Value).CanBeNull && Of(coalesce.WhenNull).CanBeNull));
             case ICoalesceOperation coalesce:
                 return Of(coalesce.Value) is { CanBeNull: false } decided ? decided : (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
             case IConditionalOperation { WhenFalse: { } otherwise } choice:
@@ -74,6 +83,9 @@ internal static class ValueRules
         IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true, Operand: IConditionalOperation or ICoalesceOperation or IConversionOperation } box => Choices(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Choices(choice.WhenTrue).Concat(Choices(otherwise)),
 
+        // An operator on the left side makes one type of both.
+        ICoalesceOperation { ValueConversion.IsUserDefined: true } => [Of(value)],
+
         // The left side of a ?? is what it is where it is no null, and the whole where it cannot be one.
         ICoalesceOperation coalesce when Of(coalesce.Value).CanBeNull => Choices(coalesce.Value).Select(left => (left.Type, false)).Concat(Choices(coalesce.WhenNull)),
         ICoalesceOperation coalesce => Choices(coalesce.Value),
@@ -89,6 +101,38 @@ internal static class ValueRules
         _ => [Constant(value)],
     };
 
+    // Whether an operator can hand out a null, by its signature. It promises a value where its return type
+    // cannot be null, and only for an argument its parameter takes: Made(string s) says nothing of a null.
+    // Written without annotations it says nothing at all. Over Nullable<T> C# lifts it, and a null stays one.
+    // Of a struct every type has a default, which no constructor made: string(Slug s) => s._v hands out a null
+    // for it against its signature, so only a constant is known to be a value the operator was written for.
+    private static bool MakesANull(IMethodSymbol made, IOperation operand, ITypeSymbol from, bool canBeNull)
+    {
+        if (canBeNull && IsLifted(made, from))
+            return true;
+        if (made.ReturnType.IsValueType && !TypeRules.IsNullable(made.ReturnType))
+            return false;
+        if (made.Parameters[0].Type.IsValueType && Constant(operand) is null)
+            return true;
+
+        var said = made.GetReturnTypeAttributes().Select(attribute => attribute.AttributeClass)
+            .Where(attribute => attribute?.ContainingNamespace?.ToDisplayString() == "System.Diagnostics.CodeAnalysis").Select(attribute => attribute!.Name).ToList();
+        if (!canBeNull && said.Contains("NotNullIfNotNullAttribute"))
+            return false;
+
+        var isAValue = said.Contains("NotNullAttribute")
+                       || (made.ReturnType.IsReferenceType && made.ReturnNullableAnnotation == NullableAnnotation.NotAnnotated && !said.Contains("MaybeNullAttribute"));
+        return !isAValue || (canBeNull && made.Parameters[0].NullableAnnotation != NullableAnnotation.Annotated);
+    }
+
+    /// <summary>Whether C# lifts an operator over the <c>Nullable&lt;T&gt;</c> it is handed: a null stays one, and the operator is not asked.</summary>
+    public static bool IsLifted(IMethodSymbol made, ITypeSymbol? from)
+        => TypeRules.IsNullable(from) && made.Parameters[0].Type is { IsValueType: true } taken && !TypeRules.IsNullable(taken);
+
+    /// <summary>Whether an operator of the consumer's own makes the value or a part of it: it may hand out a type derived from the one it says.</summary>
+    public static bool IsMadeByAnOperator(IOperation value)
+        => value is IConversionOperation { Conversion.IsUserDefined: true } or ICoalesceOperation { ValueConversion.IsUserDefined: true } || value.ChildOperations.Any(IsMadeByAnOperator);
+
     // The type of one of two values: the type of the two together, and under object the one both have.
     private static ITypeSymbol? Either(IOperation whole, IOperation one, IOperation other)
         => OfType(whole.Type).Type
@@ -102,9 +146,18 @@ internal static class ValueRules
            && (TypeRules.IsA(from, to, compilation) || (Of(operand).Type is { } held && TypeRules.IsA(held, to, compilation)));
 
     /// <summary>The null literal, a constant that is null, and <c>default</c> of a reference type or of a <c>Nullable&lt;T&gt;</c>, under the conversions around them.</summary>
+    /// <remarks>What an operator of the consumer's own makes of a null is its own to say (#743), and <see cref="Of" /> reads its signature.</remarks>
     public static bool IsDecidedNull(IOperation value)
     {
-        var core = Operations.Unconverted(value);
+        var core = Operations.AsCompiled(value);
+        while (core is IConversionOperation conversion)
+        {
+            if (conversion.Conversion.IsUserDefined)
+                return false;
+
+            core = Operations.AsCompiled(conversion.Operand);
+        }
+
         return core.ConstantValue is { HasValue: true, Value: null }
                || core is IObjectCreationOperation { Type: { } wrapped, Arguments.Length: 0 } && TypeRules.IsNullable(wrapped)
                || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));

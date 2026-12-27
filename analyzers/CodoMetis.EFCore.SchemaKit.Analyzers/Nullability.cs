@@ -112,9 +112,10 @@ internal static class Nullability
     /// <param name="unknownCan">Whether a member without an annotation can be null.</param>
     public static bool CanBeNull(IOperation node, ImmutableHashSet<string> settled, Func<IOperation, bool> reads, bool unknownCan = false)
     {
-        node = Operations.Unconverted(node);
         if (!reads(node))
             return ValueRules.IsDecidedNull(node);
+
+        node = Operations.Unconverted(node);
 
         switch (node)
         {
