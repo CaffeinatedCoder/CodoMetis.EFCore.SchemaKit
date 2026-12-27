@@ -83,11 +83,23 @@ public sealed class WhyNotComparedTests
         AssertAsked("{From} datetime2 | {To} datetime");
 
         Bound.Where<Span>(x => (x.Until ?? x.Next ?? x.To) == x.From, Columns, judge);
-        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime", "{Until} datetime2 | {From} datetime2");
+        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime",
+            // One over several store types is asked about by each of its columns.
+            "{Until} datetime2 | {From} datetime2", "{Next} datetime2 | {From} datetime2", "{To} datetime | {From} datetime2");
 
         // What stands behind an operand that cannot be null is no part of the SQL, and neither is one twice.
         Bound.Where<Span>(x => ((DateTime?)x.From ?? x.To) == x.From && (x.Until ?? x.Until ?? x.To) == x.From, Columns, judge);
-        AssertAsked("{From} datetime2 | {From} datetime2", "{Until} datetime2 | {To} datetime", "{Until} datetime2 | {From} datetime2");
+        AssertAsked("{From} datetime2 | {From} datetime2", "{Until} datetime2 | {To} datetime", "{Until} datetime2 | {From} datetime2", "{To} datetime | {From} datetime2");
+
+        // SQL written by hand says nothing, and the column behind it is asked about all the same, on either side (#758).
+        Bound.Where<Span>(x => x.From > (Sql.Raw<DateTime?>("{Until}") ?? x.To), Columns, judge);
+        AssertAsked("({Until}) nothing said | {To} datetime", "{From} datetime2 | ({Until}) nothing said", "{From} datetime2 | {To} datetime");
+
+        // Under an interface or ValueType a column is the column it is under object.
+        Bound.Where<Span>(x => (object)x.From == (object)x.To && (IComparable)x.From == (IComparable)x.To && (ValueType)x.From == (ValueType)x.To, Columns, judge);
+        AssertAsked("{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime");
+        Bound.Where<Span>(x => ((IFormattable?)x.Until ?? x.Next) == (IFormattable)x.Doc.In, Columns, judge);
+        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {Doc.In} member of datetime2", "{Next} datetime2 | {Doc.In} member of datetime2");
 
         // One whose columns have one store type is asked about as a whole, and a value in it is nobody's column.
         Bound.Where<Span>(x => (x.Count ?? 5) == x.Id && (x.Until ?? x.Next) == x.From, Columns, judge);
@@ -99,7 +111,8 @@ public sealed class WhyNotComparedTests
         Bound.Where<Span>(x => x.From > Day && x.Until != null && x.Id == 5, Columns, judge);
         Assert.IsEmpty(asked);
 
-        static string Said(SpelledOperand operand) => $"{operand.Sql} {operand.StoreType ?? (operand.MemberStoreType is { } member ? "member of " + member : "nothing said")}";
+        // SQL written by hand travels between two noncharacters.
+        static string Said(SpelledOperand operand) => $"{operand.Sql.Replace("\uFDD0", "").Replace("\uFDD1", "")} {operand.StoreType ?? (operand.MemberStoreType is { } member ? "member of " + member : "nothing said")}";
 
         void AssertAsked(params string[] once)
         {

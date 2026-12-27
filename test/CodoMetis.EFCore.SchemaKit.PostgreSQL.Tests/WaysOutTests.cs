@@ -178,6 +178,11 @@ public sealed class WaysOutTests
             Both(Where(x => x.Due > x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Closed\";"),
         Row("ReadInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
             Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
+        // The same pair under an interface, and behind SQL written by hand in a ?? (#758).
+        Row("ReadInTheSessionsTimeZone", "State one column type for both properties, HasColumnType(\"timestamp with time zone\")", Where(x => (IComparable)x.Due == (IComparable)x.Closed),
+            Both(Where(x => (IComparable)x.Due == (IComparable)x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" = \"Closed\";"),
+        Row("ReadInTheSessionsTimeZone", "say the zone in SQL",
+            Where(x => (Sql.Raw<DateTime?>("{Closed}") ?? x.Closed) > x.Due), Where(x => Sql.Raw<bool>("coalesce({Closed}, {Closed}) AT TIME ZONE 'UTC' > {Due}")), "WHERE coalesce(\"Closed\", \"Closed\") AT TIME ZONE 'UTC' > \"Due\";"),
 
         Row("MidnightInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Day),
             Both(Where(x => x.Due > x.Day), m => m.Entity<Cabin>().Property(x => x.Day).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Day\";"),

@@ -1788,9 +1788,14 @@ what is still missing: `[SchemaFunction]`).
   entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
   filter takes no two columns. PostgreSQL's
   answers for a `timestamp with time zone` beside one without and beside a `date` (#742, decided by the maintainer the same day), by any
-  name of the types, a member of a document by its stated type, a `DateOnly` under `object` too. A `??` over several store types, two
-  names of one among them, has none of its own and is asked about as its first column, whose type EF Core gives the whole; its
-  operands were asked about beside each other before. EF Core's query is the oracle of the first pair: it has none, without
+  name of the types, a schema or quotes included, a member of a document by its stated type, a `DateOnly` under `object` too. **A `??` over several
+  store types, two names of one among them, has none of its own and is asked about by each of its columns** (#758): its first alone, whose type
+  EF Core gives the whole, may be a domain or SQL written by hand, which say nothing. That refuses no `??` whose known columns are all on one
+  side, since its operands were asked about beside each other before (`A_coalesce_is_asked_about_by_each_of_its_columns`). **An interface and
+  `ValueType` around either side are looked through as `object` is** (`Conversions.Unboxed`), for this question alone
+  (`Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object`): every other rule that asks for the store type of a `??` still finds none under an interface (`IsCast`). A domain by itself is taken, inside `Sql.Unchecked` alone
+  since #715: nothing in a model says what it is over, and EF Core's query goes by the session's zone as the guard does. It is a point of the
+  page (`A_domain_over_a_moment_is_compared_by_the_sessions_time_zone`). EF Core's query is the oracle of the first pair: it has none, without
   Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
   of #715 the pair would be a point on the page; it is refused since a guard lets rows through and who deletes decides which, and its
   message does not say that there is no query. The two grids hold both statements

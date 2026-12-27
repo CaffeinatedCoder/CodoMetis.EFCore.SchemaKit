@@ -1039,7 +1039,7 @@ internal static partial class LambdaTranslator
             left = BesideTheColumns(comparison.Right, leftChar, Literal(leftChar, root), root);
 
         if (root.Facts.OfTheModel && DependsOnParameter(comparison.Left, root) && DependsOnParameter(comparison.Right, root))
-            RequireComparable(comparison, [(Operand(left, comparison.Left, root), comparison.Left), (Operand(right, comparison.Right, root), comparison.Right)], root);
+            RequireComparable(comparison, [(Operand(left, Conversions.Unboxed(comparison.Left), root), comparison.Left), (Operand(right, Conversions.Unboxed(comparison.Right), root), comparison.Right)], root);
         return (left, right);
 
         // A value beside a computed operand is written as the operand is: by the wider type's
@@ -1061,25 +1061,27 @@ internal static partial class LambdaTranslator
     // What a database makes of two columns can be another comparison than C#'s by their store types, which
     // only the provider's spelling knows: PostgreSQL reads a timestamp in the session's time zone beside a
     // timestamptz (#731). Each two of the operands are asked, both read from the entity, and
-    // not where the lambda is written: no operand has a store type there.
+    // not where the lambda is written: no operand has a store type there. An operand is asked about without the interface or the object
+    // C# put around it, which hid its store type: a DateTime under IComparable is compared as the column it is (#758).
     private static void RequireComparable(System.Linq.Expressions.Expression node, IReadOnlyList<(SpelledOperand Operand, System.Linq.Expressions.Expression Node)> sides, Scope root)
     {
-        List<SpelledOperand?> columns = [.. sides.Select(side => ColumnOf(side.Operand, side.Node))];
+        List<List<SpelledOperand>> columns = [.. sides.Select(side => ColumnsOf(side.Operand, side.Node).ToList())];
         for (var i = 0; i < columns.Count; i++)
         for (var j = i + 1; j < columns.Count; j++)
-            if (columns[i] is { } left && columns[j] is { } right && root.Spelling.WhyNotCompared(left, right) is { } reason)
-                throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, root.Facts.EntityType, reason));
+            foreach (var left in columns[i])
+            foreach (var right in columns[j])
+                if (root.Spelling.WhyNotCompared(left, right) is { } reason)
+                    throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, root.Facts.EntityType, reason));
 
         // A ?? whose columns have several store types, two names of one type among them, has none by itself and
-        // would say nothing. It is its first column, as EF Core's query has it: the type of a ?? there is its
-        // first operand's, so (x.Moved ?? x.Day) > x.Due has no query over a timestamp in front of a date, and has
-        // one over the two the other way round.
-        SpelledOperand? ColumnOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
-            => whole.IsValue ? null
+        // would say nothing. It is each of its columns: a database makes one type of the whole and of the other side, so whichever
+        // of them is of another type is converted. Its first alone, whose type EF Core gives the whole, may be one
+        // nobody can judge, a domain or SQL written by hand, with a column behind it that can be (#758).
+        IEnumerable<SpelledOperand> ColumnsOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
+            => whole.IsValue ? []
              : whole.StoreType is null && Conversions.Peel(side).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } chain
-               && Alternatives(chain, root).FirstOrDefault(operand => DependsOnParameter(operand.Node, root)) is { Node: { } first, Sql: var sql }
-                 ? ColumnOf(Operand(sql, first, root), first)
-             : whole;
+                 ? Alternatives(chain, root).SelectMany(operand => ColumnsOf(Operand(operand.Sql, Conversions.Unboxed(operand.Node), root), operand.Node))
+             : [whole];
     }
 
     // Where the lambda is written nothing knows how the property is stored. A value the translator

@@ -8,7 +8,7 @@ internal sealed partial class NpgsqlSpelling
     // the two DateTime by their ticks. Npgsql's query has no comparison of the first pair and has one of the second, which
     // answers as the guard does; both are refused, since who deletes decides whether a row goes. A ?? of the two is converted
     // alike. A date beside a timestamp without time zone is its midnight in every session. A domain over one of
-    // the types is not known by its name.
+    // the types is not known by its name, and is a point of the page (#758).
     /// <inheritdoc />
     public override string? WhyNotCompared(SpelledOperand left, SpelledOperand right)
         => IsMoment(left, "timestamp with time zone") ? ReadInTheSession(left, right) : IsMoment(right, "timestamp with time zone") ? ReadInTheSession(right, left) : null;

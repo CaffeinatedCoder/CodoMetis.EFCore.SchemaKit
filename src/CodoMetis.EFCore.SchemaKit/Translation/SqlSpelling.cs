@@ -304,7 +304,7 @@ public abstract class SqlSpelling
     /// its <see cref="SpelledOperand.StoreType" />, for a member of a JSON document its
     /// <see cref="SpelledOperand.MemberStoreType" />, and its C# type; both store types are null for what only the
     /// database works out, and such an operand is to be let through. A <c>??</c> whose columns all have one store type
-    /// is asked about as a whole, and one over several as its first column, whose type EF Core's query gives the whole.
+    /// is asked about as a whole, and one over several by each of its columns beside each of the other side's.
     /// </para>
     /// <para>
     /// The answer is one or more whole sentences, the reason and the way out, for whoever builds the
