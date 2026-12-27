@@ -92,7 +92,58 @@ internal static partial class LambdaTranslator
         new ConversionCheck(root).Check(lambda.Body);
         new NullInputCheck(root).Visit(lambda.Body);
         RequireKeyReadAsStored(lambda.Body, root);
+        System.Linq.Expressions.Expression? endedBy = null;
+        if (DependsOnParameter(lambda.Body, root) && !ReadsTheRow(lambda.Body, root, ref endedBy))
+            throw new NotSupportedException(SchemaKitStrings.KeyReadsNothing(lambda, Conversions.Unconverted(endedBy!)));
+
         return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
+    }
+
+    // Whether a key that names the entity has anything of the row in it once a ?? has ended at its first
+    // operand that is no null (Alternatives): with a captured "s" in front, name ?? x.Nick is 's' for
+    // every row (#662). By itself a text was rejected by PostgreSQL (42704); a number, and anything
+    // made of the text, was created as an index over one value, and unique it let one row into the
+    // table. EF Core's query leaves an ORDER BY of such a lambda out, so no query is served. Only a value
+    // ends a ?? without a column being read, and a value is known where the lambda is written: the
+    // model has nothing to add. A key that names no entity is a value on purpose, x => 1 under a unique
+    // index with a condition, and a condition may be the same for every row: neither is asked.
+    // Handed out is the value that ended the first ??, for the message.
+    private static bool ReadsTheRow(System.Linq.Expressions.Expression node, Scope root, ref System.Linq.Expressions.Expression? endedBy)
+    {
+        if (!DependsOnParameter(node, root)) return false;
+
+        node = Conversions.Peel(node).Core;
+        switch (node)
+        {
+            case BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce:
+                foreach (var operand in Coalesced(coalesce, root, underAnyConversion: true))
+                {
+                    if (ReadsTheRow(operand, root, ref endedBy)) return true;
+                    if (IsNullValue(operand, root)) continue;
+
+                    // One that names the entity and reads nothing of it is a value too, and never null: a ?? in it has ended.
+                    endedBy ??= operand;
+                    return false;
+                }
+
+                return false;
+
+            case BinaryExpression binary:
+                return ReadsTheRow(binary.Left, root, ref endedBy) || ReadsTheRow(binary.Right, root, ref endedBy);
+
+            case MethodCallExpression { Object: { } target } call when !RawSql.Is(call):
+                if (ReadsTheRow(target, root, ref endedBy)) return true;
+                foreach (var argument in call.Arguments)
+                    if (ReadsTheRow(argument, root, ref endedBy)) return true;
+                return false;
+
+            case MemberExpression { Expression: { } owner }:
+                return ReadsTheRow(owner, root, ref endedBy);
+
+            // The entity itself, SQL written by hand, which is not judged, and what has no translation.
+            default:
+                return true;
+        }
     }
 
     // The entity being configured is the one parameter. A lambda over two has no single table.
