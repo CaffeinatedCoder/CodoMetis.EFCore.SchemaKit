@@ -223,6 +223,7 @@ public sealed class LambdaOverARowLiveTests
         public NpgsqlRange<int>? Nights { get; set; }
         public NpgsqlRange<int>[]? Stays { get; set; }
         public PhysicalAddress? Device { get; set; }
+        public string? Route { get; set; }
         public DateTimeOffset? Opens { get; set; }
     }
 
@@ -242,6 +243,7 @@ public sealed class LambdaOverARowLiveTests
                 berth.Property(x => x.Payload).HasColumnType("jsonb");
                 berth.Property(x => x.Stays).HasColumnType("int4multirange");
                 berth.Property(x => x.Device).HasColumnType("macaddr8");
+                berth.Property(x => x.Route).HasColumnType("jsonpath");
                 berth.Property(x => x.Opens).HasColumnType("time with time zone");
                 if (where is not null) berth.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: where, name: "ix_berth")]);
             });
@@ -284,6 +286,12 @@ public sealed class LambdaOverARowLiveTests
         // The one form of a range is the other to PostgreSQL, whichever a lambda has.
         Stored(new Berth { Nights = inclusive });
         Assert.IsTrue(Holds(x => x.Nights == days));
+
+        // A jsonpath is another text from the moment it is saved, and is joined as that one. It has no = of its own.
+        Assert.AreEqual("$.\"a\"", Stored(new Berth { Route = "$.a" }).Route);
+        Assert.IsFalse(Holds(x => x.Route + x.Code == "$.az"));
+        Assert.IsTrue(Holds(x => x.Route + x.Code == "$.\"a\"z"));
+        Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => Holds(x => x.Route == "$.a")).SqlState);
 
         Berth Stored(Berth row)
         {

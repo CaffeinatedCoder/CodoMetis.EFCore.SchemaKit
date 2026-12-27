@@ -39,6 +39,9 @@ true for.
   text, the blanks are gone.
 - **A `string` in a `jsonb` column has its own blanks.** You save `{"a":1}` and
   read `{"a": 1}`. `==` compares the JSON, so it is true for both.
+- **A `string` in a `jsonpath` column gets quotes around its names.** You save `$.a` and read `$."a"`. When you
+  join the property to a text, the quotes are there: `x.Route + x.Code == "$.az"` is false for that row and a
+  `Code` of `z`. PostgreSQL rejects a condition that compares the property by itself (42883).
 - **A range of whole numbers or days has one form.** You save 1 to 5 with both ends included, and you read
   1 to 6 without the 6. `==` is true for both. PostgreSQL also joins the ranges of a multirange where
   they meet or overlap, so you may read one range where you saved two.

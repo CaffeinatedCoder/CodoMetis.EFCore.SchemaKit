@@ -32,8 +32,7 @@ public sealed class ValueGridTests
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
         new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.TakesMore),
         new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
-        // It has no =, so no condition is wrong by it, and the page says nothing of it.
-        new("a jsonpath is read back with quotes around its names", "#702", (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
+        new("a jsonpath is read back with quotes around its names", Page, (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
         new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
         new("a NaN is equal to itself and above every number", Page, (cell, column, value) => (column.Store is "real" or "double precision" || IsFloatInNumeric(column)) && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
