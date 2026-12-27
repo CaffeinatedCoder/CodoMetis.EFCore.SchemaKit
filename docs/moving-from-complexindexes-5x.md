@@ -939,7 +939,14 @@ what only shows when the code runs, such as a variable that holds null:
 - **Two properties compared by `==` or `!=` whose columns store them differently**
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
 - **A value the column's type cannot hold,** such as a `DateTime` that is not UTC for a
-  `timestamp with time zone`.
+  `timestamp with time zone`, a `TimeSpan` of 25 hours for a `time`, or a `DateTime` with a time of day for a `date`.
+  The message says what to write instead
+  (`The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows`,
+  [#696](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/696)).
+- **A `circle`, a `box` or a `path` compared with a value.** PostgreSQL's `=` compares their size. Write
+  `Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")`, or for a path what you need to know about it
+  (`A_shape_is_refused_with_the_operator_that_compares_it_where_there_is_one`,
+  [#700](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/700)).
 
 ## What a convention adds
 

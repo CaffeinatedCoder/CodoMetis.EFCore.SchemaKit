@@ -64,128 +64,69 @@ money Decimal: 1 2 3 4 5 6 7 8
 money Decimal | C == 1 [index exclusion]: 42P17
 money Decimal | C == 2 [index exclusion]: 42P17
 money Decimal | C == 3 [index exclusion]: 42P17
-money Decimal | C == 4 [index exclusion]: 42P17
-money Decimal | C == 4 [guard]: true of 4 5 6, not of none
 money Decimal | C == 5 [index exclusion]: 42P17
-money Decimal | C == 6 [index exclusion]: 42P17
-money Decimal | C == 6 [guard]: true of 4 5 6, not of none
 money Decimal | C == 7 [index exclusion]: 42P17
 money Decimal | C == 8 [index exclusion]: 42P17
-money Decimal | C == 9 [index exclusion]: 42P17
-money Decimal | C == 9 [guard]: 22003 over the rows
 money Decimal | member == 1 [index exclusion]: 42P17
 money Decimal | member == 2 [index exclusion]: 42P17
 money Decimal | member == 3 [index exclusion]: 42P17
-money Decimal | member == 4 [index exclusion]: 42P17
-money Decimal | member == 4 [guard]: true of 4 5 6, not of none
 money Decimal | member == 5 [index exclusion]: 42P17
-money Decimal | member == 6 [index exclusion]: 42P17
-money Decimal | member == 6 [guard]: true of 4 5 6, not of none
 money Decimal | member == 7 [index exclusion]: 42P17
 money Decimal | member == 8 [index exclusion]: 42P17
-money Decimal | member == 9 [index exclusion]: 42P17
-money Decimal | member == 9 [guard]: 22003 over the rows
 money Decimal | C != 1 [index exclusion]: 42P17
 money Decimal | C != 2 [index exclusion]: 42P17
 money Decimal | C != 3 [index exclusion]: 42P17
-money Decimal | C != 4 [index exclusion]: 42P17
-money Decimal | C != 4 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
 money Decimal | C != 5 [index exclusion]: 42P17
-money Decimal | C != 6 [index exclusion]: 42P17
-money Decimal | C != 6 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
 money Decimal | C != 7 [index exclusion]: 42P17
 money Decimal | C != 8 [index exclusion]: 42P17
-money Decimal | C != 9 [index exclusion]: 42P17
-money Decimal | C != 9 [guard]: 22003 over the rows
 money Decimal | N != 1 [index exclusion]: 42P17
 money Decimal | N != 2 [index exclusion]: 42P17
 money Decimal | N != 3 [index exclusion]: 42P17
-money Decimal | N != 4 [index exclusion]: 42P17
-money Decimal | N != 4 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
 money Decimal | N != 5 [index exclusion]: 42P17
-money Decimal | N != 6 [index exclusion]: 42P17
-money Decimal | N != 6 [guard]: true of 1 2 3 7 8 10, not of 1 2 3 4 5 6 7 8 10
 money Decimal | N != 7 [index exclusion]: 42P17
 money Decimal | N != 8 [index exclusion]: 42P17
-money Decimal | N != 9 [index exclusion]: 42P17
-money Decimal | N != 9 [guard]: 22003 over the rows
 money Decimal | member != 1 [index exclusion]: 42P17
 money Decimal | member != 2 [index exclusion]: 42P17
 money Decimal | member != 3 [index exclusion]: 42P17
-money Decimal | member != 4 [index exclusion]: 42P17
-money Decimal | member != 4 [guard]: true of 1 2 3 7 8, not of 1 2 3 4 5 6 7 8
 money Decimal | member != 5 [index exclusion]: 42P17
-money Decimal | member != 6 [index exclusion]: 42P17
-money Decimal | member != 6 [guard]: true of 1 2 3 7 8, not of 1 2 3 4 5 6 7 8
 money Decimal | member != 7 [index exclusion]: 42P17
 money Decimal | member != 8 [index exclusion]: 42P17
-money Decimal | member != 9 [index exclusion]: 42P17
-money Decimal | member != 9 [guard]: 22003 over the rows
 money Decimal | C < 1 [index exclusion]: 42P17
 money Decimal | C < 2 [index exclusion]: 42P17
 money Decimal | C < 3 [index exclusion]: 42P17
-money Decimal | C < 4 [index exclusion]: 42P17
-money Decimal | C < 4 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
 money Decimal | C < 5 [index exclusion]: 42P17
-money Decimal | C < 6 [index exclusion]: 42P17
-money Decimal | C < 6 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
 money Decimal | C < 7 [index exclusion]: 42P17
 money Decimal | C < 8 [index exclusion]: 42P17
-money Decimal | C < 9 [index exclusion]: 42P17
-money Decimal | C < 9 [guard]: 22003 over the rows
 money Decimal | member < 1 [index exclusion]: 42P17
 money Decimal | member < 2 [index exclusion]: 42P17
 money Decimal | member < 3 [index exclusion]: 42P17
-money Decimal | member < 4 [index exclusion]: 42P17
-money Decimal | member < 4 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
 money Decimal | member < 5 [index exclusion]: 42P17
-money Decimal | member < 6 [index exclusion]: 42P17
-money Decimal | member < 6 [guard]: true of 1 2 8, not of 1 2 4 5 6 8
 money Decimal | member < 7 [index exclusion]: 42P17
 money Decimal | member < 8 [index exclusion]: 42P17
-money Decimal | member < 9 [index exclusion]: 42P17
-money Decimal | member < 9 [guard]: 22003 over the rows
 money Decimal | C > 1 [index exclusion]: 42P17
 money Decimal | C > 2 [index exclusion]: 42P17
 money Decimal | C > 3 [index exclusion]: 42P17
-money Decimal | C > 4 [index exclusion]: 42P17
 money Decimal | C > 5 [index exclusion]: 42P17
-money Decimal | C > 6 [index exclusion]: 42P17
 money Decimal | C > 7 [index exclusion]: 42P17
 money Decimal | C > 8 [index exclusion]: 42P17
-money Decimal | C > 9 [index exclusion]: 42P17
-money Decimal | C > 9 [guard]: 22003 over the rows
 money Decimal | member > 1 [index exclusion]: 42P17
 money Decimal | member > 2 [index exclusion]: 42P17
 money Decimal | member > 3 [index exclusion]: 42P17
-money Decimal | member > 4 [index exclusion]: 42P17
 money Decimal | member > 5 [index exclusion]: 42P17
-money Decimal | member > 6 [index exclusion]: 42P17
 money Decimal | member > 7 [index exclusion]: 42P17
 money Decimal | member > 8 [index exclusion]: 42P17
-money Decimal | member > 9 [index exclusion]: 42P17
-money Decimal | member > 9 [guard]: 22003 over the rows
 money Decimal | key C ?? 1 [index]: 42P17
 money Decimal | (C ??) == 1 [index exclusion]: 42P17
 money Decimal | key C ?? 2 [index]: 42P17
 money Decimal | (C ??) == 2 [index exclusion]: 42P17
 money Decimal | key C ?? 3 [index]: 42P17
 money Decimal | (C ??) == 3 [index exclusion]: 42P17
-money Decimal | key C ?? 4 [index]: 42P17
-money Decimal | (C ??) == 4 [index exclusion]: 42P17
-money Decimal | (C ??) == 4 [guard]: true of 4 5 6 10, not of 10
 money Decimal | key C ?? 5 [index]: 42P17
 money Decimal | (C ??) == 5 [index exclusion]: 42P17
-money Decimal | key C ?? 6 [index]: 42P17
-money Decimal | (C ??) == 6 [index exclusion]: 42P17
-money Decimal | (C ??) == 6 [guard]: true of 4 5 6 10, not of 10
 money Decimal | key C ?? 7 [index]: 42P17
 money Decimal | (C ??) == 7 [index exclusion]: 42P17
 money Decimal | key C ?? 8 [index]: 42P17
 money Decimal | (C ??) == 8 [index exclusion]: 42P17
-money Decimal | key C ?? 9 [index]: 42P17
-money Decimal | (C ??) == 9 [index exclusion]: 42P17
-money Decimal | (C ??) == 9 [guard]: 22003 over the rows
 money Decimal | key C + text [index]: 42P17
 money Decimal | key text + C [index]: 42P17
 money Decimal | key C + "a" [index]: 42P17
@@ -208,9 +149,6 @@ money Decimal | key number + (N + text) [index]: 42P17
 money Decimal | key (text + number) + N [index]: 42P17
 money Decimal | key N + (N + text) [index]: 42P17
 money Decimal | key "1" + (N + text) [index]: 42P17
-money Decimal | literal 4 [select]: is 1.23, as the parameter is
-money Decimal | literal 6 [select]: is 1.23, as the parameter is
-money Decimal | literal 9 [select]: 22003
 boolean Boolean: every value
 text String: every value
 character varying String: every value
@@ -294,14 +232,6 @@ character(5) String | N + number == [index exclusion guard]: true of 2 5, not of
 character(5) String | number + N == [index exclusion guard]: true of 2 5, not of none
 character(5) String | N + N == [index exclusion guard]: true of 2 5, not of none
 name String: every value
-name String | C == 9 [index exclusion guard]: true of 8 9, not of none
-name String | member == 9 [index exclusion guard]: true of 8 9, not of none
-name String | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 10, not of 1 2 3 4 5 6 7 8 9 10
-name String | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 10, not of 1 2 3 4 5 6 7 8 9 10
-name String | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7, not of 1 2 3 4 5 6 7 8 9
-name String | key C ?? 9 [index]: one key for 8 9 10, not for 8 9
-name String | (C ??) == 9 [index exclusion guard]: true of 8 9 10, not of 10
-name String | literal 9 [select]: is "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", as the parameter is
 citext String: every value
 citext String | C == 2 [index exclusion guard]: true of 2 3, not of 2
 citext String | C == 3 [index exclusion guard]: true of 2 3, not of 3
@@ -331,10 +261,6 @@ bytea Byte[] | key C + (number + text) [index]: row 5 is "text 7z", and "text \\
 bytea Byte[] | key number + (C + text) [index]: row 1 is "text 7\\xz", and "text \\x00000007z" in the query
 bytea Byte[] | key (text + number) + C [index]: row 5 is "text z7", and "text z7\\x" in the query
 bytea Byte[] | key C + (C + text) [index]: row 1 is "text \\x\\xz", and "text \\xz" in the query
-bytea Byte[] | key N + "a" [index]: is a bytea and no text
-bytea Byte[] | key "a" + N [index]: is a bytea and no text
-bytea Byte[] | key N + "1" [index]: is a bytea and no text
-bytea Byte[] | key "1" + N [index]: is a bytea and no text
 bytea Byte[] | key number + (N + text) [index]: row 1 is "text 7\\xz", and "text \\x00000007z" in the query
 bytea Byte[] | key N + (N + text) [index]: row 1 is "text \\x\\xz", and "text \\xz" in the query
 uuid Guid: every value
@@ -362,41 +288,6 @@ date DateOnly | key (text + number) + N [index]: 42P17
 date DateOnly | key N + (N + text) [index]: 42P17
 date DateOnly | key "1" + (N + text) [index]: 42P17
 date DateTime: every value
-date DateTime | C == 2 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | C == 3 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | C == 4 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | C == 5 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | C == 6 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | member == 2 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | member == 3 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | member == 4 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | member == 5 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | member == 6 [index exclusion guard]: true of 1 2 3 4 5 6, not of none
-date DateTime | C != 2 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | C != 3 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | C != 4 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | C != 5 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | C != 6 [index exclusion guard]: true of 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | N != 2 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | N != 3 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | N != 4 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | N != 5 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | N != 6 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
-date DateTime | member != 2 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
-date DateTime | member != 3 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
-date DateTime | member != 4 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
-date DateTime | member != 5 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
-date DateTime | member != 6 [index exclusion guard]: true of 7 8 9, not of 1 2 3 4 5 6 7 8 9
-date DateTime | C < 2 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | C < 3 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | C < 4 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | C < 5 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | C < 6 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | member < 2 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | member < 3 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | member < 4 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | member < 5 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
-date DateTime | member < 6 [index exclusion guard]: true of 7 8, not of 1 2 3 4 5 6 7 8
 date DateTime | key C + text [index]: 42P17
 date DateTime | key text + C [index]: 42P17
 date DateTime | key C + "a" [index]: 42P17
@@ -419,84 +310,24 @@ date DateTime | key number + (N + text) [index]: 42P17
 date DateTime | key (text + number) + N [index]: 42P17
 date DateTime | key N + (N + text) [index]: 42P17
 date DateTime | key "1" + (N + text) [index]: 42P17
-date DateTime | literal 2 [select]: is 2026-01-02T00:00:00, as the parameter is
-date DateTime | literal 3 [select]: is 2026-01-02T00:00:00, as the parameter is
-date DateTime | literal 4 [select]: is 2026-01-02T00:00:00, as the parameter is
-date DateTime | literal 5 [select]: is 2026-01-02T00:00:00, as the parameter is
-date DateTime | literal 6 [select]: is 2026-01-02T00:00:00, as the parameter is
 time without time zone TimeOnly: every value
-time without time zone TimeOnly | C == 3 [index exclusion guard]: true of 3 4, not of none
-time without time zone TimeOnly | C == 7 [index exclusion guard]: true of 6 7, not of none
-time without time zone TimeOnly | member == 3 [index exclusion guard]: true of 3 4, not of none
-time without time zone TimeOnly | member == 7 [index exclusion guard]: true of 6 7, not of none
-time without time zone TimeOnly | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8, not of 1 2 3 4 5 6 7 8
-time without time zone TimeOnly | C != 7 [index exclusion guard]: true of 1 2 3 4 5 8, not of 1 2 3 4 5 6 7 8
-time without time zone TimeOnly | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8, not of 1 2 3 4 5 6 7 8
-time without time zone TimeOnly | N != 7 [index exclusion guard]: true of 1 2 3 4 5 8, not of 1 2 3 4 5 6 7 8
-time without time zone TimeOnly | member != 3 [index exclusion guard]: true of 1 2 5 6 7, not of 1 2 3 4 5 6 7
-time without time zone TimeOnly | member != 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
-time without time zone TimeOnly | C < 3 [index exclusion guard]: true of 1 2, not of 1 2 3 4
-time without time zone TimeOnly | C < 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
-time without time zone TimeOnly | member < 3 [index exclusion guard]: true of 1 2, not of 1 2 3 4
-time without time zone TimeOnly | member < 7 [index exclusion guard]: true of 1 2 3 4 5, not of 1 2 3 4 5 6 7
-time without time zone TimeOnly | literal 3 [select]: is 02:03:04.123456, as the parameter is
-time without time zone TimeOnly | literal 7 [select]: is 23:59:59.999999, as the parameter is
 time without time zone TimeSpan: 1 4 6 9 10 11 14
-time without time zone TimeSpan | C == 9 [index exclusion guard]: true of 9 10, not of none
-time without time zone TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
-time without time zone TimeSpan | C != 9 [index exclusion guard]: true of 1 4 6 11 14 15, not of 1 4 6 9 10 11 14 15
-time without time zone TimeSpan | N != 9 [index exclusion guard]: true of 1 4 6 11 14 15, not of 1 4 6 9 10 11 14 15
-time without time zone TimeSpan | member != 9 [index exclusion guard]: true of 1 4 6 11 14, not of 1 4 6 9 10 11 14
-time without time zone TimeSpan | C < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
-time without time zone TimeSpan | member < 9 [index exclusion guard]: true of 1 4, not of 1 4 9 10
-time without time zone TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
 time with time zone DateTimeOffset: every value
 time with time zone DateTimeOffset | C == 4 [index exclusion guard]: true of 4, not of 4 12
-time with time zone DateTimeOffset | C == 5 [index exclusion guard]: true of 5 7, not of none
-time with time zone DateTimeOffset | C == 6 [index exclusion guard]: true of 6 8, not of none
-time with time zone DateTimeOffset | C == 11 [index exclusion guard]: true of 11, not of none
 time with time zone DateTimeOffset | C == 12 [index exclusion guard]: true of 12, not of 4 12
 time with time zone DateTimeOffset | member == 4 [index exclusion guard]: true of 4, not of 4 12
-time with time zone DateTimeOffset | member == 5 [index exclusion guard]: true of 5 7, not of none
-time with time zone DateTimeOffset | member == 6 [index exclusion guard]: true of 6 8, not of none
-time with time zone DateTimeOffset | member == 11 [index exclusion guard]: true of 11, not of none
 time with time zone DateTimeOffset | member == 12 [index exclusion guard]: true of 12, not of 4 12
 time with time zone DateTimeOffset | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
-time with time zone DateTimeOffset | C != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-time with time zone DateTimeOffset | C != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-time with time zone DateTimeOffset | C != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
 time with time zone DateTimeOffset | C != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
 time with time zone DateTimeOffset | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12 13, not of 1 2 3 5 6 7 8 9 10 11 13
-time with time zone DateTimeOffset | N != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-time with time zone DateTimeOffset | N != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
-time with time zone DateTimeOffset | N != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12 13, not of 1 2 3 4 5 6 7 8 9 10 11 12 13
 time with time zone DateTimeOffset | N != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13, not of 1 2 3 5 6 7 8 9 10 11 13
 time with time zone DateTimeOffset | member != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 9 10 11 12, not of 1 2 3 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | member != 5 [index exclusion guard]: true of 1 2 3 4 6 8 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | member != 6 [index exclusion guard]: true of 1 2 3 4 5 7 9 10 11 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
-time with time zone DateTimeOffset | member != 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
 time with time zone DateTimeOffset | member != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11, not of 1 2 3 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | C < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10 12, not of 1 2 3 4 5 6 7 8 10 12
-time with time zone DateTimeOffset | C < 6 [index exclusion guard]: true of 1 2 4 12, not of 1 2 4 6 8 12
-time with time zone DateTimeOffset | C < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
 time with time zone DateTimeOffset | C < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
-time with time zone DateTimeOffset | member < 5 [index exclusion guard]: true of 1 2 3 4 6 8 10 12, not of 1 2 3 4 5 6 7 8 10 12
-time with time zone DateTimeOffset | member < 6 [index exclusion guard]: true of 1 2 4 12, not of 1 2 4 6 8 12
-time with time zone DateTimeOffset | member < 11 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 12, not of 1 2 3 4 5 6 7 8 9 10 11 12
 time with time zone DateTimeOffset | member < 12 [index exclusion guard]: true of 1 2 4, not of 1 2
 time with time zone DateTimeOffset | C > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
 time with time zone DateTimeOffset | member > 4 [index exclusion guard]: true of 3 5 6 7 8 9 10 11 12, not of 3 5 6 7 8 9 10 11
-time with time zone DateTimeOffset | literal 5 [select]: is 0001-01-02T02:03:04.123456+00:00, as the parameter is
-time with time zone DateTimeOffset | literal 6 [select]: is 0001-01-02T02:03:04.123456+02:00, as the parameter is
-time with time zone DateTimeOffset | literal 11 [select]: is 0001-01-02T03:04:05+00:00, as the parameter is
 timestamp without time zone DateTime: every value
-timestamp without time zone DateTime | C == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp without time zone DateTime | member == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp without time zone DateTime | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp without time zone DateTime | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp without time zone DateTime | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
-timestamp without time zone DateTime | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
-timestamp without time zone DateTime | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
 timestamp without time zone DateTime | key C + text [index]: 42P17
 timestamp without time zone DateTime | key text + C [index]: 42P17
 timestamp without time zone DateTime | key C + "a" [index]: 42P17
@@ -519,15 +350,7 @@ timestamp without time zone DateTime | key number + (N + text) [index]: 42P17
 timestamp without time zone DateTime | key (text + number) + N [index]: 42P17
 timestamp without time zone DateTime | key N + (N + text) [index]: 42P17
 timestamp without time zone DateTime | key "1" + (N + text) [index]: 42P17
-timestamp without time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456, as the parameter is
 timestamp with time zone DateTime: every value
-timestamp with time zone DateTime | C == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp with time zone DateTime | member == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp with time zone DateTime | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp with time zone DateTime | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp with time zone DateTime | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
-timestamp with time zone DateTime | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
-timestamp with time zone DateTime | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
 timestamp with time zone DateTime | key C + text [index]: 42P17
 timestamp with time zone DateTime | key text + C [index]: 42P17
 timestamp with time zone DateTime | key C + "a" [index]: 42P17
@@ -550,15 +373,7 @@ timestamp with time zone DateTime | key number + (N + text) [index]: 42P17
 timestamp with time zone DateTime | key (text + number) + N [index]: 42P17
 timestamp with time zone DateTime | key N + (N + text) [index]: 42P17
 timestamp with time zone DateTime | key "1" + (N + text) [index]: 42P17
-timestamp with time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456Z, as the parameter is
 timestamp with time zone DateTimeOffset: every value
-timestamp with time zone DateTimeOffset | C == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp with time zone DateTimeOffset | member == 3 [index exclusion guard]: true of 3 4, not of none
-timestamp with time zone DateTimeOffset | C != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp with time zone DateTimeOffset | N != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
-timestamp with time zone DateTimeOffset | member != 3 [index exclusion guard]: true of 1 2 5 6 7 8 9, not of 1 2 3 4 5 6 7 8 9
-timestamp with time zone DateTimeOffset | C < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
-timestamp with time zone DateTimeOffset | member < 3 [index exclusion guard]: true of 1 2 6 7 8, not of 1 2 3 4 6 7 8
 timestamp with time zone DateTimeOffset | key C + text [index]: 42P17
 timestamp with time zone DateTimeOffset | key text + C [index]: 42P17
 timestamp with time zone DateTimeOffset | key C + "a" [index]: 42P17
@@ -581,29 +396,7 @@ timestamp with time zone DateTimeOffset | key number + (N + text) [index]: 42P17
 timestamp with time zone DateTimeOffset | key (text + number) + N [index]: 42P17
 timestamp with time zone DateTimeOffset | key N + (N + text) [index]: 42P17
 timestamp with time zone DateTimeOffset | key "1" + (N + text) [index]: 42P17
-timestamp with time zone DateTimeOffset | literal 3 [select]: is 2026-01-02T03:04:05.123456+00:00, as the parameter is
 interval TimeSpan: every value
-interval TimeSpan | C == 9 [index exclusion guard]: true of 9 10, not of none
-interval TimeSpan | C == 12 [index exclusion guard]: true of 12, not of none
-interval TimeSpan | C == 13 [index exclusion guard]: true of 13, not of none
-interval TimeSpan | member == 9 [index exclusion guard]: true of 9 10, not of none
-interval TimeSpan | member == 12 [index exclusion guard]: true of 12, not of none
-interval TimeSpan | member == 13 [index exclusion guard]: true of 13, not of none
-interval TimeSpan | C != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | C != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | C != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | N != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | N != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | N != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14 15, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
-interval TimeSpan | member != 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 11 12 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | member != 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | member != 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | C < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
-interval TimeSpan | C < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | member < 9 [index exclusion guard]: true of 1 3 4 5 7 12, not of 1 3 4 5 7 9 10 12
-interval TimeSpan | member < 13 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 12 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | C > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
-interval TimeSpan | member > 12 [index exclusion guard]: true of 1 2 3 4 5 6 7 8 9 10 11 13 14, not of 1 2 3 4 5 6 7 8 9 10 11 12 13 14
 interval TimeSpan | key C + text [index]: 42P17
 interval TimeSpan | key text + C [index]: 42P17
 interval TimeSpan | key C + "a" [index]: 42P17
@@ -626,9 +419,6 @@ interval TimeSpan | key number + (N + text) [index]: 42P17
 interval TimeSpan | key (text + number) + N [index]: 42P17
 interval TimeSpan | key N + (N + text) [index]: 42P17
 interval TimeSpan | key "1" + (N + text) [index]: 42P17
-interval TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
-interval TimeSpan | literal 12 [select]: is -10675199.02:48:05.4775800, as the parameter is
-interval TimeSpan | literal 13 [select]: is 10675199.02:48:05.4775800, as the parameter is
 json String: 1 2 3 4 5
 json String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 json String | C == 1 [index exclusion guard]: 42883
@@ -735,17 +525,8 @@ jsonb JsonDocument: every value
 jsonb JsonDocument: joined as jsonb with itself, a literal, a literal in front
 jsonb JsonDocument: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
 jsonb JsonDocument | key C + text [index]: row 5 is "text z", and "text " in the query
-jsonb JsonDocument | key N + "a" [index]: 22P02
-jsonb JsonDocument | key "a" + N [index]: 22P02
-jsonb JsonDocument | key N + "1" [index]: is a jsonb and no text
-jsonb JsonDocument | key "1" + N [index]: is a jsonb and no text
 jsonb JsonElement: every value
 jsonb JsonElement: joined as jsonb with itself, a literal, a literal in front
-jsonb JsonElement | key N + "a" [index]: 22P02
-jsonb JsonElement | key "a" + N [index]: 22P02
-jsonb JsonElement | key N + "1" [index]: row 1 is "jsonb [{\"a\": 1}, 1]", and "text {\"a\": 1}1" in the query
-jsonb JsonElement | key "1" + N [index]: row 1 is "jsonb [1, {\"a\": 1}]", and "text 1{\"a\": 1}" in the query
-jsonb JsonElement | key "1" + (N + text) [index]: row 1 is "text [1, {\"a\": 1}]z", and "text 1{\"a\": 1}z" in the query
 xml String: 1 2 3 4
 xml String: EF Core has no query that runs for C + (C + text), C + C, N + (N + text), N + N
 xml String | C == 1 [index exclusion guard]: 42883
@@ -862,10 +643,6 @@ bit(4) BitArray | key number + (C + text) [index]: serves no query EF Core write
 bit(4) BitArray | key (text + number) + C [index]: serves no query EF Core writes
 bit(4) BitArray | key C + (C + text) [index]: serves no query EF Core writes
 bit(4) BitArray | key "1" + (C + text) [index]: serves no query EF Core writes
-bit(4) BitArray | key N + "a" [index]: 22P02
-bit(4) BitArray | key "a" + N [index]: 22P02
-bit(4) BitArray | key N + "1" [index]: is a bit varying and no text
-bit(4) BitArray | key "1" + N [index]: is a bit varying and no text
 bit(4) BitArray | key N + (N + text) [index]: serves no query EF Core writes
 bit varying BitArray: every value
 bit varying BitArray: joined as bit varying with itself, a literal, a literal in front
@@ -874,10 +651,6 @@ bit varying BitArray | key C + text [index]: row 6 is "text z", and "text " in t
 bit varying BitArray | key text + C [index]: serves no query EF Core writes
 bit varying BitArray | key C + (number + text) [index]: serves no query EF Core writes
 bit varying BitArray | key (text + number) + C [index]: serves no query EF Core writes
-bit varying BitArray | key N + "a" [index]: 22P02
-bit varying BitArray | key "a" + N [index]: 22P02
-bit varying BitArray | key N + "1" [index]: is a bit varying and no text
-bit varying BitArray | key "1" + N [index]: is a bit varying and no text
 point NpgsqlPoint: every value
 point NpgsqlPoint | C == 1 [index exclusion guard]: 42883
 point NpgsqlPoint | C == 2 [index exclusion guard]: 42883
@@ -894,30 +667,7 @@ line NpgsqlLine | member != 1 [index exclusion guard]: 42883
 line NpgsqlLine | member != 2 [index exclusion guard]: 42883
 lseg NpgsqlLSeg: every value
 box NpgsqlBox: every value
-box NpgsqlBox | C == 1 [index exclusion guard]: true of 1 3, not of 1
-box NpgsqlBox | C == 3 [index exclusion guard]: true of 1 3, not of 3
-box NpgsqlBox | member == 1 [index exclusion guard]: true of 1 3, not of 1
-box NpgsqlBox | member == 3 [index exclusion guard]: true of 1 3, not of 3
-box NpgsqlBox | C != 1 [index exclusion guard]: 42883
-box NpgsqlBox | C != 2 [index exclusion guard]: 42883
-box NpgsqlBox | C != 3 [index exclusion guard]: 42883
-box NpgsqlBox | N != 1 [index exclusion guard]: 42883
-box NpgsqlBox | N != 2 [index exclusion guard]: 42883
-box NpgsqlBox | N != 3 [index exclusion guard]: 42883
-box NpgsqlBox | member != 1 [index exclusion guard]: 42883
-box NpgsqlBox | member != 2 [index exclusion guard]: 42883
-box NpgsqlBox | member != 3 [index exclusion guard]: 42883
 path NpgsqlPath: every value
-path NpgsqlPath | C == 1 [index exclusion guard]: true of 1 2, not of 1
-path NpgsqlPath | C == 2 [index exclusion guard]: true of 1 2, not of 2
-path NpgsqlPath | member == 1 [index exclusion guard]: true of 1 2, not of 1
-path NpgsqlPath | member == 2 [index exclusion guard]: true of 1 2, not of 2
-path NpgsqlPath | C != 1 [index exclusion guard]: 42883
-path NpgsqlPath | C != 2 [index exclusion guard]: 42883
-path NpgsqlPath | N != 1 [index exclusion guard]: 42883
-path NpgsqlPath | N != 2 [index exclusion guard]: 42883
-path NpgsqlPath | member != 1 [index exclusion guard]: 42883
-path NpgsqlPath | member != 2 [index exclusion guard]: 42883
 polygon NpgsqlPolygon: every value
 polygon NpgsqlPolygon | C == 1 [index exclusion guard]: 42883
 polygon NpgsqlPolygon | C == 2 [index exclusion guard]: 42883
@@ -930,16 +680,6 @@ polygon NpgsqlPolygon | N != 2 [index exclusion guard]: 42883
 polygon NpgsqlPolygon | member != 1 [index exclusion guard]: 42883
 polygon NpgsqlPolygon | member != 2 [index exclusion guard]: 42883
 circle NpgsqlCircle: every value
-circle NpgsqlCircle | C == 1 [index exclusion guard]: true of 1 3, not of 1
-circle NpgsqlCircle | C == 3 [index exclusion guard]: true of 1 3, not of 3
-circle NpgsqlCircle | member == 1 [index exclusion guard]: true of 1 3, not of 1
-circle NpgsqlCircle | member == 3 [index exclusion guard]: true of 1 3, not of 3
-circle NpgsqlCircle | C != 1 [index exclusion guard]: true of 2 4, not of 2 3 4
-circle NpgsqlCircle | C != 3 [index exclusion guard]: true of 2 4, not of 1 2 4
-circle NpgsqlCircle | N != 1 [index exclusion guard]: true of 2, not of 2 3
-circle NpgsqlCircle | N != 3 [index exclusion guard]: true of 2, not of 1 2 4
-circle NpgsqlCircle | member != 1 [index exclusion guard]: true of 2, not of 2 3
-circle NpgsqlCircle | member != 3 [index exclusion guard]: true of 2, not of 1 2
 tsvector NpgsqlTsVector: every value
 tsvector NpgsqlTsVector: joined as tsvector with itself, a literal, a literal in front
 tsvector NpgsqlTsVector: EF Core has no query that runs for C + "a", "a" + C, C + "1", "1" + C, number + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), "1" + (N + text)
@@ -948,10 +688,6 @@ tsvector NpgsqlTsVector | key text + C [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key C + (number + text) [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key (text + number) + C [index]: serves no query EF Core writes
 tsvector NpgsqlTsVector | key C + (C + text) [index]: row 1 is "text 'cat' 'dog':2'cat' 'dog':2z", and "text 'cat' 'dog':2,4z" in the query
-tsvector NpgsqlTsVector | key N + "a" [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key "a" + N [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key N + "1" [index]: is a tsvector and no text
-tsvector NpgsqlTsVector | key "1" + N [index]: is a tsvector and no text
 tsvector NpgsqlTsVector | key N + (N + text) [index]: row 1 is "text 'cat' 'dog':2'cat' 'dog':2z", and "text 'cat' 'dog':2,4z" in the query
 tsquery NpgsqlTsQuery: every value
 tsquery NpgsqlTsQuery: joined as tsquery with itself, a literal, a literal in front
@@ -960,10 +696,6 @@ tsquery NpgsqlTsQuery | key C + text [index]: row 3 is "text z", and "text " in 
 tsquery NpgsqlTsQuery | key text + C [index]: serves no query EF Core writes
 tsquery NpgsqlTsQuery | key C + (number + text) [index]: serves no query EF Core writes
 tsquery NpgsqlTsQuery | key (text + number) + C [index]: serves no query EF Core writes
-tsquery NpgsqlTsQuery | key N + "a" [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key "a" + N [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key N + "1" [index]: is a tsquery and no text
-tsquery NpgsqlTsQuery | key "1" + N [index]: is a tsquery and no text
 oid UInt32: every value
 xid UInt32: every value
 xid UInt32 | C < 1 [index exclusion guard]: 42883
@@ -1115,12 +847,6 @@ daterange NpgsqlRange<DateOnly> | key N + (N + text) [index]: 42P17
 daterange NpgsqlRange<DateOnly> | key "1" + (N + text) [index]: 42P17
 daterange NpgsqlRange<DateOnly> | literal 1 [select]: is [01/02/2026,02/02/2026), as the parameter is
 daterange NpgsqlRange<DateTime>: every value
-daterange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
-daterange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
-daterange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
-daterange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
-daterange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
-daterange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
 daterange NpgsqlRange<DateTime> | key C + text [index]: 42P17
 daterange NpgsqlRange<DateTime> | key text + C [index]: 42P17
 daterange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
@@ -1143,15 +869,7 @@ daterange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
 daterange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
 daterange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
 daterange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
-daterange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/02/2026 00:00:00), as the parameter is
-daterange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 00:00:00), as the parameter is
 tsrange NpgsqlRange<DateTime>: every value
-tsrange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
-tsrange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
-tsrange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
-tsrange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
-tsrange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
-tsrange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
 tsrange NpgsqlRange<DateTime> | key C + text [index]: 42P17
 tsrange NpgsqlRange<DateTime> | key text + C [index]: 42P17
 tsrange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
@@ -1174,15 +892,7 @@ tsrange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
 tsrange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
 tsrange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
 tsrange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
-tsrange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05], as the parameter is
-tsrange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05), as the parameter is
 tstzrange NpgsqlRange<DateTime>: every value
-tstzrange NpgsqlRange<DateTime> | C == 1 [index exclusion guard]: true of 1, not of none
-tstzrange NpgsqlRange<DateTime> | C == 2 [index exclusion guard]: true of 2, not of none
-tstzrange NpgsqlRange<DateTime> | C != 1 [index exclusion guard]: true of 2 3 4 5 6 7, not of 1 2 3 4 5 6 7
-tstzrange NpgsqlRange<DateTime> | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
-tstzrange NpgsqlRange<DateTime> | N != 1 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 7
-tstzrange NpgsqlRange<DateTime> | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7, not of 1 2 3 4 5 6 7
 tstzrange NpgsqlRange<DateTime> | key C + text [index]: 42P17
 tstzrange NpgsqlRange<DateTime> | key text + C [index]: 42P17
 tstzrange NpgsqlRange<DateTime> | key C + "a" [index]: 42P17
@@ -1205,8 +915,6 @@ tstzrange NpgsqlRange<DateTime> | key number + (N + text) [index]: 42P17
 tstzrange NpgsqlRange<DateTime> | key (text + number) + N [index]: 42P17
 tstzrange NpgsqlRange<DateTime> | key N + (N + text) [index]: 42P17
 tstzrange NpgsqlRange<DateTime> | key "1" + (N + text) [index]: 42P17
-tstzrange NpgsqlRange<DateTime> | literal 1 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05], as the parameter is
-tstzrange NpgsqlRange<DateTime> | literal 2 [select]: is [01/02/2026 00:00:00,02/01/2026 03:04:05), as the parameter is
 tstzrange NpgsqlRange<DateTimeOffset>: every value
 tstzrange NpgsqlRange<DateTimeOffset> | key C + text [index]: 42P17
 tstzrange NpgsqlRange<DateTimeOffset> | key text + C [index]: 42P17
@@ -1370,16 +1078,6 @@ datemultirange NpgsqlRange<DateOnly>[] | literal 2 [select]: is [[01/02/2026,02/
 datemultirange NpgsqlRange<DateOnly>[] | literal 3 [select]: is [[01/01/1753,02/02/2026)], as the parameter is
 tsmultirange NpgsqlRange<DateTime>[]: every value
 tsmultirange NpgsqlRange<DateTime>[]: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
-tsmultirange NpgsqlRange<DateTime>[] | C == 2 [index exclusion guard]: true of 2, not of none
-tsmultirange NpgsqlRange<DateTime>[] | C == 3 [index exclusion guard]: true of 3, not of none
-tsmultirange NpgsqlRange<DateTime>[] | member == 2 [index exclusion guard]: true of 2, not of none
-tsmultirange NpgsqlRange<DateTime>[] | member == 3 [index exclusion guard]: true of 3, not of none
-tsmultirange NpgsqlRange<DateTime>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
-tsmultirange NpgsqlRange<DateTime>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
-tsmultirange NpgsqlRange<DateTime>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
-tsmultirange NpgsqlRange<DateTime>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
-tsmultirange NpgsqlRange<DateTime>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
-tsmultirange NpgsqlRange<DateTime>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
 tsmultirange NpgsqlRange<DateTime>[] | key C + text [index]: 42P17
 tsmultirange NpgsqlRange<DateTime>[] | key text + C [index]: 42P17
 tsmultirange NpgsqlRange<DateTime>[] | key C + "a" [index]: 42P17
@@ -1402,20 +1100,8 @@ tsmultirange NpgsqlRange<DateTime>[] | key number + (N + text) [index]: 42P17
 tsmultirange NpgsqlRange<DateTime>[] | key (text + number) + N [index]: 42P17
 tsmultirange NpgsqlRange<DateTime>[] | key N + (N + text) [index]: 42P17
 tsmultirange NpgsqlRange<DateTime>[] | key "1" + (N + text) [index]: 42P17
-tsmultirange NpgsqlRange<DateTime>[] | literal 2 [select]: is [[01/02/2026 00:00:00,02/01/2026 03:04:05]], as the parameter is
-tsmultirange NpgsqlRange<DateTime>[] | literal 3 [select]: is [[01/01/1753 00:00:00,02/01/2026 03:04:05]], as the parameter is
 tstzmultirange NpgsqlRange<DateTime>[]: every value
 tstzmultirange NpgsqlRange<DateTime>[]: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
-tstzmultirange NpgsqlRange<DateTime>[] | C == 2 [index exclusion guard]: true of 2, not of none
-tstzmultirange NpgsqlRange<DateTime>[] | C == 3 [index exclusion guard]: true of 3, not of none
-tstzmultirange NpgsqlRange<DateTime>[] | member == 2 [index exclusion guard]: true of 2, not of none
-tstzmultirange NpgsqlRange<DateTime>[] | member == 3 [index exclusion guard]: true of 3, not of none
-tstzmultirange NpgsqlRange<DateTime>[] | C != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
-tstzmultirange NpgsqlRange<DateTime>[] | C != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
-tstzmultirange NpgsqlRange<DateTime>[] | N != 2 [index exclusion guard]: true of 1 3 4, not of 1 2 3 4
-tstzmultirange NpgsqlRange<DateTime>[] | N != 3 [index exclusion guard]: true of 1 2 4, not of 1 2 3 4
-tstzmultirange NpgsqlRange<DateTime>[] | member != 2 [index exclusion guard]: true of 1 3, not of 1 2 3
-tstzmultirange NpgsqlRange<DateTime>[] | member != 3 [index exclusion guard]: true of 1 2, not of 1 2 3
 tstzmultirange NpgsqlRange<DateTime>[] | key C + text [index]: 42P17
 tstzmultirange NpgsqlRange<DateTime>[] | key text + C [index]: 42P17
 tstzmultirange NpgsqlRange<DateTime>[] | key C + "a" [index]: 42P17
@@ -1438,8 +1124,6 @@ tstzmultirange NpgsqlRange<DateTime>[] | key number + (N + text) [index]: 42P17
 tstzmultirange NpgsqlRange<DateTime>[] | key (text + number) + N [index]: 42P17
 tstzmultirange NpgsqlRange<DateTime>[] | key N + (N + text) [index]: 42P17
 tstzmultirange NpgsqlRange<DateTime>[] | key "1" + (N + text) [index]: 42P17
-tstzmultirange NpgsqlRange<DateTime>[] | literal 2 [select]: is [[01/02/2026 00:00:00,02/01/2026 03:04:05]], as the parameter is
-tstzmultirange NpgsqlRange<DateTime>[] | literal 3 [select]: is [[01/01/1753 00:00:00,02/01/2026 03:04:05]], as the parameter is
 integer[] Int32[]: every value
 integer[] Int32[]: joined as integer[] with itself, a literal, a literal in front, a number, a number in front
 integer[] Int32[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1456,15 +1140,15 @@ integer[] Int32[] | key C + (C + text) [index]: 42P17
 integer[] Int32[] | key "1" + (C + text) [index]: 42P17
 integer[] Int32[] | key N + text [index]: 42883, as the query is
 integer[] Int32[] | key text + N [index]: 42883, as the query is
-integer[] Int32[] | key N + "a" [index]: 22P02
-integer[] Int32[] | key "a" + N [index]: 22P02
-integer[] Int32[] | key N + "1" [index]: 22P02
-integer[] Int32[] | key "1" + N [index]: 22P02
+integer[] Int32[] | key N + "a" [index]: 42P17
+integer[] Int32[] | key "a" + N [index]: 42P17
+integer[] Int32[] | key N + "1" [index]: 42P17
+integer[] Int32[] | key "1" + N [index]: 42P17
 integer[] Int32[] | key N + (number + text) [index]: 42P17
-integer[] Int32[] | key number + (N + text) [index]: 42883
+integer[] Int32[] | key number + (N + text) [index]: 42P17
 integer[] Int32[] | key (text + number) + N [index]: 42883, as the query is
-integer[] Int32[] | key N + (N + text) [index]: 42883, as the query is
-integer[] Int32[] | key "1" + (N + text) [index]: 22P02
+integer[] Int32[] | key N + (N + text) [index]: 42P17
+integer[] Int32[] | key "1" + (N + text) [index]: 42P17
 bigint[] Int64[]: every value
 bigint[] Int64[]: joined as bigint[] with itself, a literal, a literal in front, a number, a number in front
 bigint[] Int64[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1481,15 +1165,15 @@ bigint[] Int64[] | key C + (C + text) [index]: 42P17
 bigint[] Int64[] | key "1" + (C + text) [index]: 42P17
 bigint[] Int64[] | key N + text [index]: 42883, as the query is
 bigint[] Int64[] | key text + N [index]: 42883, as the query is
-bigint[] Int64[] | key N + "a" [index]: 22P02
-bigint[] Int64[] | key "a" + N [index]: 22P02
-bigint[] Int64[] | key N + "1" [index]: 22P02
-bigint[] Int64[] | key "1" + N [index]: 22P02
+bigint[] Int64[] | key N + "a" [index]: 42P17
+bigint[] Int64[] | key "a" + N [index]: 42P17
+bigint[] Int64[] | key N + "1" [index]: 42P17
+bigint[] Int64[] | key "1" + N [index]: 42P17
 bigint[] Int64[] | key N + (number + text) [index]: 42P17
-bigint[] Int64[] | key number + (N + text) [index]: 42883
+bigint[] Int64[] | key number + (N + text) [index]: 42P17
 bigint[] Int64[] | key (text + number) + N [index]: 42883, as the query is
-bigint[] Int64[] | key N + (N + text) [index]: 42883, as the query is
-bigint[] Int64[] | key "1" + (N + text) [index]: 22P02
+bigint[] Int64[] | key N + (N + text) [index]: 42P17
+bigint[] Int64[] | key "1" + (N + text) [index]: 42P17
 ltree[] LTree[]: every value
 ltree[] LTree[]: joined as ltree[] with itself, a literal, a literal in front
 ltree[] LTree[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1507,14 +1191,14 @@ text[] String[] | key number + (C + text) [index]: 42P17
 text[] String[] | key (text + number) + C [index]: 42P17
 text[] String[] | key C + (C + text) [index]: 42P17
 text[] String[] | key "1" + (C + text) [index]: 42P17
-text[] String[] | key N + "a" [index]: 22P02
-text[] String[] | key "a" + N [index]: 22P02
-text[] String[] | key N + "1" [index]: 22P02
-text[] String[] | key "1" + N [index]: 22P02
+text[] String[] | key N + "a" [index]: 42P17
+text[] String[] | key "a" + N [index]: 42P17
+text[] String[] | key N + "1" [index]: 42P17
+text[] String[] | key "1" + N [index]: 42P17
 text[] String[] | key N + (number + text) [index]: 42P17
-text[] String[] | key number + (N + text) [index]: is a text[] and no text
+text[] String[] | key number + (N + text) [index]: 42P17
 text[] String[] | key N + (N + text) [index]: 42P17
-text[] String[] | key "1" + (N + text) [index]: 22P02
+text[] String[] | key "1" + (N + text) [index]: 42P17
 citext[] String[]: every value
 citext[] String[]: joined as citext[] with itself, a literal, a literal in front
 citext[] String[]: joined as text[] with a text, a text in front
@@ -1530,14 +1214,14 @@ citext[] String[] | key number + (C + text) [index]: 42P17
 citext[] String[] | key (text + number) + C [index]: 42P17
 citext[] String[] | key C + (C + text) [index]: 42P17
 citext[] String[] | key "1" + (C + text) [index]: 42P17
-citext[] String[] | key N + "a" [index]: 22P02
-citext[] String[] | key "a" + N [index]: 22P02
-citext[] String[] | key N + "1" [index]: 22P02
-citext[] String[] | key "1" + N [index]: 22P02
+citext[] String[] | key N + "a" [index]: 42P17
+citext[] String[] | key "a" + N [index]: 42P17
+citext[] String[] | key N + "1" [index]: 42P17
+citext[] String[] | key "1" + N [index]: 42P17
 citext[] String[] | key N + (number + text) [index]: 42P17
-citext[] String[] | key number + (N + text) [index]: is a text[] and no text
+citext[] String[] | key number + (N + text) [index]: 42P17
 citext[] String[] | key N + (N + text) [index]: 42P17
-citext[] String[] | key "1" + (N + text) [index]: 22P02
+citext[] String[] | key "1" + (N + text) [index]: 42P17
 uuid[] Guid[]: every value
 uuid[] Guid[]: joined as uuid[] with itself, a literal, a literal in front
 uuid[] Guid[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1554,15 +1238,15 @@ uuid[] Guid[] | key C + (C + text) [index]: 42P17
 uuid[] Guid[] | key "1" + (C + text) [index]: 42P17
 uuid[] Guid[] | key N + text [index]: 42883, as the query is
 uuid[] Guid[] | key text + N [index]: 42883, as the query is
-uuid[] Guid[] | key N + "a" [index]: 22P02, as the query is
-uuid[] Guid[] | key "a" + N [index]: 22P02, as the query is
-uuid[] Guid[] | key N + "1" [index]: 22P02, as the query is
-uuid[] Guid[] | key "1" + N [index]: 22P02, as the query is
+uuid[] Guid[] | key N + "a" [index]: 42P17
+uuid[] Guid[] | key "a" + N [index]: 42P17
+uuid[] Guid[] | key N + "1" [index]: 42P17
+uuid[] Guid[] | key "1" + N [index]: 42P17
 uuid[] Guid[] | key N + (number + text) [index]: 42P17
-uuid[] Guid[] | key number + (N + text) [index]: 42883
+uuid[] Guid[] | key number + (N + text) [index]: 42P17
 uuid[] Guid[] | key (text + number) + N [index]: 42883, as the query is
-uuid[] Guid[] | key N + (N + text) [index]: 42883, as the query is
-uuid[] Guid[] | key "1" + (N + text) [index]: 22P02, as the query is
+uuid[] Guid[] | key N + (N + text) [index]: 42P17
+uuid[] Guid[] | key "1" + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[]: every value
 daterange[] NpgsqlRange<DateOnly>[]: joined as daterange[] with itself, a literal, a literal in front
 daterange[] NpgsqlRange<DateOnly>[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1589,15 +1273,15 @@ daterange[] NpgsqlRange<DateOnly>[] | key C + (C + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key "1" + (C + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key N + text [index]: 42883, as the query is
 daterange[] NpgsqlRange<DateOnly>[] | key text + N [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key N + "a" [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key "a" + N [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key N + "1" [index]: 22P02
-daterange[] NpgsqlRange<DateOnly>[] | key "1" + N [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + "a" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "a" + N [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key N + "1" [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + N [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key N + (number + text) [index]: 42P17
-daterange[] NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42883
+daterange[] NpgsqlRange<DateOnly>[] | key number + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | key (text + number) + N [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42883, as the query is
-daterange[] NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 22P02
+daterange[] NpgsqlRange<DateOnly>[] | key N + (N + text) [index]: 42P17
+daterange[] NpgsqlRange<DateOnly>[] | key "1" + (N + text) [index]: 42P17
 daterange[] NpgsqlRange<DateOnly>[] | literal 2 [select]: is [[01/02/2026,02/02/2026)], as the parameter is
 daterange[] NpgsqlRange<DateOnly>[] | literal 3 [select]: is [[01/02/2026,02/02/2026), [01/01/1753,01/02/2026)], as the parameter is
 point[] NpgsqlPoint[]: every value
@@ -1646,15 +1330,15 @@ point[] NpgsqlPoint[] | key C + (C + text) [index]: 42P17
 point[] NpgsqlPoint[] | key "1" + (C + text) [index]: 42P17
 point[] NpgsqlPoint[] | key N + text [index]: 42883, as the query is
 point[] NpgsqlPoint[] | key text + N [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key N + "a" [index]: 22P02
-point[] NpgsqlPoint[] | key "a" + N [index]: 22P02
-point[] NpgsqlPoint[] | key N + "1" [index]: 22P02
-point[] NpgsqlPoint[] | key "1" + N [index]: 22P02
+point[] NpgsqlPoint[] | key N + "a" [index]: 42P17
+point[] NpgsqlPoint[] | key "a" + N [index]: 42P17
+point[] NpgsqlPoint[] | key N + "1" [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + N [index]: 42P17
 point[] NpgsqlPoint[] | key N + (number + text) [index]: 42P17
-point[] NpgsqlPoint[] | key number + (N + text) [index]: 42883
+point[] NpgsqlPoint[] | key number + (N + text) [index]: 42P17
 point[] NpgsqlPoint[] | key (text + number) + N [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key N + (N + text) [index]: 42883, as the query is
-point[] NpgsqlPoint[] | key "1" + (N + text) [index]: 22P02
+point[] NpgsqlPoint[] | key N + (N + text) [index]: 42P17
+point[] NpgsqlPoint[] | key "1" + (N + text) [index]: 42P17
 json[] String[]: 1 2
 json[] String[]: joined as json[] with itself, a literal, a literal in front
 json[] String[]: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + text, text + N, N + "a", "a" + N, N + "1", "1" + N, N + (number + text), number + (N + text), (text + number) + N, N + (N + text), "1" + (N + text)
@@ -1696,15 +1380,15 @@ json[] String[] | key C + (C + text) [index]: 42P17
 json[] String[] | key "1" + (C + text) [index]: 42P17
 json[] String[] | key N + text [index]: 42883, as the query is
 json[] String[] | key text + N [index]: 42883, as the query is
-json[] String[] | key N + "a" [index]: 22P02
-json[] String[] | key "a" + N [index]: 22P02
-json[] String[] | key N + "1" [index]: 22P02
-json[] String[] | key "1" + N [index]: 22P02
+json[] String[] | key N + "a" [index]: 42P17
+json[] String[] | key "a" + N [index]: 42P17
+json[] String[] | key N + "1" [index]: 42P17
+json[] String[] | key "1" + N [index]: 42P17
 json[] String[] | key N + (number + text) [index]: 42P17
-json[] String[] | key number + (N + text) [index]: 42883
+json[] String[] | key number + (N + text) [index]: 42P17
 json[] String[] | key (text + number) + N [index]: 42883, as the query is
-json[] String[] | key N + (N + text) [index]: 42883, as the query is
-json[] String[] | key "1" + (N + text) [index]: 22P02
+json[] String[] | key N + (N + text) [index]: 42P17
+json[] String[] | key "1" + (N + text) [index]: 42P17
 hstore Dictionary<String, String>: every value
 hstore Dictionary<String, String>: joined as hstore with itself, a literal, a literal in front
 hstore Dictionary<String, String>: EF Core has no query that runs for C + "a", "a" + C, C + "1", "1" + C, number + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), "1" + (N + text)
@@ -1713,12 +1397,7 @@ hstore Dictionary<String, String> | key text + C [index]: serves no query EF Cor
 hstore Dictionary<String, String> | key C + (number + text) [index]: row 4 is "text 7z", and "text " in the query
 hstore Dictionary<String, String> | key (text + number) + C [index]: serves no query EF Core writes
 hstore Dictionary<String, String> | key C + (C + text) [index]: row 2 is "text \"a\"=>\"1\", \"b\"=>\"it's\"\"a\"=>\"1\", \"b\"=>\"it's\"z", and "text \"a\"=>\"1\", \"b\"=>\"it's\"z" in the query
-hstore Dictionary<String, String> | key N + "a" [index]: 42601, as the query is
-hstore Dictionary<String, String> | key "a" + N [index]: 42601
-hstore Dictionary<String, String> | key N + "1" [index]: 42601, as the query is
-hstore Dictionary<String, String> | key "1" + N [index]: 42601
 hstore Dictionary<String, String> | key N + (N + text) [index]: row 2 is "text \"a\"=>\"1\", \"b\"=>\"it's\"\"a\"=>\"1\", \"b\"=>\"it's\"z", and "text \"a\"=>\"1\", \"b\"=>\"it's\"z" in the query
-hstore Dictionary<String, String> | key "1" + (N + text) [index]: 42601
 ltree LTree: every value
 ltree LTree: joined as ltree with itself, a literal, a literal in front, a text, a text in front
 ltree String: 1 2 3
@@ -2011,10 +1690,7 @@ timestamp(0) without time zone DateTime | key number + (N + text) [index]: 42P17
 timestamp(0) without time zone DateTime | key (text + number) + N [index]: 42P17
 timestamp(0) without time zone DateTime | key N + (N + text) [index]: 42P17
 timestamp(0) without time zone DateTime | key "1" + (N + text) [index]: 42P17
-timestamp(0) without time zone DateTime | literal 3 [select]: is 2026-01-02T03:04:05.123456, as the parameter is
 time(0) without time zone TimeOnly: 1 2 3 4 5
-time(0) without time zone TimeOnly | literal 3 [select]: is 02:03:04.123456, as the parameter is
-time(0) without time zone TimeOnly | literal 7 [select]: is 23:59:59.999999, as the parameter is
 interval(0) TimeSpan: every value
 interval(0) TimeSpan | key C + text [index]: 42P17
 interval(0) TimeSpan | key text + C [index]: 42P17
@@ -2038,6 +1714,3 @@ interval(0) TimeSpan | key number + (N + text) [index]: 42P17
 interval(0) TimeSpan | key (text + number) + N [index]: 42P17
 interval(0) TimeSpan | key N + (N + text) [index]: 42P17
 interval(0) TimeSpan | key "1" + (N + text) [index]: 42P17
-interval(0) TimeSpan | literal 9 [select]: is 02:03:04.1234560, as the parameter is
-interval(0) TimeSpan | literal 12 [select]: is -10675199.02:48:05.4775800, as the parameter is
-interval(0) TimeSpan | literal 13 [select]: is 10675199.02:48:05.4775800, as the parameter is

@@ -95,6 +95,22 @@ public sealed class MoneyLiteralTests
         }
     }
 
+    /// <summary>
+    /// An amount the column cuts is refused before it is written as a money (issue 696): cast first, <c>1.234::money</c> is 1.23 to
+    /// the server, and the guard would keep the rows that hold that. As a plain number it was rejected.
+    /// </summary>
+    [TestMethod]
+    public void An_amount_the_column_cuts_is_refused_on_every_route_and_not_cast()
+    {
+        foreach (var (condition, path) in new (Expression<Func<Purse, bool>>, string)[]
+                 {
+                     (x => x.Cash == 1.234m, "Cash"), (x => x.Rest == new Balance(1.234m), "Rest"), (x => x.Rest.Value == 1.234m, "Rest.Value"), (x => 1.234m < x.Rest.Value, "Rest.Value"),
+                     (x => (x.Owed ?? 1.234m) == 1m, "Owed"), (x => (x.Owed ?? 1m) == 1.234m, "Owed"), (x => (x.Owed ?? x.Cash) > 1.234m, "Owed"), (x => x.Coins == new[] { 1m, 1.234m }, "Coins"),
+                 })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Guard(condition), condition.ToString()).Message, $"'{path}' on Purse cannot be written as that column stores it: a column of the type 'money");
+        Assert.ThrowsExactly<NotSupportedException>(() => Guard(x => x.Rest.Value < decimal.MaxValue));
+    }
+
     /// <summary>A domain's name does not say what it is over, and a ?? of a money and a numeric has no type of its columns: both stay as they were.</summary>
     [TestMethod]
     public void An_amount_beside_a_domain_or_beside_two_types_is_untouched()

@@ -23,17 +23,15 @@ public sealed class ValueGridTests
     private static readonly ValueGrid.Known[] Known =
     [
         // A value beside the column.
-        new("a value the column cuts is compared as what is left of it", "#696", (cell, column, value) => IsCut(column, value) && (cell.TakesMore || cell.Code is "22003")),
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
         new("a transaction's id or a command's has no order", "#560", (cell, column, _) => column.Store is "xid" or "cid" && (cell.Operator is "<" or ">" && cell.Code is "42883" || cell.IsKey && cell.Code is "42704")),
         new("a command's id has an equality and no operator for the opposite", "#560", (cell, column, _) => column.Store is "cid" && cell.Operator is "!=" && cell.Code is "42883"),
         // PostgreSQL compares an xid with an integer and casts no integer to one, and the literal is asked by a cast.
         new("an integer beside an xid is no xid by itself", "TransactionIdLiteralTests", (cell, column, value) => column.Store is "xid" && cell.IsLiteral && value is <= (uint)int.MaxValue && cell.Code is "42846"),
         new("a value the type of the column does not read", "#699", (cell, _, value) => value is string or string[] or PhysicalAddress && cell.Code is "22P02" or "42601" or "2200N"),
-        new("a shape is equal to another of its size", "#700", (cell, column, _) => column.Store is "path" or "box" or "circle" && cell.TakesMore),
-        new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !IsCut(column, value) && !cell.IsJoined && cell.TakesMore),
+        new("the type has an equality of its own", Page, (cell, column, value) => HasItsOwnEquality(column) && !cell.IsJoined && cell.TakesMore),
         new("a jsonpath is read back with quotes around its names", Page, (cell, column, _) => column.Store is "jsonpath" && cell.IsLiteral && cell.TakesMore),
-        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && !IsCut(column, value) && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
+        new("one moment in two time zones is two times of day", Page, (cell, column, value) => column.Store is "time with time zone" && cell.DiffersIn(row => IsTheSameMoment(value, ValueOf(column, row)))),
         new("a type without an equality", "#560", (cell, column, _) => HasNoEquality(column.Store) && !cell.IsJoined && cell.Code is "42883" or "42704" or "0A000"),
         new("a NaN is equal to itself and above every number", Page, (cell, column, value) => column.Store is "real" or "double precision" && (IsNaN(value) ? cell.TakesMore || cell.Rows is { Found.Count: > 0, Wanted.Count: 0 } : cell.Rows is { Found.Count: > 0 } && cell.DiffersIn(row => IsNaN(ValueOf(column, row))))),
         new("a char is ordered by its collation", Page, (cell, column, _) => column.Clr == typeof(char) && cell.Operator is "<" or ">" && cell.Rows is { Found.Count: > 0 }),
@@ -44,7 +42,8 @@ public sealed class ValueGridTests
         new("a string of a type of one's own, or an ltree behind a number", "#673", (cell, column, _) => cell.IsJoined && (IsOnesOwn(column) && (cell.Code is "42883" || cell.Code is "22P02" && IsNullable(cell)) || column.Store is "ltree" && cell.Place.Contains("number + ", StringComparison.Ordinal) && cell.Code is "42883")),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
-        new("a key over a type with an operator of its own that is no string's", "#705", (cell, column, _) => HasItsOwnOperator(column) && cell.IsKey && cell.IsJoined && (cell.Code is "22P02" or "42883" or "42601" || cell.Word.EndsWith("and no text", StringComparison.Ordinal) || column.Clr == typeof(JsonElement) && cell.IsSilent && !IsNullable(cell) && cell.Place.Contains("\"1\"", StringComparison.Ordinal))),
+        // Decided on 2026-12-26 too: an array beside a text is joined as one, in the query as well. One of texts takes the text, and one of anything else is rejected both ways.
+        new("an array of no texts beside a text, in a key and in its query", "#705", (cell, column, _) => column.Store.EndsWith("[]", StringComparison.Ordinal) && cell.IsJoined && cell.IsKey && cell.Word is "42883, as the query is"),
         new("a key whose query EF Core writes otherwise", PackagePage, (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
@@ -95,21 +94,6 @@ public sealed class ValueGridTests
     // A jsonb without its blanks, a citext, a character(n) with blanks behind, an address of six bytes in eight, a range of days or integers, which ends before its end, and a multirange, whose ranges are one where they meet.
     private static bool HasItsOwnEquality(ValueGrid.Column column)
         => column.Store is "jsonb" or "citext" or "citext[]" or "character(5)" or "macaddr8" or "int4range" or "int8range" or "daterange" or "daterange[]" or "int4multirange" or "int8multirange" or "datemultirange" or "nummultirange" or "tsmultirange" or "tstzmultirange";
-
-    // The day of a moment or its time, a microsecond, a cent and the 63 bytes of a name.
-    private static bool IsCut(ValueGrid.Column column, object? value) => value switch
-    {
-        DateTime moment when column.Store is "date" => moment.TimeOfDay != TimeSpan.Zero,
-        DateTime moment                             => moment.Ticks % 10 != 0,
-        DateTimeOffset moment                       => moment.Ticks % 10 != 0 || column.Store is "time with time zone" && moment.Year != 1,
-        TimeOnly time                               => time.Ticks % 10 != 0,
-        TimeSpan span                               => span.Ticks % 10 != 0,
-        decimal amount when column.Store is "money" => decimal.Round(amount, 2) != amount || amount > 92233720368547758.07m,
-        string text when column.Store is "name"     => text.Length > 63,
-        NpgsqlRange<DateTime> range                 => range.UpperBound.Ticks % 10 != 0,
-        NpgsqlRange<DateTime>[] ranges              => ranges.Any(range => IsCut(column, range)),
-        _                                           => false,
-    };
 
     public TestContext TestContext { get; set; } = null!;
 

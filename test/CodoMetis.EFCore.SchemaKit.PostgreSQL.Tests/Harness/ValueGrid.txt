@@ -1051,48 +1051,66 @@ money Decimal
   C == 1: "C" = 0.0::money
   C == 2: "C" = (-5.5)::money
   C == 3: "C" = 5.5::money
-  C == 4: "C" = 1.234567::money
+  C == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 5: "C" = 1.23::money
-  C == 6: "C" = 1.2346::money
+  C == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: "C" = 92233720368547758.07::money
   C == 8: "C" = (-92233720368547758.08)::money
-  C == 9: "C" = 92233720368547758.08::money
+  C == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0.0::money
   member == 2: "M" = (-5.5)::money
   member == 3: "M" = 5.5::money
-  member == 4: "M" = 1.234567::money
+  member == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 5: "M" = 1.23::money
-  member == 6: "M" = 1.2346::money
+  member == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: "M" = 92233720368547758.07::money
   member == 8: "M" = (-92233720368547758.08)::money
-  member == 9: "M" = 92233720368547758.08::money
+  member == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0.0::money
   N != 2: "N" <> (-5.5)::money
   N != 3: "N" <> 5.5::money
-  N != 4: "N" <> 1.234567::money
+  N != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 5: "N" <> 1.23::money
-  N != 6: "N" <> 1.2346::money
+  N != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: "N" <> 92233720368547758.07::money
   N != 8: "N" <> (-92233720368547758.08)::money
-  N != 9: "N" <> 92233720368547758.08::money
+  N != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0.0::money))
   key C ?? 2: (coalesce("C", (-5.5)::money))
   key C ?? 3: (coalesce("C", 5.5::money))
-  key C ?? 4: (coalesce("C", 1.234567::money))
+  key C ?? 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 5: (coalesce("C", 1.23::money))
-  key C ?? 6: (coalesce("C", 1.2346::money))
+  key C ?? 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 7: (coalesce("C", 92233720368547758.07::money))
   key C ?? 8: (coalesce("C", (-92233720368547758.08)::money))
-  key C ?? 9: (coalesce("C", 92233720368547758.08::money))
+  key C ?? 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0.0::money) = 0.0::money
   (C ??) == 2: coalesce("C", (-5.5)::money) = (-5.5)::money
   (C ??) == 3: coalesce("C", 5.5::money) = 5.5::money
-  (C ??) == 4: coalesce("C", 1.234567::money) = 1.234567::money
+  (C ??) == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 5: coalesce("C", 1.23::money) = 1.23::money
-  (C ??) == 6: coalesce("C", 1.2346::money) = 1.2346::money
+  (C ??) == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 7: coalesce("C", 92233720368547758.07::money) = 92233720368547758.07::money
   (C ??) == 8: coalesce("C", (-92233720368547758.08)::money) = (-92233720368547758.08)::money
-  (C ??) == 9: coalesce("C", 92233720368547758.08::money) = 92233720368547758.08::money
+  (C ??) == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1552,7 +1570,7 @@ name String
   C == 6: "C" = '\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-  C == 9: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
@@ -1561,7 +1579,8 @@ name String
   member == 6: "M" = '\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-  member == 9: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
@@ -1570,7 +1589,8 @@ name String
   N != 6: "N" <> '\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-  N != 9: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
@@ -1579,7 +1599,7 @@ name String
   key C ?? 6: (coalesce("C", '\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
-  key C ?? 9: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
+  key C ?? 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
@@ -1588,7 +1608,7 @@ name String
   (C ??) == 6: coalesce("C", '\\') = '\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-  (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  (C ??) == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1768,15 +1788,15 @@ bytea Byte[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 uuid Guid
   values: 1 = 00000000-0000-0000-0000-000000000000 | 2 = 0a0b0c0d-0102-0304-0506-0708090a0bff | 3 = 00000001-0000-0000-0000-000000000000 | 4 = 00000000-0000-0000-0000-000000000001
   C == 1: "C" = '00000000-0000-0000-0000-000000000000'
@@ -1880,32 +1900,62 @@ date DateTime
   values: 1 = 2026-01-02T00:00:00 | 2 = 2026-01-02T03:04:05 | 3 = 2026-01-02T03:04:05.1234567 | 4 = 2026-01-02T03:04:05.123456 | 5 = 2026-01-02T03:04:05.123457 | 6 = 2026-01-02T03:04:05.001 | 7 = 1752-12-31T00:00:00 | 8 = 0001-01-01T00:00:00 | 9 = 9999-12-31T23:59:59.9999999
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = DATE '2026-01-02'
-  C == 2: "C" = DATE '2026-01-02'
-  C == 3: "C" = DATE '2026-01-02'
-  C == 4: "C" = DATE '2026-01-02'
-  C == 5: "C" = DATE '2026-01-02'
-  C == 6: "C" = DATE '2026-01-02'
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: "C" = DATE '1752-12-31'
   C == 8: "C" = DATE '-infinity'
   C == 9: "C" = DATE 'infinity'
   member == 1: "M" = DATE '2026-01-02'
-  member == 2: "M" = DATE '2026-01-02'
-  member == 3: "M" = DATE '2026-01-02'
-  member == 4: "M" = DATE '2026-01-02'
-  member == 5: "M" = DATE '2026-01-02'
-  member == 6: "M" = DATE '2026-01-02'
+  member == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: "M" = DATE '1752-12-31'
   member == 8: "M" = DATE '-infinity'
   member == 9: "M" = DATE 'infinity'
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> DATE '2026-01-02'
-  N != 2: "N" <> DATE '2026-01-02'
-  N != 3: "N" <> DATE '2026-01-02'
-  N != 4: "N" <> DATE '2026-01-02'
-  N != 5: "N" <> DATE '2026-01-02'
-  N != 6: "N" <> DATE '2026-01-02'
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: "N" <> DATE '1752-12-31'
   N != 8: "N" <> DATE '-infinity'
   N != 9: "N" <> DATE 'infinity'
+  member != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -1935,25 +1985,37 @@ time without time zone TimeOnly
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIME '00:00:00'
   C == 2: "C" = TIME '02:03:04'
-  C == 3: "C" = TIME '02:03:04.123456'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIME '02:03:04.123456'
   C == 5: "C" = TIME '02:03:04.123457'
   C == 6: "C" = TIME '23:59:59.999999'
-  C == 7: "C" = TIME '23:59:59.999999'
+  C == 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = TIME '00:00:00'
   member == 2: "M" = TIME '02:03:04'
-  member == 3: "M" = TIME '02:03:04.123456'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIME '02:03:04.123456'
   member == 5: "M" = TIME '02:03:04.123457'
   member == 6: "M" = TIME '23:59:59.999999'
-  member == 7: "M" = TIME '23:59:59.999999'
+  member == 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIME '00:00:00'
   N != 2: "N" <> TIME '02:03:04'
-  N != 3: "N" <> TIME '02:03:04.123456'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIME '02:03:04.123456'
   N != 5: "N" <> TIME '02:03:04.123457'
   N != 6: "N" <> TIME '23:59:59.999999'
-  N != 7: "N" <> TIME '23:59:59.999999'
+  N != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -1989,7 +2051,7 @@ time without time zone TimeSpan
   C == 6: "C" = TIME '24:00:00'
   C == 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  C == 9: "C" = TIME '02:03:04.123456'
+  C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 10: "C" = TIME '02:03:04.123456'
   C == 11: "C" = TIME '02:03:04.123457'
   C == 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2003,7 +2065,7 @@ time without time zone TimeSpan
   member == 6: "M" = TIME '24:00:00'
   member == 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  member == 9: "M" = TIME '02:03:04.123456'
+  member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 10: "M" = TIME '02:03:04.123456'
   member == 11: "M" = TIME '02:03:04.123457'
   member == 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2014,6 +2076,7 @@ time without time zone TimeSpan
   C != 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C != 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIME '00:00:00'
@@ -2024,7 +2087,7 @@ time without time zone TimeSpan
   N != 6: "N" <> TIME '24:00:00'
   N != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
-  N != 9: "N" <> TIME '02:03:04.123456'
+  N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 10: "N" <> TIME '02:03:04.123456'
   N != 11: "N" <> TIME '02:03:04.123457'
   N != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2035,6 +2098,7 @@ time without time zone TimeSpan
   member != 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member != 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member != 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2042,6 +2106,7 @@ time without time zone TimeSpan
   C < 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C < 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C < 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2049,6 +2114,7 @@ time without time zone TimeSpan
   member < 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member < 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member < 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2056,6 +2122,7 @@ time without time zone TimeSpan
   C > 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C > 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   C > 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 2: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
@@ -2063,6 +2130,7 @@ time without time zone TimeSpan
   member > 5: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 7: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 8: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member > 12: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   member > 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
@@ -2096,38 +2164,56 @@ time with time zone DateTimeOffset
   C == 2: "C" = TIMETZ '00:00:00+2'
   C == 3: "C" = TIMETZ '02:03:04+0'
   C == 4: "C" = TIMETZ '02:03:04+2'
-  C == 5: "C" = TIMETZ '02:03:04.123456+0'
-  C == 6: "C" = TIMETZ '02:03:04.123456+2'
+  C == 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 7: "C" = TIMETZ '02:03:04.123456+0'
   C == 8: "C" = TIMETZ '02:03:04.123456+2'
   C == 9: "C" = TIMETZ '02:03:04.123457+0'
   C == 10: "C" = TIMETZ '02:03:04.123457+2'
-  C == 11: "C" = TIMETZ '03:04:05+0'
+  C == 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   C == 12: "C" = TIMETZ '00:03:04+0'
   member == 1: "M" = TIMETZ '00:00:00+0'
   member == 2: "M" = TIMETZ '00:00:00+2'
   member == 3: "M" = TIMETZ '02:03:04+0'
   member == 4: "M" = TIMETZ '02:03:04+2'
-  member == 5: "M" = TIMETZ '02:03:04.123456+0'
-  member == 6: "M" = TIMETZ '02:03:04.123456+2'
+  member == 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: "M" = TIMETZ '02:03:04.123456+0'
   member == 8: "M" = TIMETZ '02:03:04.123456+2'
   member == 9: "M" = TIMETZ '02:03:04.123457+0'
   member == 10: "M" = TIMETZ '02:03:04.123457+2'
-  member == 11: "M" = TIMETZ '03:04:05+0'
+  member == 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   member == 12: "M" = TIMETZ '00:03:04+0'
+  C != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIMETZ '00:00:00+0'
   N != 2: "N" <> TIMETZ '00:00:00+2'
   N != 3: "N" <> TIMETZ '02:03:04+0'
   N != 4: "N" <> TIMETZ '02:03:04+2'
-  N != 5: "N" <> TIMETZ '02:03:04.123456+0'
-  N != 6: "N" <> TIMETZ '02:03:04.123456+2'
+  N != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: "N" <> TIMETZ '02:03:04.123456+0'
   N != 8: "N" <> TIMETZ '02:03:04.123456+2'
   N != 9: "N" <> TIMETZ '02:03:04.123457+0'
   N != 10: "N" <> TIMETZ '02:03:04.123457+2'
-  N != 11: "N" <> TIMETZ '03:04:05+0'
+  N != 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   N != 12: "N" <> TIMETZ '00:03:04+0'
+  member != 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
+  C < 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
+  member < 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
+  C > 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
+  member > 5: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -2157,7 +2243,7 @@ timestamp without time zone DateTime
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIMESTAMP '2026-01-02T00:00:00'
   C == 2: "C" = TIMESTAMP '2026-01-02T03:04:05'
-  C == 3: "C" = TIMESTAMP '2026-01-02T03:04:05.123456'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIMESTAMP '2026-01-02T03:04:05.123456'
   C == 5: "C" = TIMESTAMP '2026-01-02T03:04:05.123457'
   C == 6: "C" = TIMESTAMP '2026-01-02T03:04:05.001'
@@ -2166,22 +2252,28 @@ timestamp without time zone DateTime
   C == 9: "C" = TIMESTAMP 'infinity'
   member == 1: "M" = TIMESTAMP '2026-01-02T00:00:00'
   member == 2: "M" = TIMESTAMP '2026-01-02T03:04:05'
-  member == 3: "M" = TIMESTAMP '2026-01-02T03:04:05.123456'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIMESTAMP '2026-01-02T03:04:05.123456'
   member == 5: "M" = TIMESTAMP '2026-01-02T03:04:05.123457'
   member == 6: "M" = TIMESTAMP '2026-01-02T03:04:05.001'
   member == 7: "M" = TIMESTAMP '1752-12-31T00:00:00'
   member == 8: "M" = TIMESTAMP '-infinity'
   member == 9: "M" = TIMESTAMP 'infinity'
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIMESTAMP '2026-01-02T00:00:00'
   N != 2: "N" <> TIMESTAMP '2026-01-02T03:04:05'
-  N != 3: "N" <> TIMESTAMP '2026-01-02T03:04:05.123456'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIMESTAMP '2026-01-02T03:04:05.123456'
   N != 5: "N" <> TIMESTAMP '2026-01-02T03:04:05.123457'
   N != 6: "N" <> TIMESTAMP '2026-01-02T03:04:05.001'
   N != 7: "N" <> TIMESTAMP '1752-12-31T00:00:00'
   N != 8: "N" <> TIMESTAMP '-infinity'
   N != 9: "N" <> TIMESTAMP 'infinity'
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -2211,7 +2303,7 @@ timestamp with time zone DateTime
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIMESTAMPTZ '2026-01-02T00:00:00Z'
   C == 2: "C" = TIMESTAMPTZ '2026-01-02T03:04:05Z'
-  C == 3: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
   C == 5: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123457Z'
   C == 6: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.001Z'
@@ -2220,22 +2312,28 @@ timestamp with time zone DateTime
   C == 9: "C" = TIMESTAMPTZ 'infinity'
   member == 1: "M" = TIMESTAMPTZ '2026-01-02T00:00:00Z'
   member == 2: "M" = TIMESTAMPTZ '2026-01-02T03:04:05Z'
-  member == 3: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
   member == 5: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123457Z'
   member == 6: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.001Z'
   member == 7: "M" = TIMESTAMPTZ '1752-12-31T00:00:00Z'
   member == 8: "M" = TIMESTAMPTZ '-infinity'
   member == 9: "M" = TIMESTAMPTZ 'infinity'
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIMESTAMPTZ '2026-01-02T00:00:00Z'
   N != 2: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05Z'
-  N != 3: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123456Z'
   N != 5: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123457Z'
   N != 6: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.001Z'
   N != 7: "N" <> TIMESTAMPTZ '1752-12-31T00:00:00Z'
   N != 8: "N" <> TIMESTAMPTZ '-infinity'
   N != 9: "N" <> TIMESTAMPTZ 'infinity'
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -2265,7 +2363,7 @@ timestamp with time zone DateTimeOffset
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIMESTAMPTZ '2026-01-02T00:00:00+00:00'
   C == 2: "C" = TIMESTAMPTZ '2026-01-02T03:04:05+00:00'
-  C == 3: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
   C == 5: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.123457+00:00'
   C == 6: "C" = TIMESTAMPTZ '2026-01-02T03:04:05.001+00:00'
@@ -2274,22 +2372,28 @@ timestamp with time zone DateTimeOffset
   C == 9: "C" = TIMESTAMPTZ 'infinity'
   member == 1: "M" = TIMESTAMPTZ '2026-01-02T00:00:00+00:00'
   member == 2: "M" = TIMESTAMPTZ '2026-01-02T03:04:05+00:00'
-  member == 3: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
   member == 5: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.123457+00:00'
   member == 6: "M" = TIMESTAMPTZ '2026-01-02T03:04:05.001+00:00'
   member == 7: "M" = TIMESTAMPTZ '1752-12-31T00:00:00+00:00'
   member == 8: "M" = TIMESTAMPTZ '-infinity'
   member == 9: "M" = TIMESTAMPTZ 'infinity'
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIMESTAMPTZ '2026-01-02T00:00:00+00:00'
   N != 2: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05+00:00'
-  N != 3: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123456+00:00'
   N != 5: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.123457+00:00'
   N != 6: "N" <> TIMESTAMPTZ '2026-01-02T03:04:05.001+00:00'
   N != 7: "N" <> TIMESTAMPTZ '1752-12-31T00:00:00+00:00'
   N != 8: "N" <> TIMESTAMPTZ '-infinity'
   N != 9: "N" <> TIMESTAMPTZ 'infinity'
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -2325,11 +2429,11 @@ interval TimeSpan
   C == 6: "C" = INTERVAL '1 00:00:00'
   C == 7: "C" = INTERVAL '-1 00:00:00'
   C == 8: "C" = INTERVAL '1 02:03:04.5'
-  C == 9: "C" = INTERVAL '02:03:04.123456'
+  C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 10: "C" = INTERVAL '02:03:04.123456'
   C == 11: "C" = INTERVAL '02:03:04.123457'
-  C == 12: "C" = INTERVAL '-10675199 days -02:48:05.47758'
-  C == 13: "C" = INTERVAL '10675199 02:48:05.47758'
+  C == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 14: "C" = INTERVAL '02:03:04.5'
   member == 1: "M" = INTERVAL '00:00:00'
   member == 2: "M" = INTERVAL '1 02:03:04'
@@ -2339,12 +2443,15 @@ interval TimeSpan
   member == 6: "M" = INTERVAL '1 00:00:00'
   member == 7: "M" = INTERVAL '-1 00:00:00'
   member == 8: "M" = INTERVAL '1 02:03:04.5'
-  member == 9: "M" = INTERVAL '02:03:04.123456'
+  member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 10: "M" = INTERVAL '02:03:04.123456'
   member == 11: "M" = INTERVAL '02:03:04.123457'
-  member == 12: "M" = INTERVAL '-10675199 days -02:48:05.47758'
-  member == 13: "M" = INTERVAL '10675199 02:48:05.47758'
+  member == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 14: "M" = INTERVAL '02:03:04.5'
+  C != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> INTERVAL '00:00:00'
   N != 2: "N" <> INTERVAL '1 02:03:04'
   N != 3: "N" <> INTERVAL '-1 days -02:03:04'
@@ -2353,12 +2460,27 @@ interval TimeSpan
   N != 6: "N" <> INTERVAL '1 00:00:00'
   N != 7: "N" <> INTERVAL '-1 00:00:00'
   N != 8: "N" <> INTERVAL '1 02:03:04.5'
-  N != 9: "N" <> INTERVAL '02:03:04.123456'
+  N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 10: "N" <> INTERVAL '02:03:04.123456'
   N != 11: "N" <> INTERVAL '02:03:04.123457'
-  N != 12: "N" <> INTERVAL '-10675199 days -02:48:05.47758'
-  N != 13: "N" <> INTERVAL '10675199 02:48:05.47758'
+  N != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 14: "N" <> INTERVAL '02:03:04.5'
+  member != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -2664,15 +2786,15 @@ jsonb JsonDocument
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 jsonb JsonElement
   values: 1 = {"a": 1} | 2 = 1 | 3 = "it's" | 4 = [1, null]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -2690,15 +2812,15 @@ jsonb JsonElement
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 xml String
   values: 1 = "<a/>" | 2 = "<a b=\"it's\"/>" | 3 = "text" | 4 = "" | 5 = "<a"
   C == 1: "C" = '<a/>'
@@ -3078,10 +3200,10 @@ bit(4) BitArray
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
@@ -3120,10 +3242,10 @@ bit varying BitArray
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
@@ -3237,15 +3359,11 @@ lseg NpgsqlLSeg
 box NpgsqlBox
   values: 1 = (1,1),(0,0) | 2 = (2,0.1),(-1.5,-3) | 3 = (2,2),(1,1)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = BOX '((1,1),(0,0))'
-  C == 2: "C" = BOX '((2,0.10000000000000001),(-1.5,-3))'
-  C == 3: "C" = BOX '((2,2),(1,1))'
-  member == 1: "M" = BOX '((1,1),(0,0))'
-  member == 2: "M" = BOX '((2,0.10000000000000001),(-1.5,-3))'
-  member == 3: "M" = BOX '((2,2),(1,1))'
-  N != 1: "N" <> BOX '((1,1),(0,0))'
-  N != 2: "N" <> BOX '((2,0.10000000000000001),(-1.5,-3))'
-  N != 3: "N" <> BOX '((2,2),(1,1))'
+  C == *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  C != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  N != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -3273,12 +3391,11 @@ box NpgsqlBox
 path NpgsqlPath
   values: 1 = [(0,0),(1,1)] | 2 = ((0,0),(-1.5,0.1))
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = PATH '[(0,0),(1,1)]'
-  C == 2: "C" = PATH '((0,0),(-1.5,0.10000000000000001))'
-  member == 1: "M" = PATH '[(0,0),(1,1)]'
-  member == 2: "M" = PATH '((0,0),(-1.5,0.10000000000000001))'
-  N != 1: "N" <> PATH '[(0,0),(1,1)]'
-  N != 2: "N" <> PATH '((0,0),(-1.5,0.10000000000000001))'
+  C == *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
+  C != *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
+  N != *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -3339,15 +3456,11 @@ polygon NpgsqlPolygon
 circle NpgsqlCircle
   values: 1 = <(0,0),1> | 2 = <(-1.5,0.1),2.5> | 3 = <(5,5),1>
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = CIRCLE '<(0,0),1>'
-  C == 2: "C" = CIRCLE '<(-1.5,0.10000000000000001),2.5>'
-  C == 3: "C" = CIRCLE '<(5,5),1>'
-  member == 1: "M" = CIRCLE '<(0,0),1>'
-  member == 2: "M" = CIRCLE '<(-1.5,0.10000000000000001),2.5>'
-  member == 3: "M" = CIRCLE '<(5,5),1>'
-  N != 1: "N" <> CIRCLE '<(0,0),1>'
-  N != 2: "N" <> CIRCLE '<(-1.5,0.10000000000000001),2.5>'
-  N != 3: "N" <> CIRCLE '<(5,5),1>'
+  C == *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  C != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  N != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -3399,15 +3512,15 @@ tsvector NpgsqlTsVector
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 tsquery NpgsqlTsQuery
   values: 1 = 'cat' & 'dog' | 2 = 'it''s' | !'a'
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -3432,15 +3545,15 @@ tsquery NpgsqlTsQuery
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 oid UInt32
   values: 1 = 0 | 2 = 5 | 3 = 4294967295
   C == 1: "C" = 0
@@ -3888,15 +4001,17 @@ daterange NpgsqlRange<DateOnly>
 daterange NpgsqlRange<DateTime>
   values: 1 = [01/02/2026 00:00:00,02/01/2026 00:04:05] | 2 = [01/02/2026 00:00:00,02/01/2026 00:04:05) | 3 = [01/02/2026 00:00:00,) | 4 = (,) | 5 = empty | 6 = [01/01/1753 00:00:00,01/02/2026 00:00:00)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = '[2026-01-02,2026-02-01]'::daterange
-  C == 2: "C" = '[2026-01-02,2026-02-01)'::daterange
+  C == 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 3: "C" = '[2026-01-02,)'::daterange
   C == 4: "C" = '(,)'::daterange
   C == 5: "C" = 'empty'::daterange
   C == 6: "C" = '[1753-01-01,2026-01-02)'::daterange
   member == *: refused SchemaKitStrings.LiteralRefusedByMapping
-  N != 1: "N" <> '[2026-01-02,2026-02-01]'::daterange
-  N != 2: "N" <> '[2026-01-02,2026-02-01)'::daterange
+  C != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 3: "N" <> '[2026-01-02,)'::daterange
   N != 4: "N" <> '(,)'::daterange
   N != 5: "N" <> 'empty'::daterange
@@ -3929,15 +4044,17 @@ daterange NpgsqlRange<DateTime>
 tsrange NpgsqlRange<DateTime>
   values: 1 = [01/02/2026 00:00:00,02/01/2026 03:04:05] | 2 = [01/02/2026 00:00:00,02/01/2026 03:04:05) | 3 = [01/02/2026 00:00:00,) | 4 = (,) | 5 = empty | 6 = [01/01/1753 00:00:00,01/02/2026 00:00:00)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = '["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"]'::tsrange
-  C == 2: "C" = '["2026-01-02T00:00:00","2026-02-01T03:04:05.123456")'::tsrange
+  C == 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 3: "C" = '["2026-01-02T00:00:00",)'::tsrange
   C == 4: "C" = '(,)'::tsrange
   C == 5: "C" = 'empty'::tsrange
   C == 6: "C" = '["1753-01-01T00:00:00","2026-01-02T00:00:00")'::tsrange
   member == *: refused SchemaKitStrings.LiteralRefusedByMapping
-  N != 1: "N" <> '["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"]'::tsrange
-  N != 2: "N" <> '["2026-01-02T00:00:00","2026-02-01T03:04:05.123456")'::tsrange
+  C != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 3: "N" <> '["2026-01-02T00:00:00",)'::tsrange
   N != 4: "N" <> '(,)'::tsrange
   N != 5: "N" <> 'empty'::tsrange
@@ -3970,15 +4087,17 @@ tsrange NpgsqlRange<DateTime>
 tstzrange NpgsqlRange<DateTime>
   values: 1 = [01/02/2026 00:00:00,02/01/2026 03:04:05] | 2 = [01/02/2026 00:00:00,02/01/2026 03:04:05) | 3 = [01/02/2026 00:00:00,) | 4 = (,) | 5 = empty | 6 = [01/01/1753 00:00:00,01/02/2026 00:00:00)
   every condition of a text: refused SchemaKitStrings.TextOfAValue
-  C == 1: "C" = '["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"]'::tstzrange
-  C == 2: "C" = '["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z")'::tstzrange
+  C == 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 3: "C" = '["2026-01-02T00:00:00Z",)'::tstzrange
   C == 4: "C" = '(,)'::tstzrange
   C == 5: "C" = 'empty'::tstzrange
   C == 6: "C" = '["1753-01-01T00:00:00Z","2026-01-02T00:00:00Z")'::tstzrange
   member == *: refused SchemaKitStrings.LiteralRefusedByMapping
-  N != 1: "N" <> '["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"]'::tstzrange
-  N != 2: "N" <> '["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z")'::tstzrange
+  C != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 3: "N" <> '["2026-01-02T00:00:00Z",)'::tstzrange
   N != 4: "N" <> '(,)'::tstzrange
   N != 5: "N" <> 'empty'::tstzrange
@@ -4197,14 +4316,18 @@ tsmultirange NpgsqlRange<DateTime>[]
   values: 1 = [] | 2 = [[01/02/2026 00:00:00,02/01/2026 03:04:05]] | 3 = [[01/02/2026 00:00:00,02/01/2026 03:04:05], [01/01/1753 00:00:00,01/02/2026 00:00:00)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{}'::tsmultirange
-  C == 2: "C" = '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"]}'::tsmultirange
-  C == 3: "C" = '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"], ["1753-01-01T00:00:00","2026-01-02T00:00:00")}'::tsmultirange
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = '{}'::tsmultirange
-  member == 2: "M" = '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"]}'::tsmultirange
-  member == 3: "M" = '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"], ["1753-01-01T00:00:00","2026-01-02T00:00:00")}'::tsmultirange
+  member == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> '{}'::tsmultirange
-  N != 2: "N" <> '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"]}'::tsmultirange
-  N != 3: "N" <> '{["2026-01-02T00:00:00","2026-02-01T03:04:05.123456"], ["1753-01-01T00:00:00","2026-01-02T00:00:00")}'::tsmultirange
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -4233,14 +4356,18 @@ tstzmultirange NpgsqlRange<DateTime>[]
   values: 1 = [] | 2 = [[01/02/2026 00:00:00,02/01/2026 03:04:05]] | 3 = [[01/02/2026 00:00:00,02/01/2026 03:04:05], [01/01/1753 00:00:00,01/02/2026 00:00:00)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{}'::tstzmultirange
-  C == 2: "C" = '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"]}'::tstzmultirange
-  C == 3: "C" = '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"], ["1753-01-01T00:00:00Z","2026-01-02T00:00:00Z")}'::tstzmultirange
+  C == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = '{}'::tstzmultirange
-  member == 2: "M" = '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"]}'::tstzmultirange
-  member == 3: "M" = '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"], ["1753-01-01T00:00:00Z","2026-01-02T00:00:00Z")}'::tstzmultirange
+  member == 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> '{}'::tstzmultirange
-  N != 2: "N" <> '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"]}'::tstzmultirange
-  N != 3: "N" <> '{["2026-01-02T00:00:00Z","2026-02-01T03:04:05.123456Z"], ["1753-01-01T00:00:00Z","2026-01-02T00:00:00Z")}'::tstzmultirange
+  N != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 2: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -4292,15 +4419,15 @@ integer[] Int32[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 bigint[] Int64[]
   values: 1 = [] | 2 = [0] | 3 = [0, 9223372036854775807]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4328,15 +4455,15 @@ bigint[] Int64[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 ltree[] LTree[]
   values: 1 = [] | 2 = [a.b] | 3 = [a.b, ]
   every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
@@ -4378,15 +4505,15 @@ text[] String[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 citext[] String[]
   values: 1 = [] | 2 = [""] | 3 = ["", "ł"]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4414,15 +4541,15 @@ citext[] String[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 uuid[] Guid[]
   values: 1 = [] | 2 = [00000000-0000-0000-0000-000000000000] | 3 = [00000000-0000-0000-0000-000000000000, 00000000-0000-0000-0000-000000000001]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4450,15 +4577,15 @@ uuid[] Guid[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 daterange[] NpgsqlRange<DateOnly>[]
   values: 1 = [] | 2 = [[01/02/2026,02/01/2026]] | 3 = [[01/02/2026,02/01/2026], [01/01/1753,01/02/2026)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4486,15 +4613,15 @@ daterange[] NpgsqlRange<DateOnly>[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 point[] NpgsqlPoint[]
   values: 1 = [] | 2 = [(0,0)] | 3 = [(0,0), (Infinity,1)]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4522,15 +4649,15 @@ point[] NpgsqlPoint[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 json[] String[]
   values: 1 = [] | 2 = ["{\"a\": 1}"] | 3 = ["{\"a\": 1}", "it's"]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4558,15 +4685,15 @@ json[] String[]
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
-  key number + (N + text): (("Number"::text || "N") || "Text")
+  key number + (N + text): (("Number"::text || "N"::text) || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
-  key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key N + (N + text): (("N"::text || "N"::text) || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 hstore Dictionary<String, String>
   values: 1 = {} | 2 = {"a": "1", "b": "it's"} | 3 = {"a": null, "\"q\"": "\\"}
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4594,15 +4721,15 @@ hstore Dictionary<String, String>
   key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
   key N + text: ("N" || "Text")
   key text + N: ("Text" || "N")
-  key N + "a": ("N" || 'a')
-  key "a" + N: ('a' || "N")
-  key N + "1": ("N" || '1')
-  key "1" + N: ('1' || "N")
+  key N + "a": ("N"::text || 'a')
+  key "a" + N: ('a' || "N"::text)
+  key N + "1": ("N"::text || '1')
+  key "1" + N: ('1' || "N"::text)
   key N + (number + text): (("N"::text || "Number") || "Text")
   key number + (N + text): (("Number"::text || "N") || "Text")
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
-  key "1" + (N + text): (('1' || "N") || "Text")
+  key "1" + (N + text): (('1' || "N"::text) || "Text")
 ltree LTree
   values: 1 = a.b | 2 = a | 3 = 
   every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
@@ -5475,7 +5602,7 @@ timestamp(0) without time zone DateTime
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIMESTAMP '2026-01-02T00:00:00'
   C == 2: "C" = TIMESTAMP '2026-01-02T03:04:05'
-  C == 3: "C" = TIMESTAMP '2026-01-02T03:04:05.123456'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIMESTAMP '2026-01-02T03:04:05.123456'
   C == 5: "C" = TIMESTAMP '2026-01-02T03:04:05.123457'
   C == 6: "C" = TIMESTAMP '2026-01-02T03:04:05.001'
@@ -5484,22 +5611,28 @@ timestamp(0) without time zone DateTime
   C == 9: "C" = TIMESTAMP 'infinity'
   member == 1: "M" = TIMESTAMP '2026-01-02T00:00:00'
   member == 2: "M" = TIMESTAMP '2026-01-02T03:04:05'
-  member == 3: "M" = TIMESTAMP '2026-01-02T03:04:05.123456'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIMESTAMP '2026-01-02T03:04:05.123456'
   member == 5: "M" = TIMESTAMP '2026-01-02T03:04:05.123457'
   member == 6: "M" = TIMESTAMP '2026-01-02T03:04:05.001'
   member == 7: "M" = TIMESTAMP '1752-12-31T00:00:00'
   member == 8: "M" = TIMESTAMP '-infinity'
   member == 9: "M" = TIMESTAMP 'infinity'
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIMESTAMP '2026-01-02T00:00:00'
   N != 2: "N" <> TIMESTAMP '2026-01-02T03:04:05'
-  N != 3: "N" <> TIMESTAMP '2026-01-02T03:04:05.123456'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIMESTAMP '2026-01-02T03:04:05.123456'
   N != 5: "N" <> TIMESTAMP '2026-01-02T03:04:05.123457'
   N != 6: "N" <> TIMESTAMP '2026-01-02T03:04:05.001'
   N != 7: "N" <> TIMESTAMP '1752-12-31T00:00:00'
   N != 8: "N" <> TIMESTAMP '-infinity'
   N != 9: "N" <> TIMESTAMP 'infinity'
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -5529,25 +5662,37 @@ time(0) without time zone TimeOnly
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = TIME '00:00:00'
   C == 2: "C" = TIME '02:03:04'
-  C == 3: "C" = TIME '02:03:04.123456'
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: "C" = TIME '02:03:04.123456'
   C == 5: "C" = TIME '02:03:04.123457'
   C == 6: "C" = TIME '23:59:59.999999'
-  C == 7: "C" = TIME '23:59:59.999999'
+  C == 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = TIME '00:00:00'
   member == 2: "M" = TIME '02:03:04'
-  member == 3: "M" = TIME '02:03:04.123456'
+  member == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: "M" = TIME '02:03:04.123456'
   member == 5: "M" = TIME '02:03:04.123457'
   member == 6: "M" = TIME '23:59:59.999999'
-  member == 7: "M" = TIME '23:59:59.999999'
+  member == 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> TIME '00:00:00'
   N != 2: "N" <> TIME '02:03:04'
-  N != 3: "N" <> TIME '02:03:04.123456'
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: "N" <> TIME '02:03:04.123456'
   N != 5: "N" <> TIME '02:03:04.123457'
   N != 6: "N" <> TIME '23:59:59.999999'
-  N != 7: "N" <> TIME '23:59:59.999999'
+  N != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -5583,11 +5728,11 @@ interval(0) TimeSpan
   C == 6: "C" = INTERVAL '1 00:00:00'
   C == 7: "C" = INTERVAL '-1 00:00:00'
   C == 8: "C" = INTERVAL '1 02:03:04.5'
-  C == 9: "C" = INTERVAL '02:03:04.123456'
+  C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 10: "C" = INTERVAL '02:03:04.123456'
   C == 11: "C" = INTERVAL '02:03:04.123457'
-  C == 12: "C" = INTERVAL '-10675199 days -02:48:05.47758'
-  C == 13: "C" = INTERVAL '10675199 02:48:05.47758'
+  C == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   C == 14: "C" = INTERVAL '02:03:04.5'
   member == 1: "M" = INTERVAL '00:00:00'
   member == 2: "M" = INTERVAL '1 02:03:04'
@@ -5597,12 +5742,15 @@ interval(0) TimeSpan
   member == 6: "M" = INTERVAL '1 00:00:00'
   member == 7: "M" = INTERVAL '-1 00:00:00'
   member == 8: "M" = INTERVAL '1 02:03:04.5'
-  member == 9: "M" = INTERVAL '02:03:04.123456'
+  member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 10: "M" = INTERVAL '02:03:04.123456'
   member == 11: "M" = INTERVAL '02:03:04.123457'
-  member == 12: "M" = INTERVAL '-10675199 days -02:48:05.47758'
-  member == 13: "M" = INTERVAL '10675199 02:48:05.47758'
+  member == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   member == 14: "M" = INTERVAL '02:03:04.5'
+  C != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> INTERVAL '00:00:00'
   N != 2: "N" <> INTERVAL '1 02:03:04'
   N != 3: "N" <> INTERVAL '-1 days -02:03:04'
@@ -5611,12 +5759,27 @@ interval(0) TimeSpan
   N != 6: "N" <> INTERVAL '1 00:00:00'
   N != 7: "N" <> INTERVAL '-1 00:00:00'
   N != 8: "N" <> INTERVAL '1 02:03:04.5'
-  N != 9: "N" <> INTERVAL '02:03:04.123456'
+  N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 10: "N" <> INTERVAL '02:03:04.123456'
   N != 11: "N" <> INTERVAL '02:03:04.123457'
-  N != 12: "N" <> INTERVAL '-10675199 days -02:48:05.47758'
-  N != 13: "N" <> INTERVAL '10675199 02:48:05.47758'
+  N != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   N != 14: "N" <> INTERVAL '02:03:04.5'
+  member != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")

@@ -18,8 +18,8 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Integration;
 /// What an operand's store type changes of a concatenation (issue 673), over every operand beside every other, two and
 /// three in a row: columns of each kind of type under a string, under what else C# has for them and in a <c>??</c>,
 /// members of a JSON document and literals. The text with it is held to the text without it, which is the one an index
-/// was stored with before: it is another only where the server rejects the former for its types, and is then the text C#
-/// has, or is rejected as well.
+/// was stored with before: it is another only where the server rejects the former for its types, or joins a
+/// <c>JsonElement</c> as JSON (#705), and is then the text C# has, or is rejected as well.
 /// </summary>
 [TestClass]
 [TestCategory("Integration")]
@@ -190,12 +190,19 @@ public sealed class ConcatenationGridLiveTests
 
             foreach (var (lambda, former, now, inCSharp) in moved)
             {
-                // By its types, before a row is read.
-                if (Rejected(connection, $"SELECT {former} FROM sheets WHERE false") is null)
+                // By its types, before a row is read. A JsonElement was merged with a jsonb and a literal, which held no text of C#'s;
+                // OwnOperatorKeyGridLiveTests has it beside every operand.
+                if (Rejected(connection, $"SELECT {former} FROM sheets WHERE false") is null
+                    && !(lambda.Contains("x.Je", StringComparison.Ordinal) && !IsWhatCSharpHas(former, inCSharp)))
                     wrong.Add($"{lambda}: the server takes {former}, and it is written as {now}");
-                else if (Rejected(connection, $"SELECT {now} FROM sheets WHERE false") is null
-                         && !connection.Column($"SELECT ({now})::text FROM sheets ORDER BY \"Id\"").SequenceEqual(inCSharp))
+                else if (Rejected(connection, $"SELECT {now} FROM sheets WHERE false") is null && !IsWhatCSharpHas(now, inCSharp))
                     wrong.Add($"{lambda}: {now} is not what C# has, {inCSharp[0]}");
+            }
+
+            bool IsWhatCSharpHas(string sql, string[] inCSharp)
+            {
+                try { return connection.Column($"SELECT ({sql})::text FROM sheets ORDER BY \"Id\"").SequenceEqual(inCSharp); }
+                catch (PostgresException) { return false; }
             }
         }
         finally

@@ -21,6 +21,11 @@ public sealed class Cabin : ILabelled
     public decimal Price { get; set; }
     public NpgsqlPoint Spot { get; set; }
     public TimeSpan At { get; set; }
+    public DateTime Day { get; set; }
+    public DateTimeOffset Hour { get; set; }
+    public NpgsqlCircle Zone { get; set; }
+    public NpgsqlCircle[] Zones { get; set; } = [];
+    public NpgsqlPath Route { get; set; } = new(new NpgsqlPoint(0, 0));
 
     /// <summary>In a numeric.</summary>
     public double Ratio { get; set; }
@@ -45,9 +50,11 @@ public sealed class WaysOutTests
 
     internal static void Cabins(ModelBuilder modelBuilder)
     {
-        var cabins = modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout).ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
-        cabins.Property(x => x.At).HasColumnType("time");
-        cabins.Property(x => x.Ratio).HasColumnType("numeric");
+        var cabin = modelBuilder.Entity<Cabin>().ToTable("cabins").Ignore(x => x.Shout).ComplexProperty(x => x.Content, c => { c.ToJson(); c.ComplexProperty(x => x.Counts); });
+        cabin.Property(x => x.At).HasColumnType("time");
+        cabin.Property(x => x.Day).HasColumnType("date");
+        cabin.Property(x => x.Hour).HasColumnType("timetz");
+        cabin.Property(x => x.Ratio).HasColumnType("numeric");
     }
 
     private static Action<ModelBuilder> Declared(Func<PgSchema<Cabin>, IPgDeclaration<Cabin>> declare) => m => { Cabins(m); m.Entity<Cabin>().DeclarePostgres(pg => [declare(pg)]); };
@@ -56,8 +63,8 @@ public sealed class WaysOutTests
 
     private static Action<ModelBuilder> Where(Expression<Func<Cabin, bool>> where) => Declared(pg => pg.BTree(x => x.A, where: where, name: "ix"));
 
-    private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes)
-        => new($"PgStrings.{message}", says) { Refused = refused, Before = Cabins, Followed = followed, Writes = writes };
+    private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
+        => new($"PgStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
 
     private static PgIndex.BTree Collated(string? schema, string? name) => new([new BTreeKey(new KeyTarget.Column("T")) { CollationSchema = schema, Collation = name }]) { Name = "ix" };
 
@@ -81,6 +88,17 @@ public sealed class WaysOutTests
     private static void AsADouble(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Ratio).HasColumnType("double precision");
 
     private static void Money(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.Price).HasColumnType("money");
+
+    private static void Interval(ModelBuilder m) => m.Entity<Cabin>().Property(x => x.At).HasColumnType("interval");
+
+    // An amount in the condition of an index is the server's to reject (42P17, #689), and a guard's takes one.
+    private static Action<ModelBuilder> Guarded(Expression<Func<Cabin, bool>> when) => m =>
+    {
+        Cabins(m);
+        Money(m);
+        m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+        m.Entity<Cabin>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: when)]);
+    };
 
     private static void OnPostgres18(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.SetPostgresVersion(18, 0); });
 
@@ -116,6 +134,25 @@ public sealed class WaysOutTests
         Row("TwoNumbers", "Map the property as a decimal", Where(x => x.Ratio == 0.1), Where(x => x.Price == 0.1m), "WHERE \"Price\" = 0.1;"),
         Row("TwoNumbers", "compare it as a floating-point number with SQL written by hand", Where(x => x.Ratio == 0.1), Where(x => Sql.Raw<bool>("{Ratio}::double precision = 0.1")),
             "WHERE \"Ratio\"::double precision = 0.1;"),
+        Row("ColumnCuts", "Write 2026-01-02T00:00:00 instead", Where(x => x.Day == new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day == new DateTime(2026, 1, 2)), "WHERE \"Day\" = DATE '2026-01-02';"),
+        Row("ColumnCuts", "with <= in place of <", Where(x => x.Day < new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day <= new DateTime(2026, 1, 2)), "WHERE \"Day\" <= DATE '2026-01-02';"),
+        Row("ColumnCuts", "and with > in place of >=", Where(x => x.Day >= new DateTime(2026, 1, 2, 3, 4, 5)), Where(x => x.Day > new DateTime(2026, 1, 2)), "WHERE \"Day\" > DATE '2026-01-02';"),
+        Row("ColumnCuts", "and with < in place of <=",
+            Both(Where(x => x.At <= new TimeSpan(-10000001)), Interval), Both(Where(x => x.At < TimeSpan.FromSeconds(-1)), Interval), "WHERE \"At\" < INTERVAL '-00:00:01';", Both(Cabins, Interval)),
+        Row("ColumnCuts", "with >= in place of >",
+            Both(Where(x => x.At > new TimeSpan(-10000001)), Interval), Both(Where(x => x.At >= TimeSpan.FromSeconds(-1)), Interval), "WHERE \"At\" >= INTERVAL '-00:00:01';", Both(Cabins, Interval)),
+        Row("TimeOfAnotherDay", "Write 0001-01-02T03:04:05+00:00 instead",
+            Where(x => x.Hour == new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)), Where(x => x.Hour == new DateTimeOffset(1, 1, 2, 3, 4, 5, TimeSpan.Zero)), "WHERE \"Hour\" = TIMETZ '03:04:05+0';"),
+        Row("NoAmountOfMoney", "Compare it with an amount between the two",
+            m => { Where(x => x.Price > decimal.MaxValue)(m); Money(m); }, Guarded(x => x.Price > 92233720368547758m), "WHEN (OLD.\"Price\" > 92233720368547758.0::money)", Both(Cabins, Money)),
+
+        // ── A value PostgreSQL's = takes another one for ──
+        Row("EqualByTheirArea", "Write the operator that compares them by hand, with the property's path in the braces: Sql.Raw<bool>(\"{Property} ~= CIRCLE '<(0,0),1>'\")",
+            Where(x => x.Zone == new NpgsqlCircle(0, 0, 1)), Where(x => Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")), "WHERE \"Zone\" ~= CIRCLE '<(0,0),1>';"),
+        Row("EqualByTheirArea", "Write the condition by hand, with Sql.Raw<bool>(…)",
+            Where(x => x.Zones == new[] { new NpgsqlCircle(0, 0, 1) }), Where(x => Sql.Raw<bool>("{Zones}[1] ~= CIRCLE '<(0,0),1>'")), "WHERE \"Zones\"[1] ~= CIRCLE '<(0,0),1>';"),
+        Row("EqualByTheNumberOfPoints", "Write by hand what the condition asks of the path, with Sql.Raw<bool>(…)",
+            Where(x => x.Route == new NpgsqlPath(new NpgsqlPoint(0, 0), new NpgsqlPoint(1, 1))), Where(x => Sql.Raw<bool>("npoints({Route}) = 2")), "WHERE npoints(\"Route\") = 2;"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,

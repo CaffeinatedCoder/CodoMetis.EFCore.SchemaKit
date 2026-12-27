@@ -61,6 +61,9 @@ internal abstract class TranslationFacts
     /// </summary>
     public virtual string? StoreType(string path) => null;
 
+    /// <summary>The store type the model has for a member of a JSON document. Null for a column, and where the lambda is written.</summary>
+    public virtual string? MemberStoreType(string path) => null;
+
     /// <summary>
     /// The store type of a property that is an integer to C# and whose column writes it otherwise, as
     /// <c>numeric(18,2)</c> writes 5 as 5.00; null for any other property, and where the lambda is written.
@@ -489,7 +492,12 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
     }
 
     public override string? StoreType(string path)
-        => PropertyPaths.Walk(entityType, path, Mapping).JsonNames.Count > 0 ? null : (Mapping(Scalar(path).Property) as RelationalTypeMapping)?.StoreType;
+        => IsMember(path) ? null : (Mapping(Scalar(path).Property) as RelationalTypeMapping)?.StoreType;
+
+    public override string? MemberStoreType(string path)
+        => IsMember(path) ? (Mapping(Scalar(path).Property) as RelationalTypeMapping)?.StoreType : null;
+
+    private bool IsMember(string path) => PropertyPaths.Walk(entityType, path, Mapping).JsonNames.Count > 0;
 
     // An integer stored as a floating-point number has a converter that is not known to keep its
     // values, and is refused beside anything already (RequireReadAsStored).

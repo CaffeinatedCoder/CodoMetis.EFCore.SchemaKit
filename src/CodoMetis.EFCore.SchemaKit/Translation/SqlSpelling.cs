@@ -38,7 +38,7 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// column, or a <c>??</c> whose columns all have that one. Null for anything else, whose type the database works
 /// out or only SQL written by hand knows: a value, what a function or a concatenation makes, a cast. A member of
 /// a JSON document is among them: its type is that of the SQL the dialect reads it by, <c>-&gt;&gt;</c> or
-/// <c>JSON_VALUE</c>, and not the one the model states. Null too where the lambda is written. A <see cref="string" /> says what
+/// <c>JSON_VALUE</c>, and not the one the model states, which <paramref name="MemberStoreType" /> is. Null too where the lambda is written. A <see cref="string" /> says what
 /// C# reads and not what the database holds: PostgreSQL joins no two of an integer and a <c>jsonb</c>, and a
 /// spelling that has to tell a text from what is none there asks this.
 /// </param>
@@ -46,8 +46,14 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// Whether the operand reads nothing from the entity, so that <paramref name="Sql" /> is a literal the spelling
 /// wrote. A literal has no type of its own on some databases: PostgreSQL reads one beside a <c>jsonb</c> as JSON.
 /// </param>
+/// <param name="MemberStoreType">
+/// The store type the model has for a member of a JSON document, of a <c>??</c> that of the first member in it. Null for
+/// anything else, and where the lambda is written. It says what is stated and not what the SQL is: the provider's
+/// dialect reads most members as a text whatever they state, and PostgreSQL's one stated <c>json</c> as JSON, with the
+/// quotes JSON has around a text. A spelling whose dialect does so says it with <see cref="SqlSpelling.JoinedAsNoText" />.
+/// </param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false);
+public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null);
 
 /// <summary>Writes a call from its target and its arguments, each already SQL.</summary>
 /// <param name="target">What the method is called on, as SQL, with each column as <c>{Path}</c>.</param>
@@ -231,13 +237,14 @@ public abstract class SqlSpelling
 
     /// <summary>
     /// The places of the operands of a concatenation that the database joins by an operator of their own type, and not as
-    /// texts: PostgreSQL merges two <c>jsonb</c>. Beside them every other operand stored as such a type. Empty where every
-    /// operand is joined as C# joins it.
+    /// texts: PostgreSQL merges two <c>jsonb</c>. Beside them every other operand stored as such a type. And of the members
+    /// of a JSON document it reads as JSON, whose text has quotes C# does not (<see cref="SpelledOperand.MemberStoreType" />).
+    /// Empty where every operand is joined as C# joins it.
     /// </summary>
     /// <remarks>
     /// Asked of a condition, when its model is finalized. The condition would hold for other rows than its lambda, so
     /// the kernel refuses it with each of the operands and its store type named, and SQL written by hand as the way
-    /// out: once they are texts, the condition has to be right. A key is not asked: it is there for EF Core's query, which
+    /// out, a cast for a column and a text read out of the document for a member: once they are texts, the condition has to be right. A key is not asked: it is there for EF Core's query, which
     /// has the same operator. By default empty, so a spelling that says nothing refuses nothing.
     /// </remarks>
     /// <param name="operands">The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed.</param>

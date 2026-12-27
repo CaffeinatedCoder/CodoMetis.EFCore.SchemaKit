@@ -1321,7 +1321,9 @@ internal static partial class LambdaTranslator
                 // A condition answers as C# does or is refused, and a key is there for EF Core's query, which has the
                 // same operator (#688). Only the model knows a store type, so it is not asked where the lambda is written.
                 if (root is { OfACondition: true, Facts.OfTheModel: true } && root.Spelling.JoinedAsNoText(operands) is { Count: > 0 } joined)
-                    throw new NotSupportedException(SchemaKitStrings.JoinedAsNoText(concat, [.. joined.Select(at => ((object)nodes[at], operands[at].StoreType))]));
+                    throw new NotSupportedException(string.Join(" ", joined.GroupBy(at => operands[at].MemberStoreType is not null).OrderBy(kind => kind.Key).Select(kind => kind.Key
+                        ? SchemaKitStrings.MembersJoinedAsJson(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].MemberStoreType))])
+                        : SchemaKitStrings.JoinedAsNoText(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].StoreType))]))));
 
                 return root.Spelling.Concatenation(operands);
             }
@@ -1395,7 +1397,7 @@ internal static partial class LambdaTranslator
         if (type == typeof(object))
             type = NoTextBehind(node, root) ?? type;
 
-        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root), IsValue: !DependsOnParameter(node, root));
+        return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root), IsValue: !DependsOnParameter(node, root), MemberStoreType(node, root));
     }
 
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>
@@ -1412,7 +1414,7 @@ internal static partial class LambdaTranslator
     }
 
     private static SpelledOperand Operand(string sql, System.Linq.Expressions.Expression node, Scope root)
-        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root), StoreType(node, root), IsValue: !DependsOnParameter(node, root));
+        => new(sql, Nullable.GetUnderlyingType(node.Type) ?? node.Type, CanBeNull(node, root), HasDefaultStoreType(node, root), StoreType(node, root), IsValue: !DependsOnParameter(node, root), MemberStoreType(node, root));
 
     /// <summary>
     /// Whether an operand is stored as the provider stores its C# type (#535). EF Core's queries carry
@@ -1446,7 +1448,7 @@ internal static partial class LambdaTranslator
     /// <summary>
     /// The store type of an operand that is a column, or a <c>??</c> whose columns all have one (#673): a string in a
     /// <c>jsonb</c> column is no text to PostgreSQL. A value in a <c>??</c> takes the columns' type. Null for anything else,
-    /// a member of a JSON document among it.
+    /// a member of a JSON document among it, whose stated type is <see cref="MemberStoreType" />.
     /// </summary>
     private static string? StoreType(System.Linq.Expressions.Expression node, Scope root)
     {
@@ -1467,6 +1469,24 @@ internal static partial class LambdaTranslator
         var types = Alternatives(coalesce, root).Where(operand => DependsOnParameter(operand.Node, root)).Select(operand => StoreType(operand.Node, root))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return types is [var one] ? one : null;
+    }
+
+    /// <summary>
+    /// The store type the model has for an operand that is a member of a JSON document (#693), or for the first member in
+    /// a <c>??</c>. The first alone, since a database makes one type of them all: beside a member it reads as JSON
+    /// another one, or a column, is JSON as well, or is rejected.
+    /// </summary>
+    private static string? MemberStoreType(System.Linq.Expressions.Expression node, Scope root)
+    {
+        if (!root.Facts.OfTheModel || !DependsOnParameter(node, root))
+            return null;
+
+        var core = Conversions.Unconverted(node);
+        return IsCast(node, core)                      ? null
+             : PathOf(core, root) is { } path          ? root.Facts.MemberStoreType(path)
+             : core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                                                       ? Alternatives(coalesce, root).Select(operand => MemberStoreType(operand.Node, root)).FirstOrDefault(type => type is not null)
+             :                                           null;
     }
 
     private static bool IsCast(System.Linq.Expressions.Expression node, System.Linq.Expressions.Expression core)

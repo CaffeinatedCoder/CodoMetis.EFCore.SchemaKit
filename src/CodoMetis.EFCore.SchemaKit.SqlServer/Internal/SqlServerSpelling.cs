@@ -26,7 +26,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// class's: the spelling says how a query writes a lambda, whatever the lambda is for.
 /// </para>
 /// </remarks>
-internal sealed class SqlServerSpelling : SqlSpelling
+internal sealed partial class SqlServerSpelling : SqlSpelling
 {
     /// <summary>The spelling's provider, which <see cref="DeclarationLambdaAttribute" /> names.</summary>
     public const string ProviderName = "SQL Server";
@@ -110,9 +110,6 @@ internal sealed class SqlServerSpelling : SqlSpelling
 
         _ => throw new ArgumentException($"A value of type '{value.GetType().Name}' is none of {nameof(LiteralTypes)}.", nameof(value)),
     };
-
-    /// <inheritdoc />
-    public override string ColumnLiteral(object value, string storeType, string literal) => InTheCodePage(storeType, literal);
 
     // N'abc' is an nvarchar, which ranks above a varchar and a char, and a filter takes no constant that does
     // (Msg 10611). Beside such a column the mapping writes 'abc', and so is what this class wrote (#690). A text of
