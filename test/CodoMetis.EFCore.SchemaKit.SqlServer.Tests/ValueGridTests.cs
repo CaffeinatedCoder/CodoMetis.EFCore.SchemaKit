@@ -18,7 +18,7 @@ public sealed class ValueGridTests
     /// <summary>
     /// The cells that are not right, by their cause: an issue, or the page that says it to a consumer.
     /// </summary>
-    private static readonly ValueGrid.Known[] Known =
+    private static readonly ValueGrid.Known[] Known = ValueGrid.Known.WithRefused(
     [
         // Decided with #690: without its N the letter would be another one, and a rejected index a silent one.
         new("a letter of another code page beside a member of a value object", "SqlServerCodePageTextTests", (cell, column, value) => IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text) && cell.Place.StartsWith("member", StringComparison.Ordinal) && cell.Code is "10611"),
@@ -26,7 +26,7 @@ public sealed class ValueGridTests
         new("a binary passes over zeros at the end", Page, (cell, column, _) => column.Clr == typeof(byte[]) && cell.TakesMore),
         new("a text passes over case and over blanks at the end", Page, (cell, column, value) => (column.Clr == typeof(string) || column.Clr == typeof(char)) && !(IsAnsi(column) && value is string text && !System.Text.Ascii.IsValid(text)) && cell.TakesMore),
         new("a uniqueidentifier is ordered from its last group", Page, (cell, column, value) => column.Clr == typeof(Guid) && cell.Operator is "<" or ">" && value is Guid guid && cell.Differing.Count > 0 && cell.DiffersIn(row => row <= column.Values.Count && IsOrderedOtherwise(guid, (Guid)column.Values[row - 1]))),
-    ];
+    ], "a number the column does not hold, of a pair that is refused by default", SqlServerValueGrid.IsCut);
 
     /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
     private const string Page = "docs/where-the-database-answers-otherwise.md";
@@ -59,13 +59,22 @@ public sealed class ValueGridTests
     /// </summary>
     [TestMethod]
     public void Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it()
-        => ValueGrid.HoldList([.. SqlServerSpelling.MeasuredPairs], SqlServerValueGrid.Columns.Value, column => Regex.Replace(column.Store, @"\(.*\)", ""),
+        => ValueGrid.HoldList([.. SqlServerSpelling.MeasuredPairs], SqlServerValueGrid.Columns.Value, column => SqlServerStoreTypes.Read(column.Store)!.Value.Name,
             ["decimal", "char", "varchar", "nchar", "nvarchar", "binary", "varbinary", "datetime2", "datetimeoffset", "time"], Known, [SqlServerValueGrid.JudgedPath]);
 
-    /// <summary>Without <c>Sql.Unchecked</c> a value beside a column of the grid is written as inside it.</summary>
+    /// <summary>
+    /// A built-in type in brackets, in quotes or with the schema <c>sys</c> is the type of its bare name to every rule (#715). EF Core knows it by the bare name
+    /// alone, so a pair it maps in a way of its own there is on the list under that name and under no other.
+    /// </summary>
     [TestMethod]
-    public void Each_column_of_the_grid_is_taken_without_the_marker()
-        => Assert.AreEqual("", ValueGrid.HoldUnmarked(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value, _ => true));
+    public void A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list()
+        => ValueGrid.HoldNames(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value, SqlServerValueGrid.OtherNames,
+            (store, clr) => SqlServerSchema.Spelling.IsMeasured(new SpelledOperand("[C]", clr, CanBeNull: false, HasDefaultStoreType: false, store)), store => store);
+
+    /// <summary>Without <c>Sql.Unchecked</c> a value beside a column of the grid is written as inside it, and refused beside one that does not hold what the C# type does.</summary>
+    [TestMethod]
+    public void Each_measured_column_is_taken_without_the_marker_and_no_other()
+        => Assert.AreEqual("", ValueGrid.HoldUnmarked(SqlServerValueGrid.Instance, SqlServerValueGrid.Columns.Value, column => !SqlServerValueGrid.IsCut(column)));
 
     [TestMethod]
     public void Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason()

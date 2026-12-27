@@ -21,7 +21,7 @@ public sealed class ValueGridTests
     /// <summary>
     /// The cells that are not right, by their cause: an issue, or the page that says it to a consumer.
     /// </summary>
-    private static readonly ValueGrid.Known[] Known =
+    private static readonly ValueGrid.Known[] Known = ValueGrid.Known.WithRefused(
     [
         // A value beside the column.
         new("an amount of money in the condition of an index", "#689", (cell, column, value) => column.Store is "money" && value is decimal && cell.Code is "42P17"),
@@ -50,7 +50,7 @@ public sealed class ValueGridTests
         new("a key whose query EF Core writes otherwise", PackagePage, (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
-    ];
+    ], "a number the column does not hold, of a pair that is refused by default", PgValueGrid.IsCut);
 
     /// <summary>What <c>docs/where-the-database-answers-otherwise.md</c> says to a consumer, each a record of <c>LambdaOverARowLiveTests</c>.</summary>
     private const string Page = "docs/where-the-database-answers-otherwise.md";
@@ -129,14 +129,24 @@ public sealed class ValueGridTests
 
     /// <summary>
     /// Without <c>Sql.Unchecked</c> a value beside a column is written as inside it where the pair is on the list, and refused
-    /// where it is not: a type that is a consumer's own.
+    /// where it is not: a type that is a consumer's own, and a column that does not hold what the C# type does.
     /// </summary>
     [TestMethod]
     public void A_pair_that_is_not_on_the_list_is_refused_without_the_marker()
     {
-        var wrong = ValueGrid.HoldUnmarked(PgValueGrid.Instance, PgValueGrid.Columns.Value, column => column.Store is not ("mood" or "note" or "pair"));
+        var wrong = ValueGrid.HoldUnmarked(PgValueGrid.Instance, PgValueGrid.Columns.Value, column => column.Store is not ("mood" or "note" or "pair") && !PgValueGrid.IsCut(column));
         Assert.AreEqual("", wrong);
     }
+
+    /// <summary>
+    /// A type in quotes or with its schema is the type of its bare name to every rule (#715): <c>ext.ltree</c>, <c>"jsonb"</c>. Npgsql knows it by the bare name
+    /// alone, so a pair it maps in a way of its own there is on the list under that name and under no other.
+    /// </summary>
+    [TestMethod]
+    public void A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list()
+        => ValueGrid.HoldNames(PgValueGrid.Instance, PgValueGrid.Columns.Value, PgValueGrid.OtherNames,
+            (store, clr) => PgSchema.Spelling.IsMeasured(new SpelledOperand("\"C\"", clr, CanBeNull: false, HasDefaultStoreType: false, store)),
+            store => store.EndsWith("[]", StringComparison.Ordinal) ? store[..^2] : store);
 
     public static IEnumerable<object[]> Majors => TakenGrid.Majors.Select(major => new object[] { major });
 

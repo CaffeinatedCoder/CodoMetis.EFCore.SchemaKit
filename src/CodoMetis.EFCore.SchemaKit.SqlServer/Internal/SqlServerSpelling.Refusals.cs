@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Data.SqlTypes;
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 
@@ -18,7 +17,7 @@ internal sealed partial class SqlServerSpelling
     {
         RefuseWhatTheColumnDoesNotHold(value, storeType);
 
-        return InTheCodePage(storeType, literal);
+        return OfTheType(storeType, literal);
     }
 
     private static void RefuseWhatTheColumnDoesNotHold(object value, string storeType)
@@ -31,10 +30,9 @@ internal sealed partial class SqlServerSpelling
         // The column holds it, and no literal says it: the server reads every one as 0.
         if (value is double number && number != 0 && double.IsSubnormal(number)) return SqlServerStrings.ReadAsZero(ValueText.Of(number));
 
-        // A name in brackets or with its schema is no type EF Core knows, as an alias type is none: its literal has every digit.
-        if (TypeWithDigits().Match(storeType) is not { Success: true } match) return null;
-        var type = match.Groups["type"].Value.ToLowerInvariant();
-        var digits = match.Groups["digits"] is { Success: true } stated ? int.Parse(stated.Value, CultureInfo.InvariantCulture) : MostDigits;
+        // Whatever an alias type cuts, no model says.
+        if (SqlServerStoreTypes.Read(storeType) is not var (type, facets)) return null;
+        var digits = facets is not null && int.TryParse(facets, CultureInfo.InvariantCulture, out var stated) ? stated : MostDigits;
 
         if (type is "time" && value is TimeSpan time && (time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))) return SqlServerStrings.NoTimeOfDay(ValueText.Of(time), storeType);
 
@@ -88,7 +86,4 @@ internal sealed partial class SqlServerSpelling
         var below = ticks - ticks % one;
         return digits == 0 && ticks - below >= one / 2 && below + one <= last ? below + one : below;
     }
-
-    [GeneratedRegex(@"\A\s*(?<type>date|datetime|smalldatetime|datetime2|datetimeoffset|time)\s*(?:\(\s*(?<digits>[0-9]+)\s*\))?\s*\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex TypeWithDigits();
 }

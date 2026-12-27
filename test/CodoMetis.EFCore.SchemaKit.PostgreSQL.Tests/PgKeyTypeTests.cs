@@ -302,11 +302,22 @@ public sealed class PgKeyTypeTests
             pg => pg.Exclusion(pg.Equal(x => x.Text).Overlaps(x => x.During), name: "ex_text"),
             pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"));
         Taken("my_note", null, pg => pg.SpGist(x => x.Text, name: "ix_text"));
-        Taken("shop.json", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
         Taken("text", null, pg => pg.Gin(x => x.Text, name: "ix_text"));
         Taken("json", null, pg => pg.BTree(x => Sql.Raw<string>("\"Text\""), name: "ix_text"));
         // By its document's column it would be a jsonb, which has no collation.
         Taken(null, null, pg => pg.BTree([pg.Key(x => x.Content.Kind!).Collate("C")], name: "ix_kind"));
+    }
+
+    /// <summary>
+    /// A type in quotes or with its schema is the type of its bare name (#715): an extension's is often in a schema of its own. So a type of one's
+    /// own that has a built-in's name is read as the built-in, which the package's page says.
+    /// </summary>
+    [TestMethod]
+    [DataRow("pg_catalog.json"), DataRow("\"json\""), DataRow("shop.json"), DataRow("\"shop\".\"json\""), DataRow("ext.lquery"), DataRow("pg_catalog.jsonpath")]
+    public void A_type_by_another_name_is_judged_as_by_its_own(string storeType)
+    {
+        using var context = Papers(storeType, null, pg => pg.BTree(x => x.Text, name: "ix_text"));
+        Assert.AreEqual(storeType, Refused(context).OfType<ColumnTypeNotTaken>().Single().StoreType);
     }
 
     /// <summary>

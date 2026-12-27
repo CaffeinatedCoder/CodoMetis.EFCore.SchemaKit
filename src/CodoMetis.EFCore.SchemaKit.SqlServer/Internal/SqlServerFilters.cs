@@ -208,7 +208,7 @@ internal static class SqlServerFilters
             if (column.ComputedColumnSql is not null) return new(SqlServerStrings.FilterReadsAComputedColumn(name), SqlServerStrings.FilterByAnotherColumn);
 
             // The model does not create the table, so the column may be of another type (#405).
-            if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
+            if (!table.IsExcludedFromMigrations && SqlServerStoreTypes.Read(column.StoreType) is var (type, _) && ClrTypes.Contains(type)) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
         if (table.IsExcludedFromMigrations) return null;
@@ -221,7 +221,7 @@ internal static class SqlServerFilters
 
         foreach (var (path, name) in paths.Zip(read))
         {
-            if (table.FindColumn(name) is { } column && WithoutEquality.Contains(column.StoreType.Trim()) && Compares(tokens, path))
+            if (table.FindColumn(name) is { } column && SqlServerStoreTypes.Read(column.StoreType) is var (type, _) && WithoutEquality.Contains(type) && Compares(tokens, path))
                 return new(SqlServerStrings.FilterComparesAType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
@@ -230,9 +230,9 @@ internal static class SqlServerFilters
 
     // The types whose columns the server reads in no filter (Msg 10619), and those it has no
     // comparison with a value for (Msg 402): asked type by type on SQL Server 2022 (#559,
-    // TakenGridLiveTests). An alias type and a name in brackets are the server's to judge.
+    // TakenGridLiveTests). An alias type is the server's to judge.
     private static readonly FrozenSet<string> ClrTypes = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "hierarchyid", "geography", "geometry");
-    private static readonly FrozenSet<string> WithoutEquality = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "text", "ntext", "national text", "image", "xml");
+    private static readonly FrozenSet<string> WithoutEquality = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "text", "ntext", "image", "xml");
 
     // A column and then a sign of comparison, with the parentheses of the operand between them. SQL
     // written by hand is a token of its own and is not read.

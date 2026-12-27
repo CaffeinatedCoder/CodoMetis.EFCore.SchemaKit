@@ -96,19 +96,36 @@ internal static partial class PgKeyTypes
 
     private static FrozenSet<string> Types(params string[] types) => types.ToFrozenSet(StringComparer.Ordinal);
 
-    // The type by PostgreSQL's own name, and whether the store type is an array of it; null where
-    // the package does not know it.
-    private static (string Type, bool IsArray)? Read(string storeType)
+    /// <summary>
+    /// The name a store type states, by itself: without its schema, its quotes, its modifiers and the <c>[]</c> of an array, and in lower case where
+    /// it stands in no quotes, as the server reads it. <c>ext.ltree</c> is <c>ltree</c>, <c>"jsonb"</c> and <c>pg_catalog.jsonb</c> are <c>jsonb</c>, and
+    /// <c>public.halfvec(2)</c> is <c>halfvec</c>. Null for what is no name.
+    /// </summary>
+    /// <remarks>
+    /// Every rule that reads what type a column is asks this one (#715, decided by the maintainer on 2026-12-27): an extension is often in a
+    /// schema of its own. So a type of the consumer's own that has the name of a built-in or of an extension's type is read as that one.
+    /// Whether a store type is an enum of the model's is another question, whose schema counts (<see cref="EnumOf" />).
+    /// </remarks>
+    internal static (string Name, bool IsArray)? BareNameOf(string storeType)
     {
         if (PgOperatorClasses.WithoutModifiers(storeType) is not { } stated) return null;
 
-        var name = string.Join(' ', stated.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        var isArray = name.EndsWith("[]", StringComparison.Ordinal);
-        if (isArray) name = name[..^2].TrimEnd();
-        name = Aliases.GetValueOrDefault(name, name);
+        var type = stated.TrimEnd();
+        var isArray = type.EndsWith("[]", StringComparison.Ordinal);
+        if (isArray) type = type[..^2].TrimEnd();
+        if (QualifiedName().Match(type) is not { Success: true } named) return null;
 
-        return Known.Contains(name) ? (name, isArray) : null;
+        var (name, isPlain) = (named.Groups["name"].Value, !named.Groups["schema"].Success && type[0] != '"');
+        name = name[0] == '"' ? Unquoted(name) : string.Join(' ', name.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        // The catalog's own "char" is one byte, and only the bare word is a character(1).
+        return name is "char" && !isPlain ? null : (name, isArray);
     }
+
+    // The type by PostgreSQL's own name, and whether the store type is an array of it; null where
+    // the package does not know it.
+    private static (string Type, bool IsArray)? Read(string storeType)
+        => BareNameOf(storeType) is var (stated, isArray) && Aliases.GetValueOrDefault(stated, stated) is var name && Known.Contains(name) ? (name, isArray) : null;
 
     /// <summary>PostgreSQL's own name of a type, without its modifiers; null for an array and for a type the package does not know.</summary>
     internal static string? NameOf(string storeType) => Read(storeType) is (var type, false) ? type : null;
@@ -153,9 +170,8 @@ internal static partial class PgKeyTypes
     /// </summary>
     internal static bool IsNoText(string storeType) => Read(storeType) is (var type, false) && !Texts.Contains(type);
 
-    /// <summary>Whether a store type is a type by its own name or by that name with a schema, in quotes or with modifiers: <c>ext.ltree</c>, <c>"jsonb"</c>, <c>vector(3)</c>.</summary>
-    internal static bool IsNamed(string storeType, string type)
-        => NameOf(storeType) == type || EnumName().Match(PgOperatorClasses.WithoutModifiers(storeType) ?? "") is { Success: true } named && Unquoted(named.Groups["name"].Value) == type;
+    /// <summary>Whether a store type is a type, also one the package does not know: <c>vector(3)</c>, <c>ext.vector</c>.</summary>
+    internal static bool IsNamed(string storeType, string type) => BareNameOf(storeType) is (var name, false) && Aliases.GetValueOrDefault(name, name) == type;
 
     /// <summary>Whether the package knows a type, or an array of it, by a name of PostgreSQL's own.</summary>
     internal static bool IsKnown(string storeType) => Read(storeType) is not null;
@@ -188,9 +204,12 @@ internal static partial class PgKeyTypes
     /// </summary>
     internal static bool IsAnEnum(IReadOnlyModel model, string storeType) => EnumOf(model, storeType) is not null;
 
+    /// <summary>Whether a store type is stated by a name alone, in no quotes and without a schema: that is how Npgsql knows a type.</summary>
+    internal static bool IsBare(string storeType) => storeType.AsSpan().IndexOfAny('"', '.') < 0;
+
     /// <summary>The enum a store type is that the model declares, or null.</summary>
     internal static PostgresEnum? EnumOf(IReadOnlyModel model, string storeType)
-        => EnumName().Match(storeType.Trim()) is { Success: true } named
+        => QualifiedName().Match(storeType.Trim()) is { Success: true } named
            && (named.Groups["schema"].Success ? Unquoted(named.Groups["schema"].Value) : null) is var schema
            && Unquoted(named.Groups["name"].Value) is var name
                ? model.GetPostgresEnums().FirstOrDefault(declared => declared.Name == name && declared.Schema == schema)
@@ -201,7 +220,7 @@ internal static partial class PgKeyTypes
         => name[0] == '"' ? name[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal) : name.ToLowerInvariant();
 
     [GeneratedRegex("""\A(?:(?<schema>"(?:[^"]|"")+"|[^".]+)\.)?(?<name>"(?:[^"]|"")+"|[^".]+)\z""", RegexOptions.CultureInvariant)]
-    private static partial Regex EnumName();
+    private static partial Regex QualifiedName();
 
     // MapEnum<Seg>("seg"): the name is the model's own, and what it names is an enum, not the
     // extension's type of that name. An array of the enum neither.

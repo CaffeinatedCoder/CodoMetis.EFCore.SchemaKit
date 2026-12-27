@@ -21,9 +21,9 @@ internal sealed partial class NpgsqlSpelling
     // of a numeric(10,2)[] is cast to that and cut.
     private static readonly FrozenDictionary<string, Type[]> Measured = new Dictionary<string, Type[]>
     {
-        ["smallint"] = [typeof(short), typeof(byte), typeof(sbyte), typeof(bool)],
-        ["integer"] = [typeof(int), typeof(ushort), typeof(byte), typeof(sbyte), typeof(short), typeof(bool)],
-        ["bigint"] = [typeof(long), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint)],
+        ["smallint"] = [typeof(short), typeof(byte), typeof(sbyte), typeof(ushort), typeof(bool)],
+        ["integer"] = [typeof(int), typeof(uint), typeof(ushort), typeof(byte), typeof(sbyte), typeof(short), typeof(bool)],
+        ["bigint"] = [typeof(long), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(ulong)],
         ["numeric"] = [typeof(decimal), typeof(BigInteger), typeof(float), typeof(double), typeof(ulong), typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long)],
         ["real"] = [typeof(float)],
         ["double precision"] = [typeof(double), typeof(float)],
@@ -107,6 +107,31 @@ internal sealed partial class NpgsqlSpelling
         ["timestamp with time zone[]"] = [typeof(DateTime[]), typeof(DateTimeOffset[])],
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
+    // Npgsql knows a type by its bare name. Under any other, pg_catalog.timestamp or "timestamp", it takes the C# type's own mapping, and the
+    // literal is a TIMESTAMPTZ. These are the pairs for which that is another text than the grid has, so nobody has asked about them there.
+    private static readonly FrozenDictionary<string, Type[]> UnderTheBareNameAlone = new Dictionary<string, Type[]>
+    {
+        ["smallint"] = [typeof(ushort), typeof(bool)],
+        ["integer"] = [typeof(uint), typeof(bool)],
+        ["bigint"] = [typeof(ulong)],
+        ["numeric"] = [typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long)],
+        ["double precision"] = [typeof(float)],
+        ["text"] = [typeof(Guid), typeof(bool)],
+        ["character varying"] = [typeof(Guid), typeof(bool)],
+        ["date"] = [typeof(DateTime)],
+        ["time without time zone"] = [typeof(TimeSpan)],
+        ["time with time zone"] = [typeof(DateTimeOffset)],
+        ["timestamp without time zone"] = [typeof(DateTime)],
+        ["timestamp without time zone[]"] = [typeof(DateTime[])],
+        ["macaddr8"] = [typeof(PhysicalAddress)],
+        ["xid"] = [typeof(uint)],
+        ["xid8"] = [typeof(ulong)],
+        ["cid"] = [typeof(uint)],
+        ["daterange"] = [typeof(NpgsqlRange<DateTime>)],
+        ["tsrange"] = [typeof(NpgsqlRange<DateTime>)],
+        ["tstzrange"] = [typeof(NpgsqlRange<DateTimeOffset>)],
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
     /// <summary>The list, for the test that holds it to the grid.</summary>
     internal static IEnumerable<(string StoreType, Type Type)> MeasuredPairs => Measured.SelectMany(store => store.Value.Select(type => (store.Key, type)));
 
@@ -117,7 +142,8 @@ internal sealed partial class NpgsqlSpelling
         => column.StoreType is { } storeType
            && (column.Type.IsEnum
                    ? PgKeyTypes.NameOf(storeType) is not ("json" or "jsonb")
-                   : PgKeyTypes.NameWithArrayOf(storeType) is { } name && Measured.TryGetValue(name, out var types) && types.Contains(column.Type));
+                   : PgKeyTypes.NameWithArrayOf(storeType) is { } name && Measured.TryGetValue(name, out var types) && types.Contains(column.Type)
+                     && (PgKeyTypes.IsBare(storeType) || !(UnderTheBareNameAlone.GetValueOrDefault(name) ?? []).Contains(column.Type)));
 
     // PostgreSQL orders an enum by the order its labels were created in. MapEnum has them created in alphabetical order, so
     // x.Priority > Priority.Low over high, low, medium is true of medium alone (#720). The label of each value is in its literal,

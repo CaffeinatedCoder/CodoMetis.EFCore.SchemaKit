@@ -7348,6 +7348,60 @@ numeric(10,2) Int64
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
+smallint UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = 5
+  C == 3: "C" = -1
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> 5
+  N != 3: "N" <> -1
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+integer UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = 5
+  C == 3: "C" = -1
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> 5
+  N != 3: "N" <> -1
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+bigint UInt64
+  values: 1 = 0 | 2 = 5 | 3 = 18446744073709551615
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = 5
+  C == 3: "C" = -1
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> 5
+  N != 3: "N" <> -1
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
 double precision Single
   values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -3.4028235E+38 | 5 = 3.4028235E+38 | 6 = 1E-45 | 7 = NaN | 8 = Infinity | 9 = -Infinity
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -8007,3 +8061,940 @@ grade Grade
   key (text + number) + N: (("Text" || "Number") || "N")
   key N + (N + text): (("N"::text || "N") || "Text")
   key "1" + (N + text): (('1' || "N") || "Text")
+smallint Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647 | 5 = 65536
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = -5
+  C == 3: "C" = 0
+  C == 4: "C" = -1
+  C == 5: "C" = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5
+  N != 3: "N" <> 0
+  N != 4: "N" <> -1
+  N != 5: "N" <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+smallint UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295 | 4 = 65536
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = 5
+  C == 3: "C" = -1
+  C == 4: "C" = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> 5
+  N != 3: "N" <> -1
+  N != 4: "N" <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+integer Int64
+  values: 1 = 0 | 2 = -5 | 3 = -9223372036854775808 | 4 = 9223372036854775807 | 5 = 4294967296
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.ValueBesideConverted
+  C == 1: "C" = 0
+  C == 2: "C" = -5
+  C == 3: "C" = 0
+  C == 4: "C" = -1
+  C == 5: "C" = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5
+  N != 3: "N" <> 0
+  N != 4: "N" <> -1
+  N != 5: "N" <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+integer Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 79228162514264337593543950335 | 8 = -79228162514264337593543950335 | 9 = 0.0000000000000000000000000001
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0
+  C == 2: "C" = -5
+  C == 3: "C" = 5
+  C == 4: "C" = 1
+  C == 5: "C" = 1
+  C == 6: "C" = 1
+  C == 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: "C" = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5
+  N != 3: "N" <> 5
+  N != 4: "N" <> 1
+  N != 5: "N" <> 1
+  N != 6: "N" <> 1
+  N != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: "N" <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+double precision Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 79228162514264337593543950335 | 8 = -79228162514264337593543950335 | 9 = 0.0000000000000000000000000001
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0.0
+  C == 2: "C" = -5.5
+  C == 3: "C" = 5.5
+  C == 4: "C" = 1.234567
+  C == 5: "C" = 1.23
+  C == 6: "C" = 1.2345999999999999
+  C == 7: "C" = 7.9228162514264338E+28
+  C == 8: "C" = -7.9228162514264338E+28
+  C == 9: "C" = 9.9999999999999997E-29
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0.0
+  N != 2: "N" <> -5.5
+  N != 3: "N" <> 5.5
+  N != 4: "N" <> 1.234567
+  N != 5: "N" <> 1.23
+  N != 6: "N" <> 1.2345999999999999
+  N != 7: "N" <> 7.9228162514264338E+28
+  N != 8: "N" <> -7.9228162514264338E+28
+  N != 9: "N" <> 9.9999999999999997E-29
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+real Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 79228162514264337593543950335 | 8 = -79228162514264337593543950335 | 9 = 0.0000000000000000000000000001
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0
+  C == 2: "C" = -5.5
+  C == 3: "C" = 5.5
+  C == 4: "C" = 1.2345670461654663
+  C == 5: "C" = 1.2300000190734863
+  C == 6: "C" = 1.2345999479293823
+  C == 7: "C" = 7.922816251426434E+28
+  C == 8: "C" = -7.922816251426434E+28
+  C == 9: "C" = 1.0000000031710769E-28
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5.5
+  N != 3: "N" <> 5.5
+  N != 4: "N" <> 1.2345670461654663
+  N != 5: "N" <> 1.2300000190734863
+  N != 6: "N" <> 1.2345999479293823
+  N != 7: "N" <> 7.922816251426434E+28
+  N != 8: "N" <> -7.922816251426434E+28
+  N != 9: "N" <> 1.0000000031710769E-28
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+real Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0
+  C == 2: "C" = -5.5
+  C == 3: "C" = 0.10000000149011612
+  C == 4: "C" = '-Infinity'
+  C == 5: "C" = 'Infinity'
+  C == 6: "C" = 0
+  C == 7: "C" = 'NaN'
+  C == 8: "C" = 'Infinity'
+  C == 9: "C" = '-Infinity'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5.5
+  N != 3: "N" <> 0.10000000149011612
+  N != 4: "N" <> '-Infinity'
+  N != 5: "N" <> 'Infinity'
+  N != 6: "N" <> 0
+  N != 7: "N" <> 'NaN'
+  N != 8: "N" <> 'Infinity'
+  N != 9: "N" <> '-Infinity'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+bigint Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0
+  C == 2: "C" = -5
+  C == 3: "C" = 0
+  C == 4: "C" = -9223372036854775808
+  C == 5: "C" = 9223372036854775807
+  C == 6: "C" = 0
+  C == 7: "C" = 0
+  C == 8: "C" = 9223372036854775807
+  C == 9: "C" = -9223372036854775808
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 0
+  N != 2: "N" <> -5
+  N != 3: "N" <> 0
+  N != 4: "N" <> -9223372036854775808
+  N != 5: "N" <> 9223372036854775807
+  N != 6: "N" <> 0
+  N != 7: "N" <> 0
+  N != 8: "N" <> 9223372036854775807
+  N != 9: "N" <> -9223372036854775808
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+money Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0.0::money
+  C == 2: "C" = (-5.5)::money
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: "C" = 0.0::money
+  C == 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: "N" <> 0.0::money
+  N != 2: "N" <> (-5.5)::money
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: "N" <> 0.0::money
+  N != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+money Single
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -3.4028235E+38 | 5 = 3.4028235E+38 | 6 = 1E-45 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0.0::money
+  C == 2: "C" = (-5.5)::money
+  C == 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: "C" = 0.0::money
+  C == 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: "N" <> 0.0::money
+  N != 2: "N" <> (-5.5)::money
+  N != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: "N" <> 0.0::money
+  N != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  (C ??) == *: refused SchemaKitStrings.ValueBesideConverted
+ext.ltree String
+  values: 1 = "a.b" | 2 = "a" | 3 = "" | 4 = "it's"
+  C == 1: "C" = 'a.b'
+  C == 2: "C" = 'a'
+  C == 3: "C" = ''
+  C == 4: "C" = 'it''s'
+  member == 1: "M" = 'a.b'
+  member == 2: "M" = 'a'
+  member == 3: "M" = ''
+  member == 4: "M" = 'it''s'
+  N != 1: "N" <> 'a.b'
+  N != 2: "N" <> 'a'
+  N != 3: "N" <> ''
+  N != 4: "N" <> 'it''s'
+  key C ?? 1: (coalesce("C", 'a.b'))
+  key C ?? 2: (coalesce("C", 'a'))
+  key C ?? 3: (coalesce("C", ''))
+  key C ?? 4: (coalesce("C", 'it''s'))
+  (C ??) == 1: coalesce("C", 'a.b') = 'a.b'
+  (C ??) == 2: coalesce("C", 'a') = 'a'
+  (C ??) == 3: coalesce("C", '') = ''
+  (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  key C + text: (coalesce("C", '') || "Text")
+  C + text ==: refused SchemaKitStrings.JoinedAsNoText
+  key text + C: ("Text" || coalesce("C", ''))
+  text + C ==: refused SchemaKitStrings.JoinedAsNoText
+  key C + "a": (coalesce("C", '') || 'a')
+  C + "a" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "a" + C: ('a' || coalesce("C", ''))
+  "a" + C ==: refused SchemaKitStrings.JoinedAsNoText
+  key C + "1": (coalesce("C", '') || '1')
+  C + "1" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + C: ('1' || coalesce("C", ''))
+  "1" + C ==: refused SchemaKitStrings.JoinedAsNoText
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = 'a.b7z'
+  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7a.bz'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
+  (text + number) + C ==: refused SchemaKitStrings.JoinedAsNoText
+  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
+  C + (C + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
+  "1" + (C + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = 'a.b7'
+  key number + C: ("Number" || coalesce("C", ''))
+  number + C ==: ("Number" || coalesce("C", '')) = '7a.b'
+  key C + C: (coalesce("C", '') || coalesce("C", ''))
+  C + C ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + text: ("N" || "Text")
+  N + text ==: refused SchemaKitStrings.JoinedAsNoText
+  key text + N: ("Text" || "N")
+  text + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + "a": ("N" || 'a')
+  N + "a" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "a" + N: ('a' || "N")
+  "a" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + "1": ("N" || '1')
+  N + "1" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + N: ('1' || "N")
+  "1" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = 'a.b7z'
+  key number + (N + text): (("Number" || "N") || "Text")
+  number + (N + text) ==: (("Number" || "N") || "Text") = '7a.bz'
+  key (text + number) + N: (("Text" || "Number") || "N")
+  (text + number) + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + (N + text): (("N" || "N") || "Text")
+  N + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + (N + text): (('1' || "N") || "Text")
+  "1" + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = 'a.b7'
+  key number + N: ("Number" || "N")
+  number + N ==: ("Number" || "N") = '7a.b'
+  key N + N: ("N" || "N")
+  N + N ==: refused SchemaKitStrings.JoinedAsNoText
+ext.ltree LTree
+  values: 1 = a.b | 2 = a | 3 = 
+  every key of a text: refused SchemaKitStrings.ConvertedInsideAnExpression/SchemaKitStrings.ConvertedInsideAKey
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 'a.b'
+  C == 2: "C" = 'a'
+  C == 3: "C" = ''
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  N != 1: "N" <> 'a.b'
+  N != 2: "N" <> 'a'
+  N != 3: "N" <> ''
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+public.citext String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł"
+  C == 1: "C" = ''
+  C == 2: "C" = 'abc'
+  C == 3: "C" = 'ABC'
+  C == 4: "C" = 'it''s'
+  C == 5: "C" = 'abc '
+  C == 6: "C" = E'\\\\'
+  C == 7: "C" = 'ł'
+  member == 1: "M" = ''
+  member == 2: "M" = 'abc'
+  member == 3: "M" = 'ABC'
+  member == 4: "M" = 'it''s'
+  member == 5: "M" = 'abc '
+  member == 6: "M" = E'\\\\'
+  member == 7: "M" = 'ł'
+  N != 1: "N" <> ''
+  N != 2: "N" <> 'abc'
+  N != 3: "N" <> 'ABC'
+  N != 4: "N" <> 'it''s'
+  N != 5: "N" <> 'abc '
+  N != 6: "N" <> E'\\\\'
+  N != 7: "N" <> 'ł'
+  key C ?? 1: (coalesce("C", ''))
+  key C ?? 2: (coalesce("C", 'abc'))
+  key C ?? 3: (coalesce("C", 'ABC'))
+  key C ?? 4: (coalesce("C", 'it''s'))
+  key C ?? 5: (coalesce("C", 'abc '))
+  key C ?? 6: (coalesce("C", E'\\\\'))
+  key C ?? 7: (coalesce("C", 'ł'))
+  (C ??) == 1: coalesce("C", '') = ''
+  (C ??) == 2: coalesce("C", 'abc') = 'abc'
+  (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
+  (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ??) == 5: coalesce("C", 'abc ') = 'abc '
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
+  (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  key C + text: (coalesce("C", '') || "Text")
+  C + text ==: (coalesce("C", '') || "Text") = 'abcz'
+  key text + C: ("Text" || coalesce("C", ''))
+  text + C ==: ("Text" || coalesce("C", '')) = 'zabc'
+  key C + "a": (coalesce("C", '') || 'a')
+  C + "a" ==: (coalesce("C", '') || 'a') = 'abca'
+  key "a" + C: ('a' || coalesce("C", ''))
+  "a" + C ==: ('a' || coalesce("C", '')) = 'aabc'
+  key C + "1": (coalesce("C", '') || '1')
+  C + "1" ==: (coalesce("C", '') || '1') = 'abc1'
+  key "1" + C: ('1' || coalesce("C", ''))
+  "1" + C ==: ('1' || coalesce("C", '')) = '1abc'
+  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = 'abc7z'
+  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7abcz'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7abc'
+  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
+  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'abcabcz'
+  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1abcz'
+  key C + number: (coalesce("C", '') || "Number")
+  C + number ==: (coalesce("C", '') || "Number") = 'abc7'
+  key number + C: ("Number" || coalesce("C", ''))
+  number + C ==: ("Number" || coalesce("C", '')) = '7abc'
+  key C + C: (coalesce("C", '') || coalesce("C", ''))
+  C + C ==: (coalesce("C", '') || coalesce("C", '')) = 'abcabc'
+  key N + text: ("N" || "Text")
+  N + text ==: ("N" || "Text") = 'abcz'
+  key text + N: ("Text" || "N")
+  text + N ==: ("Text" || "N") = 'zabc'
+  key N + "a": ("N" || 'a')
+  N + "a" ==: ("N" || 'a') = 'abca'
+  key "a" + N: ('a' || "N")
+  "a" + N ==: ('a' || "N") = 'aabc'
+  key N + "1": ("N" || '1')
+  N + "1" ==: ("N" || '1') = 'abc1'
+  key "1" + N: ('1' || "N")
+  "1" + N ==: ('1' || "N") = '1abc'
+  key N + (number + text): (("N" || "Number") || "Text")
+  N + (number + text) ==: (("N" || "Number") || "Text") = 'abc7z'
+  key number + (N + text): (("Number" || "N") || "Text")
+  number + (N + text) ==: (("Number" || "N") || "Text") = '7abcz'
+  key (text + number) + N: (("Text" || "Number") || "N")
+  (text + number) + N ==: (("Text" || "Number") || "N") = 'z7abc'
+  key N + (N + text): (("N" || "N") || "Text")
+  N + (N + text) ==: (("N" || "N") || "Text") = 'abcabcz'
+  key "1" + (N + text): (('1' || "N") || "Text")
+  "1" + (N + text) ==: (('1' || "N") || "Text") = '1abcz'
+  key N + number: ("N" || "Number")
+  N + number ==: ("N" || "Number") = 'abc7'
+  key number + N: ("Number" || "N")
+  number + N ==: ("Number" || "N") = '7abc'
+  key N + N: ("N" || "N")
+  N + N ==: ("N" || "N") = 'abcabc'
+pg_catalog.jsonb String
+  values: 1 = "{\"a\": 1}" | 2 = "1" | 3 = "\"it's\"" | 4 = "[1, null]" | 5 = "{\"a\":1}" | 6 = "" | 7 = "it's"
+  C == 1: "C" = '{"a": 1}'
+  C == 2: "C" = '1'
+  C == 3: "C" = '"it''s"'
+  C == 4: "C" = '[1, null]'
+  C == 5: "C" = '{"a":1}'
+  C == 6: "C" = ''
+  C == 7: "C" = 'it''s'
+  member == 1: "M" = '{"a": 1}'
+  member == 2: "M" = '1'
+  member == 3: "M" = '"it''s"'
+  member == 4: "M" = '[1, null]'
+  member == 5: "M" = '{"a":1}'
+  member == 6: "M" = ''
+  member == 7: "M" = 'it''s'
+  N != 1: "N" <> '{"a": 1}'
+  N != 2: "N" <> '1'
+  N != 3: "N" <> '"it''s"'
+  N != 4: "N" <> '[1, null]'
+  N != 5: "N" <> '{"a":1}'
+  N != 6: "N" <> ''
+  N != 7: "N" <> 'it''s'
+  key C ?? 1: (coalesce("C", '{"a": 1}'))
+  key C ?? 2: (coalesce("C", '1'))
+  key C ?? 3: (coalesce("C", '"it''s"'))
+  key C ?? 4: (coalesce("C", '[1, null]'))
+  key C ?? 5: (coalesce("C", '{"a":1}'))
+  key C ?? 6: (coalesce("C", ''))
+  key C ?? 7: (coalesce("C", 'it''s'))
+  (C ??) == 1: coalesce("C", '{"a": 1}') = '{"a": 1}'
+  (C ??) == 2: coalesce("C", '1') = '1'
+  (C ??) == 3: coalesce("C", '"it''s"') = '"it''s"'
+  (C ??) == 4: coalesce("C", '[1, null]') = '[1, null]'
+  (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
+  (C ??) == 6: coalesce("C", '') = ''
+  (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z{"a": 1}'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '{"a": 1}a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a{"a": 1}'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '{"a": 1}1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1{"a": 1}'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '{"a": 1}7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7{"a": 1}z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7{"a": 1}'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '{"a": 1}{"a": 1}z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1{"a": 1}z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '{"a": 1}7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7{"a": 1}'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '{"a": 1}{"a": 1}'
+  key N + text: ("N" || "Text")
+  N + text ==: ("N" || "Text") = '{"a": 1}z'
+  key text + N: ("Text" || "N")
+  text + N ==: ("Text" || "N") = 'z{"a": 1}'
+  key N + "a": ("N" || 'a')
+  N + "a" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "a" + N: ('a' || "N")
+  "a" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + "1": ("N" || '1')
+  N + "1" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + N: ('1' || "N")
+  "1" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '{"a": 1}7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7{"a": 1}z'
+  key (text + number) + N: (("Text" || "Number") || "N")
+  (text + number) + N ==: (("Text" || "Number") || "N") = 'z7{"a": 1}'
+  key N + (N + text): (("N" || "N") || "Text")
+  N + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + (N + text): (('1' || "N") || "Text")
+  "1" + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '{"a": 1}7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7{"a": 1}'
+  key N + N: ("N" || "N")
+  N + N ==: refused SchemaKitStrings.JoinedAsNoText
+"jsonb" String
+  values: 1 = "{\"a\": 1}" | 2 = "1" | 3 = "\"it's\"" | 4 = "[1, null]" | 5 = "{\"a\":1}" | 6 = "" | 7 = "it's"
+  C == 1: "C" = '{"a": 1}'
+  C == 2: "C" = '1'
+  C == 3: "C" = '"it''s"'
+  C == 4: "C" = '[1, null]'
+  C == 5: "C" = '{"a":1}'
+  C == 6: "C" = ''
+  C == 7: "C" = 'it''s'
+  member == 1: "M" = '{"a": 1}'
+  member == 2: "M" = '1'
+  member == 3: "M" = '"it''s"'
+  member == 4: "M" = '[1, null]'
+  member == 5: "M" = '{"a":1}'
+  member == 6: "M" = ''
+  member == 7: "M" = 'it''s'
+  N != 1: "N" <> '{"a": 1}'
+  N != 2: "N" <> '1'
+  N != 3: "N" <> '"it''s"'
+  N != 4: "N" <> '[1, null]'
+  N != 5: "N" <> '{"a":1}'
+  N != 6: "N" <> ''
+  N != 7: "N" <> 'it''s'
+  key C ?? 1: (coalesce("C", '{"a": 1}'))
+  key C ?? 2: (coalesce("C", '1'))
+  key C ?? 3: (coalesce("C", '"it''s"'))
+  key C ?? 4: (coalesce("C", '[1, null]'))
+  key C ?? 5: (coalesce("C", '{"a":1}'))
+  key C ?? 6: (coalesce("C", ''))
+  key C ?? 7: (coalesce("C", 'it''s'))
+  (C ??) == 1: coalesce("C", '{"a": 1}') = '{"a": 1}'
+  (C ??) == 2: coalesce("C", '1') = '1'
+  (C ??) == 3: coalesce("C", '"it''s"') = '"it''s"'
+  (C ??) == 4: coalesce("C", '[1, null]') = '[1, null]'
+  (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
+  (C ??) == 6: coalesce("C", '') = ''
+  (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
+  key C + text: (coalesce("C"::text, '') || "Text")
+  C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  text + C ==: ("Text" || coalesce("C"::text, '')) = 'z{"a": 1}'
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  C + "a" ==: (coalesce("C"::text, '') || 'a') = '{"a": 1}a'
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  "a" + C ==: ('a' || coalesce("C"::text, '')) = 'a{"a": 1}'
+  key C + "1": (coalesce("C"::text, '') || '1')
+  C + "1" ==: (coalesce("C"::text, '') || '1') = '{"a": 1}1'
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  "1" + C ==: ('1' || coalesce("C"::text, '')) = '1{"a": 1}'
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C"::text, '') || "Number") || "Text") = '{"a": 1}7z'
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C"::text, '')) || "Text") = '7{"a": 1}z'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C"::text, '')) = 'z7{"a": 1}'
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  C + (C + text) ==: ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text") = '{"a": 1}{"a": 1}z'
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C"::text, '')) || "Text") = '1{"a": 1}z'
+  key C + number: (coalesce("C"::text, '') || "Number")
+  C + number ==: (coalesce("C"::text, '') || "Number") = '{"a": 1}7'
+  key number + C: ("Number" || coalesce("C"::text, ''))
+  number + C ==: ("Number" || coalesce("C"::text, '')) = '7{"a": 1}'
+  key C + C: (coalesce("C"::text, '') || coalesce("C"::text, ''))
+  C + C ==: (coalesce("C"::text, '') || coalesce("C"::text, '')) = '{"a": 1}{"a": 1}'
+  key N + text: ("N" || "Text")
+  N + text ==: ("N" || "Text") = '{"a": 1}z'
+  key text + N: ("Text" || "N")
+  text + N ==: ("Text" || "N") = 'z{"a": 1}'
+  key N + "a": ("N" || 'a')
+  N + "a" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "a" + N: ('a' || "N")
+  "a" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + "1": ("N" || '1')
+  N + "1" ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + N: ('1' || "N")
+  "1" + N ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  N + (number + text) ==: (("N"::text || "Number") || "Text") = '{"a": 1}7z'
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  number + (N + text) ==: (("Number"::text || "N") || "Text") = '7{"a": 1}z'
+  key (text + number) + N: (("Text" || "Number") || "N")
+  (text + number) + N ==: (("Text" || "Number") || "N") = 'z7{"a": 1}'
+  key N + (N + text): (("N" || "N") || "Text")
+  N + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key "1" + (N + text): (('1' || "N") || "Text")
+  "1" + (N + text) ==: refused SchemaKitStrings.JoinedAsNoText
+  key N + number: ("N"::text || "Number")
+  N + number ==: ("N"::text || "Number") = '{"a": 1}7'
+  key number + N: ("Number"::text || "N")
+  number + N ==: ("Number"::text || "N") = '7{"a": 1}'
+  key N + N: ("N" || "N")
+  N + N ==: refused SchemaKitStrings.JoinedAsNoText
+pg_catalog.interval TimeSpan
+  values: 1 = 00:00:00 | 2 = 1.02:03:04 | 3 = -1.02:03:04 | 4 = 02:03:04 | 5 = -02:03:04 | 6 = 1.00:00:00 | 7 = -1.00:00:00 | 8 = 1.02:03:04.5000000 | 9 = 02:03:04.1234567 | 10 = 02:03:04.1234560 | 11 = 02:03:04.1234570 | 12 = -10675199.02:48:05.4775808 | 13 = 10675199.02:48:05.4775807 | 14 = 02:03:04.5000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = INTERVAL '00:00:00'
+  C == 2: "C" = INTERVAL '1 02:03:04'
+  C == 3: "C" = INTERVAL '-1 days -02:03:04'
+  C == 4: "C" = INTERVAL '02:03:04'
+  C == 5: "C" = INTERVAL '-02:03:04'
+  C == 6: "C" = INTERVAL '1 00:00:00'
+  C == 7: "C" = INTERVAL '-1 00:00:00'
+  C == 8: "C" = INTERVAL '1 02:03:04.5'
+  C == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 10: "C" = INTERVAL '02:03:04.123456'
+  C == 11: "C" = INTERVAL '02:03:04.123457'
+  C == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 14: "C" = INTERVAL '02:03:04.5'
+  member == 1: "M" = INTERVAL '00:00:00'
+  member == 2: "M" = INTERVAL '1 02:03:04'
+  member == 3: "M" = INTERVAL '-1 days -02:03:04'
+  member == 4: "M" = INTERVAL '02:03:04'
+  member == 5: "M" = INTERVAL '-02:03:04'
+  member == 6: "M" = INTERVAL '1 00:00:00'
+  member == 7: "M" = INTERVAL '-1 00:00:00'
+  member == 8: "M" = INTERVAL '1 02:03:04.5'
+  member == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 10: "M" = INTERVAL '02:03:04.123456'
+  member == 11: "M" = INTERVAL '02:03:04.123457'
+  member == 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 14: "M" = INTERVAL '02:03:04.5'
+  C != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: "N" <> INTERVAL '00:00:00'
+  N != 2: "N" <> INTERVAL '1 02:03:04'
+  N != 3: "N" <> INTERVAL '-1 days -02:03:04'
+  N != 4: "N" <> INTERVAL '02:03:04'
+  N != 5: "N" <> INTERVAL '-02:03:04'
+  N != 6: "N" <> INTERVAL '1 00:00:00'
+  N != 7: "N" <> INTERVAL '-1 00:00:00'
+  N != 8: "N" <> INTERVAL '1 02:03:04.5'
+  N != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 10: "N" <> INTERVAL '02:03:04.123456'
+  N != 11: "N" <> INTERVAL '02:03:04.123457'
+  N != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 14: "N" <> INTERVAL '02:03:04.5'
+  member != 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 12: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  key C + text: (coalesce("C"::text, '') || "Text")
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  key C + "1": (coalesce("C"::text, '') || '1')
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  key N + text: ("N" || "Text")
+  key text + N: ("Text" || "N")
+  key N + "a": ("N" || 'a')
+  key "a" + N: ('a' || "N")
+  key N + "1": ("N" || '1')
+  key "1" + N: ('1' || "N")
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  key (text + number) + N: (("Text" || "Number") || "N")
+  key N + (N + text): (("N"::text || "N") || "Text")
+  key "1" + (N + text): (('1' || "N") || "Text")
+pg_catalog.money Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 92233720368547758.07 | 8 = -92233720368547758.08 | 9 = 92233720368547758.08
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: "C" = 0.0::money
+  C == 2: "C" = (-5.5)::money
+  C == 3: "C" = 5.5::money
+  C == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: "C" = 1.23::money
+  C == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C == 7: "C" = 92233720368547758.07::money
+  C == 8: "C" = (-92233720368547758.08)::money
+  C == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member == 1: "M" = 0.0::money
+  member == 2: "M" = (-5.5)::money
+  member == 3: "M" = 5.5::money
+  member == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 5: "M" = 1.23::money
+  member == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member == 7: "M" = 92233720368547758.07::money
+  member == 8: "M" = (-92233720368547758.08)::money
+  member == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: "N" <> 0.0::money
+  N != 2: "N" <> (-5.5)::money
+  N != 3: "N" <> 5.5::money
+  N != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: "N" <> 1.23::money
+  N != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  N != 7: "N" <> 92233720368547758.07::money
+  N != 8: "N" <> (-92233720368547758.08)::money
+  N != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member != 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member != 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C < 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member < 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member < 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  C > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  C > 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  member > 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  member > 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 1: (coalesce("C", 0.0::money))
+  key C ?? 2: (coalesce("C", (-5.5)::money))
+  key C ?? 3: (coalesce("C", 5.5::money))
+  key C ?? 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 5: (coalesce("C", 1.23::money))
+  key C ?? 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  key C ?? 7: (coalesce("C", 92233720368547758.07::money))
+  key C ?? 8: (coalesce("C", (-92233720368547758.08)::money))
+  key C ?? 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 1: coalesce("C", 0.0::money) = 0.0::money
+  (C ??) == 2: coalesce("C", (-5.5)::money) = (-5.5)::money
+  (C ??) == 3: coalesce("C", 5.5::money) = 5.5::money
+  (C ??) == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 5: coalesce("C", 1.23::money) = 1.23::money
+  (C ??) == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  (C ??) == 7: coalesce("C", 92233720368547758.07::money) = 92233720368547758.07::money
+  (C ??) == 8: coalesce("C", (-92233720368547758.08)::money) = (-92233720368547758.08)::money
+  (C ??) == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  key C + text: (coalesce("C"::text, '') || "Text")
+  key text + C: ("Text" || coalesce("C"::text, ''))
+  key C + "a": (coalesce("C"::text, '') || 'a')
+  key "a" + C: ('a' || coalesce("C"::text, ''))
+  key C + "1": (coalesce("C"::text, '') || '1')
+  key "1" + C: ('1' || coalesce("C"::text, ''))
+  key C + (number + text): ((coalesce("C"::text, '') || "Number") || "Text")
+  key number + (C + text): (("Number" || coalesce("C"::text, '')) || "Text")
+  key (text + number) + C: (("Text" || "Number") || coalesce("C"::text, ''))
+  key C + (C + text): ((coalesce("C"::text, '') || coalesce("C"::text, '')) || "Text")
+  key "1" + (C + text): (('1' || coalesce("C"::text, '')) || "Text")
+  key N + text: ("N" || "Text")
+  key text + N: ("Text" || "N")
+  key N + "a": ("N" || 'a')
+  key "a" + N: ('a' || "N")
+  key N + "1": ("N" || '1')
+  key "1" + N: ('1' || "N")
+  key N + (number + text): (("N"::text || "Number") || "Text")
+  key number + (N + text): (("Number"::text || "N") || "Text")
+  key (text + number) + N: (("Text" || "Number") || "N")
+  key N + (N + text): (("N"::text || "N") || "Text")
+  key "1" + (N + text): (('1' || "N") || "Text")
+pg_catalog.varchar(50) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" | 9 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  C == 1: "C" = ''
+  C == 2: "C" = 'abc'
+  C == 3: "C" = 'ABC'
+  C == 4: "C" = 'it''s'
+  C == 5: "C" = 'abc '
+  C == 6: "C" = E'\\\\'
+  C == 7: "C" = 'ł'
+  C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C == 9: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 1: "M" = ''
+  member == 2: "M" = 'abc'
+  member == 3: "M" = 'ABC'
+  member == 4: "M" = 'it''s'
+  member == 5: "M" = 'abc '
+  member == 6: "M" = E'\\\\'
+  member == 7: "M" = 'ł'
+  member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 9: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  N != 1: "N" <> ''
+  N != 2: "N" <> 'abc'
+  N != 3: "N" <> 'ABC'
+  N != 4: "N" <> 'it''s'
+  N != 5: "N" <> 'abc '
+  N != 6: "N" <> E'\\\\'
+  N != 7: "N" <> 'ł'
+  N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  N != 9: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  key C ?? 1: (coalesce("C", ''))
+  key C ?? 2: (coalesce("C", 'abc'))
+  key C ?? 3: (coalesce("C", 'ABC'))
+  key C ?? 4: (coalesce("C", 'it''s'))
+  key C ?? 5: (coalesce("C", 'abc '))
+  key C ?? 6: (coalesce("C", E'\\\\'))
+  key C ?? 7: (coalesce("C", 'ł'))
+  key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
+  key C ?? 9: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
+  (C ??) == 1: coalesce("C", '') = ''
+  (C ??) == 2: coalesce("C", 'abc') = 'abc'
+  (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
+  (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ??) == 5: coalesce("C", 'abc ') = 'abc '
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
+  (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  key C + text: (coalesce("C", '') || "Text")
+  C + text ==: (coalesce("C", '') || "Text") = 'abcz'
+  key text + C: ("Text" || coalesce("C", ''))
+  text + C ==: ("Text" || coalesce("C", '')) = 'zabc'
+  key C + "a": (coalesce("C", '') || 'a')
+  C + "a" ==: (coalesce("C", '') || 'a') = 'abca'
+  key "a" + C: ('a' || coalesce("C", ''))
+  "a" + C ==: ('a' || coalesce("C", '')) = 'aabc'
+  key C + "1": (coalesce("C", '') || '1')
+  C + "1" ==: (coalesce("C", '') || '1') = 'abc1'
+  key "1" + C: ('1' || coalesce("C", ''))
+  "1" + C ==: ('1' || coalesce("C", '')) = '1abc'
+  key C + (number + text): ((coalesce("C", '') || "Number") || "Text")
+  C + (number + text) ==: ((coalesce("C", '') || "Number") || "Text") = 'abc7z'
+  key number + (C + text): (("Number" || coalesce("C", '')) || "Text")
+  number + (C + text) ==: (("Number" || coalesce("C", '')) || "Text") = '7abcz'
+  key (text + number) + C: (("Text" || "Number") || coalesce("C", ''))
+  (text + number) + C ==: (("Text" || "Number") || coalesce("C", '')) = 'z7abc'
+  key C + (C + text): ((coalesce("C", '') || coalesce("C", '')) || "Text")
+  C + (C + text) ==: ((coalesce("C", '') || coalesce("C", '')) || "Text") = 'abcabcz'
+  key "1" + (C + text): (('1' || coalesce("C", '')) || "Text")
+  "1" + (C + text) ==: (('1' || coalesce("C", '')) || "Text") = '1abcz'
+  key C + number: (coalesce("C", '') || "Number")
+  C + number ==: (coalesce("C", '') || "Number") = 'abc7'
+  key number + C: ("Number" || coalesce("C", ''))
+  number + C ==: ("Number" || coalesce("C", '')) = '7abc'
+  key C + C: (coalesce("C", '') || coalesce("C", ''))
+  C + C ==: (coalesce("C", '') || coalesce("C", '')) = 'abcabc'
+  key N + text: ("N" || "Text")
+  N + text ==: ("N" || "Text") = 'abcz'
+  key text + N: ("Text" || "N")
+  text + N ==: ("Text" || "N") = 'zabc'
+  key N + "a": ("N" || 'a')
+  N + "a" ==: ("N" || 'a') = 'abca'
+  key "a" + N: ('a' || "N")
+  "a" + N ==: ('a' || "N") = 'aabc'
+  key N + "1": ("N" || '1')
+  N + "1" ==: ("N" || '1') = 'abc1'
+  key "1" + N: ('1' || "N")
+  "1" + N ==: ('1' || "N") = '1abc'
+  key N + (number + text): (("N" || "Number") || "Text")
+  N + (number + text) ==: (("N" || "Number") || "Text") = 'abc7z'
+  key number + (N + text): (("Number" || "N") || "Text")
+  number + (N + text) ==: (("Number" || "N") || "Text") = '7abcz'
+  key (text + number) + N: (("Text" || "Number") || "N")
+  (text + number) + N ==: (("Text" || "Number") || "N") = 'z7abc'
+  key N + (N + text): (("N" || "N") || "Text")
+  N + (N + text) ==: (("N" || "N") || "Text") = 'abcabcz'
+  key "1" + (N + text): (('1' || "N") || "Text")
+  "1" + (N + text) ==: (('1' || "N") || "Text") = '1abcz'
+  key N + number: ("N" || "Number")
+  N + number ==: ("N" || "Number") = 'abc7'
+  key number + N: ("Number" || "N")
+  number + N ==: ("Number" || "N") = '7abc'
+  key N + N: ("N" || "N")
+  N + N ==: ("N" || "N") = 'abcabc'

@@ -49,9 +49,9 @@ public sealed class ValueGridLiveTests
         Task.WaitAll([.. Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(() => ValueGrid.Invariant(() =>
         {
             using LiveDatabase database = new();
-            using var source = PgValueGrid.WithEnums(database.ConnectionString);
+            using var source = PgValueGrid.WithEnums(database.ConnectionString + ";Search Path=public,ext");
             using var connection = source.OpenConnection();
-            connection.Execute(string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension};")) + TakenGrid.OwnTypes + SetUp);
+            connection.Execute("CREATE SCHEMA ext;" + string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension}{(extension is "ltree" ? " SCHEMA ext" : "")};")) + TakenGrid.OwnTypes + SetUp);
             connection.ReloadTypes();
             while (columns.TryDequeue(out var column))
             {

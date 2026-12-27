@@ -45,6 +45,15 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int), typeof(uint)];
 
     /// <summary>
+    /// Pairs Npgsql converts and the package refuses by default, since the column does not hold every value of the C# type (#715): 65536
+    /// is 0 in a <c>smallint</c>, and a condition on it is true of the rows that hold 0. They are here to show it, and are the pairs of the grid that are on no list.
+    /// </summary>
+    private static readonly (string Store, Type Clr)[] Cut =
+        [("smallint", typeof(int)), ("smallint", typeof(uint)), ("integer", typeof(long)), ("integer", typeof(decimal)), ("double precision", typeof(decimal)), ("real", typeof(decimal)), ("real", typeof(double)), ("bigint", typeof(double)), ("money", typeof(double)), ("money", typeof(float))];
+
+    public static bool IsCut(ValueGrid.Column column) => Cut.Contains((column.Store, column.Clr));
+
+    /// <summary>
     /// The columns <see cref="TakenGrid" /> has no line for. The store types a C# type has by default that are none of Npgsql's
     /// names, a <c>ulong</c>'s and a <c>char</c>'s; those with a precision; those Npgsql has a converter for that keeps every value,
     /// where a model states the store type alone (#715), an <c>int</c> in a <c>bigint</c>; the arrays; and
@@ -57,13 +66,23 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
          .. NarrowerThanAnInt.Select(clr => ("integer", clr)),
          .. NarrowerThanALong.Select(clr => ("bigint", clr)),
          .. NarrowerThanALong.Append(typeof(long)).SelectMany(clr => new[] { ("numeric", clr), ("numeric(10,2)", clr) }),
+         // As many numbers as the column has, the upper half of them below zero there: each is one, and no order is taken.
+         ("smallint", typeof(ushort)), ("integer", typeof(uint)), ("bigint", typeof(ulong)),
          ("double precision", typeof(float)),
          ("smallint", typeof(bool)), ("integer", typeof(bool)), ("text", typeof(bool)), ("character varying(50)", typeof(bool)),
          ("text", typeof(Guid)), ("character varying(50)", typeof(Guid)),
          ("smallint[]", typeof(short[])), ("numeric[]", typeof(decimal[])), ("boolean[]", typeof(bool[])), ("real[]", typeof(float[])), ("double precision[]", typeof(double[])), ("character varying[]", typeof(string[])),
          ("date[]", typeof(DateOnly[])), ("time without time zone[]", typeof(TimeOnly[])), ("interval[]", typeof(TimeSpan[])),
          ("timestamp without time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTimeOffset[])),
-         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade))];
+         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade)), .. Cut];
+
+    /// <summary>
+    /// Columns under another name of their type (#715), each of which the servers have to say the very same of as of the column under its own name:
+    /// an extension in a schema of its own, <c>pg_catalog</c>, and a name in quotes.
+    /// </summary>
+    private static readonly (string Store, string Own, Type Clr)[] UnderAnotherName =
+        [("ext.ltree", "ltree", typeof(string)), ("ext.ltree", "ltree", typeof(LTree)), ("public.citext", "citext", typeof(string)), ("pg_catalog.jsonb", "jsonb", typeof(string)), ("\"jsonb\"", "jsonb", typeof(string)),
+         ("pg_catalog.interval", "interval", typeof(TimeSpan)), ("pg_catalog.money", "money", typeof(decimal)), ("pg_catalog.varchar(50)", "character varying(50)", typeof(string))];
 
     /// <summary>The types of the grid's own making: a consumer's type of the same name is another.</summary>
     public static bool IsOfItsOwn(ValueGrid.Column column) => column.Store is "mood" or "note" or "pair" || column.Clr.IsEnum;
@@ -99,11 +118,42 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     });
 
     public static readonly Lazy<IReadOnlyList<ValueGrid.Column>> Columns = new(() =>
+    {
+        var own = OfTheirOwnName();
+        return [.. own, .. UnderAnotherName.Select(other => own.Single(column => column.Store == other.Own && column.Clr == other.Clr).Named(other.Store))];
+    });
+
+    private static List<ValueGrid.Column> OfTheirOwnName() =>
         [.. TakenGrid.Types.SelectMany(type => (Mapped.Value.GetValueOrDefault(Unfaceted(type.Type)) ?? []).Prepend(type.Clr).Distinct()
                 .Where(clr => !LeftOut.Any(left => left.Store == Unfaceted(type.Type) && left.Clr == clr))
                 .Select(clr => (type.Type, clr)))
             .Concat(OfTheirOwn)
-            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))]);
+            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))];
+
+    // The names of the catalog, where it has another than PostgreSQL's own word for the type.
+    private static readonly Dictionary<string, string> InTheCatalog = new()
+    {
+        ["smallint"] = "int2", ["integer"] = "int4", ["bigint"] = "int8", ["real"] = "float4", ["double precision"] = "float8", ["boolean"] = "bool", ["character varying"] = "varchar", ["character"] = "bpchar",
+        ["bit varying"] = "varbit", ["time without time zone"] = "time", ["time with time zone"] = "timetz", ["timestamp without time zone"] = "timestamp", ["timestamp with time zone"] = "timestamptz",
+    };
+
+    /// <summary>
+    /// A column's store type by its other names (#715): the catalog's, that one in quotes, and with its schema, <c>pg_catalog</c> or, for a type an
+    /// extension brings, one of its own. None for a type of the grid's own making.
+    /// </summary>
+    public static IEnumerable<string> OtherNames(ValueGrid.Column column)
+    {
+        if (IsOfItsOwn(column)) yield break;
+
+        var isArray = column.Store.EndsWith("[]", StringComparison.Ordinal);
+        var name = Unfaceted(isArray ? column.Store[..^2] : column.Store).Replace("  ", " ", StringComparison.Ordinal);
+        var behind = Regex.Match(column.Store, @"\(.*\)").Value + (isArray ? "[]" : "");
+        if (InTheCatalog.TryGetValue(name, out var another)) yield return (name = another) + behind;
+
+        // Npgsql knows neither, so the one stands for the other.
+        if (column.Name.Length % 2 == 0) yield return $"\"{name}\"{behind}";
+        else yield return $"{(name is "citext" or "hstore" or "ltree" or "lquery" or "ltxtquery" or "cube" or "seg" ? "ext" : "pg_catalog")}.{name}{behind}";
+    }
 
     /// <summary>numeric for numeric(10,2).</summary>
     public static string Unfaceted(string store) => Regex.Replace(store, @"\(.*\)", "");
@@ -175,6 +225,10 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
             });
         }
 
+        // The first number a narrower column has another for, 0.
+        if (store is "smallint" && clr == typeof(int)) return [.. ValueGrid.ValuesOf(clr), 65536];
+        if (store is "smallint" && clr == typeof(uint)) return [.. ValueGrid.ValuesOf(clr), 65536u];
+        if (store is "integer" && clr == typeof(long)) return [.. ValueGrid.ValuesOf(clr), 4294967296L];
         return ValueGrid.ValuesOf(clr);
     }
 

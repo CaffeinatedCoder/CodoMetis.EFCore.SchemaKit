@@ -416,7 +416,7 @@ public sealed class ConcatenationStoreTypeLiveTests
         var refusals = 0;
 
         // Loud, and as before: a number in front of an ltree, and what a type by another name gets no cast for (#673).
-        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "pg_catalog.jsonb" or "vector" or "public.halfvec(2)" => ["42883", "22P02"], _ => [] };
+        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "vector" or "public.halfvec(2)" => ["42883", "22P02"], _ => [] };
 
         for (var i = 0; i < keys.Length; i++)
         {

@@ -34,6 +34,20 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int)];
 
     /// <summary>
+    /// Pairs EF Core converts and the package refuses by default, since the column does not hold every value of the C# type (#715): 256 is 0 in a
+    /// <c>tinyint</c>. They are here to show it, and are the pairs of the grid that are on no list.
+    /// </summary>
+    private static readonly (string Store, Type Clr)[] Cut =
+        [("tinyint", typeof(short)), ("tinyint", typeof(int)), ("smallint", typeof(int)), ("smallint", typeof(uint)), ("int", typeof(long)),
+         ("int", typeof(decimal)), ("float", typeof(decimal)), ("real", typeof(decimal)), ("real", typeof(double)), ("bigint", typeof(double)), ("money", typeof(double)), ("money", typeof(float))];
+
+    public static bool IsCut(ValueGrid.Column column) => Cut.Contains((column.Store, column.Clr));
+
+    /// <summary>Columns under another name of their type (#715), each of which the server has to say the very same of as of the column under its own name.</summary>
+    private static readonly (string Store, string Own, Type Clr)[] UnderAnotherName =
+        [("[varchar](10)", "varchar(10)", typeof(string)), ("sys.nvarchar(50)", "nvarchar(50)", typeof(string)), ("[sys].[money]", "money", typeof(decimal)), ("\"decimal\"(18,2)", "decimal(18,2)", typeof(decimal))];
+
+    /// <summary>
     /// The store types the C# types without one of their own have; three that hold no fraction of a second, to which EF Core cuts the literal; and those
     /// EF Core has a converter for that keeps every value, where a model states the store type alone (#715), an <c>int</c> in a <c>bigint</c>.
     /// </summary>
@@ -42,9 +56,11 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
          ("datetime2(0)", typeof(DateTime)), ("datetimeoffset(0)", typeof(DateTimeOffset)), ("time(0)", typeof(TimeOnly)), ("time(0)", typeof(TimeSpan)),
          ("smallint", typeof(byte)), .. NarrowerThanAnInt.Select(clr => ("int", clr)), .. NarrowerThanALong.Select(clr => ("bigint", clr)),
          .. NarrowerThanALong.Concat([typeof(uint), typeof(long)]).SelectMany(clr => new[] { ("decimal(18,2)", clr), ("decimal(18,0)", clr) }), ("decimal(18,0)", typeof(decimal)),
+         // As many numbers as the column has, some of them others there: each is one, and no order is taken.
+         ("tinyint", typeof(sbyte)), ("smallint", typeof(ushort)), ("int", typeof(uint)), ("bigint", typeof(ulong)),
          ("float", typeof(float)),
          ("tinyint", typeof(bool)), ("smallint", typeof(bool)), ("int", typeof(bool)), ("char(1)", typeof(bool)), ("varchar(10)", typeof(bool)),
-         ("char(36)", typeof(Guid)), ("varchar(50)", typeof(Guid)), ("nvarchar(50)", typeof(Guid))];
+         ("char(36)", typeof(Guid)), ("varchar(50)", typeof(Guid)), ("nvarchar(50)", typeof(Guid)), .. Cut];
 
     /// <summary>What EF Core maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
@@ -72,10 +88,26 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
     });
 
     public static readonly Lazy<IReadOnlyList<ValueGrid.Column>> Columns = new(() =>
+    {
+        var own = OfTheirOwnName();
+        return [.. own, .. UnderAnotherName.Select(other => own.Single(column => column.Store == other.Own && column.Clr == other.Clr).Named(other.Store))];
+    });
+
+    private static List<ValueGrid.Column> OfTheirOwnName() =>
         [.. TakenGrid.Types.SelectMany(type => (Mapped.Value.GetValueOrDefault(Unfaceted(type.Type)) ?? []).Prepend(type.Clr).Distinct()
                 .Where(_ => !LeftOut.Any(left => left.Store == type.Type)).Select(clr => (type.Type, clr)))
             .Concat(OfTheirOwn)
-            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))]);
+            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))];
+
+    /// <summary>A column's store type by its other names (#715): in brackets, in quotes, and with the schema the server's own types are in.</summary>
+    public static IEnumerable<string> OtherNames(ValueGrid.Column column)
+    {
+        var behind = Regex.Match(column.Store, @"\(.*\)").Value;
+        var name = column.Store[..^behind.Length];
+        yield return $"[{name}]{behind}";
+        yield return $"\"{name}\"{behind}";
+        yield return $"sys.{name}{behind}";
+    }
 
     /// <summary>decimal for decimal(18,2), and varchar(max) for itself.</summary>
     public static string Unfaceted(string store) => Regex.Replace(store, @"\([0-9,]+\)", "");
@@ -102,6 +134,12 @@ internal sealed class SqlServerValueGrid : ValueGrid.IProvider
         // datetime counts three hundredths of a second, and smalldatetime minutes: a time each holds, and its neighbours.
         if (clr == typeof(DateTime))
             return [.. ValueGrid.ValuesOf(clr), new DateTime(2026, 1, 2, 3, 4, 5, 3), new DateTime(2026, 1, 2, 3, 4, 5, 4), new DateTime(2026, 1, 2, 3, 4, 0), new DateTime(1900, 1, 1), new DateTime(2079, 6, 6)];
+        // The first number a narrower column has another for, 0.
+        if (store is "tinyint" && clr == typeof(short)) return [.. ValueGrid.ValuesOf(clr), (short)256];
+        if (store is "tinyint" && clr == typeof(int)) return [.. ValueGrid.ValuesOf(clr), 256];
+        if (store is "smallint" && clr == typeof(int)) return [.. ValueGrid.ValuesOf(clr), 65536];
+        if (store is "smallint" && clr == typeof(uint)) return [.. ValueGrid.ValuesOf(clr), 65536u];
+        if (store is "int" && clr == typeof(long)) return [.. ValueGrid.ValuesOf(clr), 4294967296L];
         if (store is "hierarchyid") return [new byte[] { 0x58 }, new byte[] { 0x5A, 0xC0 }, Array.Empty<byte>()];
         if (store is "geography" or "geometry")
             return [Convert.FromHexString((store is "geography" ? "E6100000" : "00000000") + "010C" + "0000000000000000" + "0000000000000000"), Convert.FromHexString((store is "geography" ? "E6100000" : "00000000") + "010C" + "000000000000F03F" + "0000000000000040")];

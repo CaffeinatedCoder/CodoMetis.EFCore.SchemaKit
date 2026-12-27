@@ -156,12 +156,12 @@ public sealed class UncheckedTests
     [TestMethod]
     public void A_type_is_known_by_its_own_names_with_any_facets()
     {
-        foreach (var taken in new[] { "text", "varchar(7)", "character varying(200)", "VARCHAR (7)", "bpchar", "citext" }) Assert.IsNull(RefusedAs<string>(taken, x => x.C == "a"), taken);
+        foreach (var taken in new[] { "text", "varchar(7)", "character varying(200)", "VARCHAR (7)", "bpchar", "citext", "pg_catalog.text", "\"text\"", "public.citext", "\"citext\"", "ext.ltree", "\"ext\".\"ltree\"", "\"jsonb\"", "pg_catalog.varchar(7)" }) Assert.IsNull(RefusedAs<string>(taken, x => x.C == "a"), taken);
         foreach (var taken in new[] { "numeric", "numeric(12,3)", "decimal(5)" }) Assert.IsNull(RefusedAs<decimal>(taken, x => x.C == 5m), taken);
         Assert.IsNull(RefusedAs<TimeOnly>("time(6)", x => x.C == TimeOnly.MinValue));
         Assert.IsNull(RefusedAs<string[]>("varchar[]", x => x.C == new[] { "a" }));
 
-        foreach (var refused in new[] { "pg_catalog.text", "public.citext", "\"citext\"", "mood", "refcursor" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
+        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
         StringAssert.Contains(RefusedAs<string[]>("character varying(5)[]", x => x.C == new[] { "a" }), "has not measured");
         StringAssert.Contains(RefusedAs<decimal[]>("numeric(10,2)[]", x => x.C == new[] { 5m }), "has not measured");
 
@@ -171,11 +171,22 @@ public sealed class UncheckedTests
         Assert.IsNull(RefusedAs<int>("bigint", x => x.C == 5));
         Assert.IsNull(RefusedAs<Guid>("varchar(36)", x => x.C == Guid.Empty));
 
+        // Npgsql knows a type by its bare name alone, and writes a DateTime beside this one as a TIMESTAMPTZ.
+        var (day, inUtc) = (new DateTime(2026, 1, 2), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        Assert.IsNull(RefusedAs<DateTime>("timestamp", x => x.C == day));
+        StringAssert.Contains(RefusedAs<DateTime>("pg_catalog.timestamp", x => x.C == inUtc), "which is stored as 'pg_catalog.timestamp' and is a DateTime");
+
         // An enum in an enum type is known by its C# type, and one that is a JSON document by nothing.
         StringAssert.Contains(RefusedAs<ParcelUrgency>("jsonb", x => x.C == ParcelUrgency.Low), "which is stored as 'jsonb' and is a ParcelUrgency");
     }
 
     // ── The marker ──
+
+    /// <summary>What a column cuts is refused under every name of its type, by the reason and not for the pair (#696).</summary>
+    [TestMethod]
+    [DataRow("money"), DataRow("pg_catalog.money"), DataRow("\"money\"")]
+    public void An_amount_with_a_third_decimal_is_refused_under_every_name_of_money(string storeType)
+        => StringAssert.Contains(RefusedAs<decimal>(storeType, x => x.C == 1.234m), $"a column of the type '{storeType}' does not hold 1.234");
 
     /// <summary>Around the comparison, around the property alone, and around more than it has to be: one text, which is the lambda's without it.</summary>
     [TestMethod]

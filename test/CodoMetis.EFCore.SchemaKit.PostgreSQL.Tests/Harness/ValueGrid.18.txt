@@ -1809,6 +1809,9 @@ numeric UInt32: every value
 numeric(10,2) UInt32: 1 2
 numeric Int64: every value
 numeric(10,2) Int64: 1 2
+smallint UInt16: every value
+integer UInt32: every value
+bigint UInt64: every value
 double precision Single: every value
 double precision Single | C == 7 [index exclusion guard]: true of 7, not of none
 double precision Single | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
@@ -2186,3 +2189,367 @@ grade Grade | key number + (N + text) [index]: 42P17
 grade Grade | key (text + number) + N [index]: 42P17
 grade Grade | key N + (N + text) [index]: 42P17
 grade Grade | key "1" + (N + text) [index]: 42P17
+smallint Int32: every value
+smallint Int32 | C == 3 [index exclusion guard]: true of 1 3 5, not of none
+smallint Int32 | C == 4 [index exclusion guard]: true of 4, not of none
+smallint Int32 | C == 5 [index exclusion guard]: true of 1 3 5, not of none
+smallint Int32 | C != 3 [index exclusion guard]: true of 2 4 6, not of 1 2 3 4 5 6
+smallint Int32 | C != 4 [index exclusion guard]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+smallint Int32 | C != 5 [index exclusion guard]: true of 2 4 6, not of 1 2 3 4 5 6
+smallint Int32 | N != 3 [index exclusion guard]: true of 2 4, not of 1 2 3 4 5 6
+smallint Int32 | N != 4 [index exclusion guard]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+smallint Int32 | N != 5 [index exclusion guard]: true of 2 4, not of 1 2 3 4 5 6
+smallint Int32 | literal 3 [select]: is 0, as the parameter is
+smallint Int32 | literal 4 [select]: is -1, as the parameter is
+smallint Int32 | literal 5 [select]: is 0, as the parameter is
+smallint UInt32: every value
+smallint UInt32 | C == 4 [index exclusion guard]: true of 1 4, not of none
+smallint UInt32 | C != 4 [index exclusion guard]: true of 2 3 5, not of 1 2 3 4 5
+smallint UInt32 | N != 4 [index exclusion guard]: true of 2 3, not of 1 2 3 4 5
+integer Int64: every value
+integer Int64 | C == 3 [index exclusion guard]: true of 1 3 5, not of none
+integer Int64 | C == 4 [index exclusion guard]: true of 4, not of none
+integer Int64 | C == 5 [index exclusion guard]: true of 1 3 5, not of none
+integer Int64 | C != 3 [index exclusion guard]: true of 2 4 6, not of 1 2 3 4 5 6
+integer Int64 | C != 4 [index exclusion guard]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+integer Int64 | C != 5 [index exclusion guard]: true of 2 4 6, not of 1 2 3 4 5 6
+integer Int64 | N != 3 [index exclusion guard]: true of 2 4, not of 1 2 3 4 5 6
+integer Int64 | N != 4 [index exclusion guard]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+integer Int64 | N != 5 [index exclusion guard]: true of 2 4, not of 1 2 3 4 5 6
+integer Int64 | literal 3 [select]: is 0, as the parameter is
+integer Int64 | literal 4 [select]: is -1, as the parameter is
+integer Int64 | literal 5 [select]: is 0, as the parameter is
+integer Decimal: 1 2 3 4 5 6 9
+integer Decimal | C == 2 [index exclusion guard]: true of 2, not of none
+integer Decimal | C == 3 [index exclusion guard]: true of 3, not of none
+integer Decimal | C == 4 [index exclusion guard]: true of 4 5 6, not of none
+integer Decimal | C == 5 [index exclusion guard]: true of 4 5 6, not of none
+integer Decimal | C == 6 [index exclusion guard]: true of 4 5 6, not of none
+integer Decimal | C == 9 [index exclusion guard]: true of 1 9, not of none
+integer Decimal | C != 2 [index exclusion guard]: true of 1 3 4 5 6 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | C != 3 [index exclusion guard]: true of 1 2 4 5 6 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | C != 4 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | C != 5 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | C != 6 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | C != 9 [index exclusion guard]: true of 2 3 4 5 6 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 2 [index exclusion guard]: true of 1 3 4 5 6 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 3 [index exclusion guard]: true of 1 2 4 5 6 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 4 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 5 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 6 [index exclusion guard]: true of 1 2 3 9 10, not of 1 2 3 4 5 6 9 10
+integer Decimal | N != 9 [index exclusion guard]: true of 2 3 4 5 6, not of 1 2 3 4 5 6 9 10
+integer Decimal | literal 2 [select]: is -5, as the parameter is
+integer Decimal | literal 3 [select]: is 5, as the parameter is
+integer Decimal | literal 4 [select]: is 1, as the parameter is
+integer Decimal | literal 5 [select]: is 1, as the parameter is
+integer Decimal | literal 6 [select]: is 1, as the parameter is
+integer Decimal | literal 9 [select]: is 0, as the parameter is
+double precision Decimal: 1 2 3 4 5 6 9
+double precision Decimal | C == 4 [index exclusion guard]: true of 4, not of none
+double precision Decimal | C == 5 [index exclusion guard]: true of 5, not of none
+double precision Decimal | C == 6 [index exclusion guard]: true of 6, not of none
+double precision Decimal | C != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
+double precision Decimal | C != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
+double precision Decimal | C != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
+double precision Decimal | N != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
+double precision Decimal | N != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
+double precision Decimal | N != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal: 1 2 3 4 5 6 9
+real Decimal | C == 4 [index exclusion guard]: true of 4, not of none
+real Decimal | C == 5 [index exclusion guard]: true of 5, not of none
+real Decimal | C == 6 [index exclusion guard]: true of 6, not of none
+real Decimal | C != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal | C != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal | C != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal | N != 4 [index exclusion guard]: true of 1 2 3 5 6 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal | N != 5 [index exclusion guard]: true of 1 2 3 4 6 9 10, not of 1 2 3 4 5 6 9 10
+real Decimal | N != 6 [index exclusion guard]: true of 1 2 3 4 5 9 10, not of 1 2 3 4 5 6 9 10
+real Double: every value
+real Double | C == 3 [index exclusion guard]: true of 3, not of none
+real Double | C == 4 [index exclusion guard]: true of 4 9, not of none
+real Double | C == 5 [index exclusion guard]: true of 5 8, not of none
+real Double | C == 6 [index exclusion guard]: true of 1 6, not of none
+real Double | C == 7 [index exclusion guard]: true of 7, not of none
+real Double | C != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | C != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | C != 6 [index exclusion guard]: true of 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | C != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | N != 3 [index exclusion guard]: true of 1 2 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | N != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | N != 6 [index exclusion guard]: true of 2 3 4 5 7 8 9, not of 1 2 3 4 5 6 7 8 9 10
+real Double | N != 7 [index exclusion guard]: true of 1 2 3 4 5 6 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double | literal 3 [select]: is 0.10000000149011612, as the parameter is
+real Double | literal 4 [select]: is -Infinity, as the parameter is
+real Double | literal 5 [select]: is Infinity, as the parameter is
+real Double | literal 6 [select]: is 0, as the parameter is
+bigint Double: every value
+bigint Double | C == 2 [index exclusion guard]: true of 2, not of none
+bigint Double | C == 3 [index exclusion guard]: true of 1 3 6 7, not of none
+bigint Double | C == 4 [index exclusion guard]: true of 4 9, not of none
+bigint Double | C == 5 [index exclusion guard]: true of 5 8, not of none
+bigint Double | C == 6 [index exclusion guard]: true of 1 3 6 7, not of none
+bigint Double | C == 7 [index exclusion guard]: true of 1 3 6 7, not of none
+bigint Double | C == 8 [index exclusion guard]: true of 5 8, not of none
+bigint Double | C == 9 [index exclusion guard]: true of 4 9, not of none
+bigint Double | C != 2 [index exclusion guard]: true of 1 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 3 [index exclusion guard]: true of 2 4 5 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 6 [index exclusion guard]: true of 2 4 5 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 7 [index exclusion guard]: true of 2 4 5 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 8 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | C != 9 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 2 [index exclusion guard]: true of 1 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 3 [index exclusion guard]: true of 2 4 5 8 9, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 4 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 5 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 6 [index exclusion guard]: true of 2 4 5 8 9, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 7 [index exclusion guard]: true of 2 4 5 8 9, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 8 [index exclusion guard]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 9 [index exclusion guard]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | literal 2 [select]: is -5, as the parameter is
+bigint Double | literal 3 [select]: is 0, as the parameter is
+bigint Double | literal 4 [select]: is -9.223372036854776E+18, as the parameter is
+bigint Double | literal 5 [select]: is 9.223372036854776E+18, as the parameter is
+bigint Double | literal 6 [select]: is 0, as the parameter is
+bigint Double | literal 7 [select]: is 0, as the parameter is
+bigint Double | literal 8 [select]: is 9.223372036854776E+18, as the parameter is
+bigint Double | literal 9 [select]: is -9.223372036854776E+18, as the parameter is
+money Double: 1 2 3 6
+money Double | C == 1 [index exclusion]: 42P17
+money Double | C == 2 [index exclusion]: 42P17
+money Double | C == 6 [index exclusion]: 42P17
+money Double | C == 6 [guard]: true of 1 6, not of none
+money Double | C != 1 [index exclusion]: 42P17
+money Double | C != 2 [index exclusion]: 42P17
+money Double | C != 6 [index exclusion]: 42P17
+money Double | C != 6 [guard]: true of 2 3 10, not of 1 2 3 6 10
+money Double | N != 1 [index exclusion]: 42P17
+money Double | N != 2 [index exclusion]: 42P17
+money Double | N != 6 [index exclusion]: 42P17
+money Double | N != 6 [guard]: true of 2 3, not of 1 2 3 6 10
+money Single: 1 2 3 6
+money Single | C == 1 [index exclusion]: 42P17
+money Single | C == 2 [index exclusion]: 42P17
+money Single | C == 6 [index exclusion]: 42P17
+money Single | C == 6 [guard]: true of 1 6, not of none
+money Single | C != 1 [index exclusion]: 42P17
+money Single | C != 2 [index exclusion]: 42P17
+money Single | C != 6 [index exclusion]: 42P17
+money Single | C != 6 [guard]: true of 2 3 10, not of 1 2 3 6 10
+money Single | N != 1 [index exclusion]: 42P17
+money Single | N != 2 [index exclusion]: 42P17
+money Single | N != 6 [index exclusion]: 42P17
+money Single | N != 6 [guard]: true of 2 3, not of 1 2 3 6 10
+ext.ltree String: 1 2 3
+ext.ltree String: joined as ltree with itself, a literal, a literal in front, a text, a text in front
+ext.ltree String | C == 4 [index exclusion guard]: 42601
+ext.ltree String | member == 4 [index exclusion guard]: 42601
+ext.ltree String | C != 4 [index exclusion guard]: 42601
+ext.ltree String | N != 4 [index exclusion guard]: 42601
+ext.ltree String | member != 4 [index exclusion guard]: 42601
+ext.ltree String | key C ?? 4 [index]: 42601
+ext.ltree String | (C ??) == 4 [index exclusion guard]: 42601
+ext.ltree String | key C + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
+ext.ltree String | key number + (C + text) [index]: 42883
+ext.ltree String | number + (C + text) == [index exclusion guard]: 42883
+ext.ltree String | key C + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
+ext.ltree String | key number + C [index]: 42883
+ext.ltree String | number + C == [index exclusion guard]: 42883
+ext.ltree String | key N + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
+ext.ltree String | key number + (N + text) [index]: 42883
+ext.ltree String | number + (N + text) == [index exclusion guard]: 42883
+ext.ltree String | key N + number [index]: row 1 is "text a.b7", and "ltree a.b.7" in the query
+ext.ltree String | key number + N [index]: 42883
+ext.ltree String | number + N == [index exclusion guard]: 42883
+ext.ltree LTree: every value
+ext.ltree LTree: joined as ltree with itself, a literal, a literal in front, a text, a text in front
+public.citext String: every value
+public.citext String | C == 2 [index exclusion guard]: true of 2 3, not of 2
+public.citext String | C == 3 [index exclusion guard]: true of 2 3, not of 3
+public.citext String | member == 2 [index exclusion guard]: true of 2 3, not of 2
+public.citext String | member == 3 [index exclusion guard]: true of 2 3, not of 3
+public.citext String | C != 2 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 3 4 5 6 7 8
+public.citext String | C != 3 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 2 4 5 6 7 8
+public.citext String | N != 2 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 3 4 5 6 7 8
+public.citext String | N != 3 [index exclusion guard]: true of 1 4 5 6 7 8, not of 1 2 4 5 6 7 8
+public.citext String | member != 2 [index exclusion guard]: true of 1 4 5 6 7, not of 1 3 4 5 6 7
+public.citext String | member != 3 [index exclusion guard]: true of 1 4 5 6 7, not of 1 2 4 5 6 7
+public.citext String | key C ?? 1 [index]: one key for 1 8 and 2 3, not for 1 8
+public.citext String | key C ?? 2 [index]: one key for 2 3 8, not for 2 8
+public.citext String | (C ??) == 2 [index exclusion guard]: true of 2 3 8, not of 2 8
+public.citext String | key C ?? 3 [index]: one key for 2 3 8, not for 3 8
+public.citext String | (C ??) == 3 [index exclusion guard]: true of 2 3 8, not of 3 8
+public.citext String | key C ?? 4 [index]: one key for 2 3 and 4 8, not for 4 8
+public.citext String | key C ?? 5 [index]: one key for 2 3 and 5 8, not for 5 8
+public.citext String | key C ?? 6 [index]: one key for 2 3 and 6 8, not for 6 8
+public.citext String | key C ?? 7 [index]: one key for 2 3 and 7 8, not for 7 8
+pg_catalog.jsonb String: 1 2 3 4 5
+pg_catalog.jsonb String: joined as jsonb with itself, a literal, a literal in front
+pg_catalog.jsonb String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + "a", "a" + N
+pg_catalog.jsonb String | C == 5 [index exclusion guard]: true of 1 5, not of none
+pg_catalog.jsonb String | C == 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | C == 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | member == 5 [index exclusion guard]: true of 1 5, not of none
+pg_catalog.jsonb String | member == 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | member == 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | C != 5 [index exclusion guard]: true of 2 3 4 8, not of 1 2 3 4 5 8
+pg_catalog.jsonb String | C != 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | C != 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | N != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5 8
+pg_catalog.jsonb String | N != 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | N != 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | member != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5
+pg_catalog.jsonb String | member != 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | member != 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | key C ?? 5 [index]: one key for 1 5 8, not for 1 5
+pg_catalog.jsonb String | (C ??) == 5 [index exclusion guard]: true of 1 5 8, not of 8
+pg_catalog.jsonb String | key C ?? 6 [index]: 22P02
+pg_catalog.jsonb String | (C ??) == 6 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | key C ?? 7 [index]: 22P02
+pg_catalog.jsonb String | (C ??) == 7 [index exclusion guard]: 22P02
+pg_catalog.jsonb String | key N + "a" [index]: 22P02, as the query is
+pg_catalog.jsonb String | key "a" + N [index]: 22P02, as the query is
+pg_catalog.jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
+"jsonb" String: 1 2 3 4 5
+"jsonb" String: joined as jsonb with itself, a literal, a literal in front
+"jsonb" String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + "a", "a" + N
+"jsonb" String | C == 5 [index exclusion guard]: true of 1 5, not of none
+"jsonb" String | C == 6 [index exclusion guard]: 22P02
+"jsonb" String | C == 7 [index exclusion guard]: 22P02
+"jsonb" String | member == 5 [index exclusion guard]: true of 1 5, not of none
+"jsonb" String | member == 6 [index exclusion guard]: 22P02
+"jsonb" String | member == 7 [index exclusion guard]: 22P02
+"jsonb" String | C != 5 [index exclusion guard]: true of 2 3 4 8, not of 1 2 3 4 5 8
+"jsonb" String | C != 6 [index exclusion guard]: 22P02
+"jsonb" String | C != 7 [index exclusion guard]: 22P02
+"jsonb" String | N != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5 8
+"jsonb" String | N != 6 [index exclusion guard]: 22P02
+"jsonb" String | N != 7 [index exclusion guard]: 22P02
+"jsonb" String | member != 5 [index exclusion guard]: true of 2 3 4, not of 1 2 3 4 5
+"jsonb" String | member != 6 [index exclusion guard]: 22P02
+"jsonb" String | member != 7 [index exclusion guard]: 22P02
+"jsonb" String | key C ?? 5 [index]: one key for 1 5 8, not for 1 5
+"jsonb" String | (C ??) == 5 [index exclusion guard]: true of 1 5 8, not of 8
+"jsonb" String | key C ?? 6 [index]: 22P02
+"jsonb" String | (C ??) == 6 [index exclusion guard]: 22P02
+"jsonb" String | key C ?? 7 [index]: 22P02
+"jsonb" String | (C ??) == 7 [index exclusion guard]: 22P02
+"jsonb" String | key N + "a" [index]: 22P02, as the query is
+"jsonb" String | key "a" + N [index]: 22P02, as the query is
+"jsonb" String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
+pg_catalog.interval TimeSpan: every value
+pg_catalog.interval TimeSpan | key C + text [index]: 42P17
+pg_catalog.interval TimeSpan | key text + C [index]: 42P17
+pg_catalog.interval TimeSpan | key C + "a" [index]: 42P17
+pg_catalog.interval TimeSpan | key "a" + C [index]: 42P17
+pg_catalog.interval TimeSpan | key C + "1" [index]: 42P17
+pg_catalog.interval TimeSpan | key "1" + C [index]: 42P17
+pg_catalog.interval TimeSpan | key C + (number + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key number + (C + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key (text + number) + C [index]: 42P17
+pg_catalog.interval TimeSpan | key C + (C + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key "1" + (C + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key N + text [index]: 42P17
+pg_catalog.interval TimeSpan | key text + N [index]: 42P17
+pg_catalog.interval TimeSpan | key N + "a" [index]: 42P17
+pg_catalog.interval TimeSpan | key "a" + N [index]: 42P17
+pg_catalog.interval TimeSpan | key N + "1" [index]: 42P17
+pg_catalog.interval TimeSpan | key "1" + N [index]: 42P17
+pg_catalog.interval TimeSpan | key N + (number + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key number + (N + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key (text + number) + N [index]: 42P17
+pg_catalog.interval TimeSpan | key N + (N + text) [index]: 42P17
+pg_catalog.interval TimeSpan | key "1" + (N + text) [index]: 42P17
+pg_catalog.money Decimal: 1 2 3 4 5 6 7 8
+pg_catalog.money Decimal | C == 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | C == 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | C == 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | C == 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | C == 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | C == 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | member == 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | C != 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | N != 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | member != 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | C < 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | member < 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | C > 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | member > 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 1 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 1 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 2 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 2 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 3 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 3 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 5 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 5 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 7 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 7 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C ?? 8 [index]: 42P17
+pg_catalog.money Decimal | (C ??) == 8 [index exclusion]: 42P17
+pg_catalog.money Decimal | key C + text [index]: 42P17
+pg_catalog.money Decimal | key text + C [index]: 42P17
+pg_catalog.money Decimal | key C + "a" [index]: 42P17
+pg_catalog.money Decimal | key "a" + C [index]: 42P17
+pg_catalog.money Decimal | key C + "1" [index]: 42P17
+pg_catalog.money Decimal | key "1" + C [index]: 42P17
+pg_catalog.money Decimal | key C + (number + text) [index]: 42P17
+pg_catalog.money Decimal | key number + (C + text) [index]: 42P17
+pg_catalog.money Decimal | key (text + number) + C [index]: 42P17
+pg_catalog.money Decimal | key C + (C + text) [index]: 42P17
+pg_catalog.money Decimal | key "1" + (C + text) [index]: 42P17
+pg_catalog.money Decimal | key N + text [index]: 42P17
+pg_catalog.money Decimal | key text + N [index]: 42P17
+pg_catalog.money Decimal | key N + "a" [index]: 42P17
+pg_catalog.money Decimal | key "a" + N [index]: 42P17
+pg_catalog.money Decimal | key N + "1" [index]: 42P17
+pg_catalog.money Decimal | key "1" + N [index]: 42P17
+pg_catalog.money Decimal | key N + (number + text) [index]: 42P17
+pg_catalog.money Decimal | key number + (N + text) [index]: 42P17
+pg_catalog.money Decimal | key (text + number) + N [index]: 42P17
+pg_catalog.money Decimal | key N + (N + text) [index]: 42P17
+pg_catalog.money Decimal | key "1" + (N + text) [index]: 42P17
+pg_catalog.varchar(50) String: every value

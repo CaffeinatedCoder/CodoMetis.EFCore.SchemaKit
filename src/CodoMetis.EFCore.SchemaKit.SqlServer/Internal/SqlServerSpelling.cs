@@ -115,13 +115,17 @@ internal sealed partial class SqlServerSpelling : SqlSpelling
     // (Msg 10611). Beside such a column the mapping writes 'abc', and so is what this class wrote (#690). A text of
     // ASCII alone: without the N any other letter is what the code page of the database has for it, 'ł' an l,
     // and a filter over other rows than its lambda is worse than a statement the server rejects.
-    private static string InTheCodePage(string storeType, string literal)
-        => IsOfACodePage(storeType) && literal.StartsWith("N'", StringComparison.Ordinal) && System.Text.Ascii.IsValid(literal) ? literal[1..] : literal;
-
-    // By every name the server has for the two. An alias type does not say what it is of.
-    private static bool IsOfACodePage(string storeType)
-        => string.Join(' ', storeType.Split('(')[0].ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-            is "varchar" or "char" or "char varying" or "character varying" or "character";
+    //
+    // EF Core knows a type by its bare name alone. Beside an [nvarchar](50) it writes a text without its N, and beside a
+    // [bigint] a CAST to [bigint], which is no form of a constant to SqlServerFilters. Both are written as beside the bare name (#715).
+    private static string OfTheType(string storeType, string literal)
+        => SqlServerStoreTypes.Read(storeType) switch
+        {
+            ("varchar" or "char", _) when literal.StartsWith("N'", StringComparison.Ordinal) && System.Text.Ascii.IsValid(literal) => literal[1..],
+            ("nvarchar" or "nchar", _) when literal.StartsWith('\'')                                                               => "N" + literal,
+            var (name, facets) when literal.EndsWith($" AS {storeType})", StringComparison.Ordinal)                                => $"{literal[..^(storeType.Length + 1)]}{name}{(facets is null ? "" : $"({facets})")})",
+            _                                                                                                                     => literal,
+        };
 
     // SQL Server's + returns NULL for a NULL operand, and adds two numbers. So an operand that is
     // no string is cast to one, and one that can be null is given the empty string C# makes of

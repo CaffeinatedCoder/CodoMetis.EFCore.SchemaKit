@@ -34,15 +34,20 @@ public sealed class SqlServerUncheckedTests
     [TestMethod]
     public void A_type_is_known_by_its_own_names_with_any_facets()
     {
-        foreach (var taken in new[] { "nvarchar(7)", "varchar(max)", "NVARCHAR (7)", "national character varying(9)", "char varying(9)" }) Create<string>(taken, x => x.C == "a");
+        foreach (var taken in new[] { "nvarchar(7)", "varchar(max)", "NVARCHAR (7)", "national character varying(9)", "char varying(9)", "[varchar](10)", "sys.nvarchar(9)", "[sys].[nvarchar](9)", "\"varchar\"(9)" }) Create<string>(taken, x => x.C == "a");
         foreach (var taken in new[] { "decimal(9,4)", "numeric(5,0)", "dec(5,1)" }) Create<decimal>(taken, x => x.C == 5m);
         Create<double>("float", x => x.C == 0.5);
         Create<double>("float(53)", x => x.C == 0.5);
         Create<DateTime>("datetime2(4)", x => x.C == new DateTime(2026, 1, 2));
         Create<int>("bigint", x => x.C == 5);
+
+        // EF Core knows a type by its bare name alone: beside [bigint] it writes a CAST to [bigint], and beside [nvarchar](9) a text without its N.
+        Assert.AreEqual(Create<long>("bigint", x => x.C == 5), Create<long>("[bigint]", x => x.C == 5));
+        Assert.AreEqual(Create<string>("nvarchar(9)", x => x.C == "\u0142"), Create<string>("[nvarchar](9)", x => x.C == "\u0142"));
+        StringAssert.Contains(Refused<DateTime>("[datetime]", x => x.C == new DateTime(2026, 1, 2)), "which is stored as '[datetime]' and is a DateTime");
         Create<bool>("char(1)", x => x.C == true);
 
-        foreach (var refused in new[] { "dbo.Zone", "[varchar](10)", "sysname" }) StringAssert.Contains(Refused<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String");
+        foreach (var refused in new[] { "dbo.Zone", "[dbo].[varchar](10)", "sysname" }) StringAssert.Contains(Refused<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String");
         StringAssert.Contains(Refused<double>("float(24)", x => x.C == 0.5), "which is stored as 'float(24)' and is a Double");
         StringAssert.Contains(Refused<int>("smallint", x => x.C == 5), "SchemaKit's package for SQL Server has not measured");
         StringAssert.Contains(Refused<double>("real", x => x.C == 0.5), "which is stored as 'real' and is a Double");

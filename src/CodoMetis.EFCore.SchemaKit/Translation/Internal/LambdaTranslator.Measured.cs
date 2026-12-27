@@ -24,22 +24,28 @@ internal static partial class LambdaTranslator
     /// <param name="root">The scope.</param>
     private static void RequireMeasured(System.Linq.Expressions.Expression node, IEnumerable<System.Linq.Expressions.Expression> operands, Scope root)
     {
-        if (!root.Facts.OfTheModel) return;
-
-        List<System.Linq.Expressions.Expression> cores = [.. operands.Select(operand => Conversions.Peel(operand).Core)];
-        if (cores.Exists(RawSql.Is)) return;
-
-        foreach (var core in cores)
+        foreach (var (column, path) in OutsideTheMarker(operands, root))
         {
-            if (root.Unchecked.Contains(core) || PathOf(core, root) is not { } path) continue;
-
             if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type
-                && !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(core, root), root.Facts.HasDefaultStoreType(path), storeType)))
+                && !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType)))
                 throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(node, root.Facts.EntityType, path, storeType, type, root.Spelling.Provider));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)
                 throw new NotSupportedException(SchemaKitStrings.OrderOfAnEnum(node, root.Facts.EntityType, path, reason));
         }
+    }
+
+    // The one place Sql.Unchecked is asked about: what it lifts is refused over these and over nothing else. The columns that
+    // stand beside something, with their paths, where the model is known and no operand is SQL written by hand.
+    private static IEnumerable<(System.Linq.Expressions.Expression Column, string Path)> OutsideTheMarker(IEnumerable<System.Linq.Expressions.Expression> operands, Scope root)
+    {
+        if (!root.Facts.OfTheModel) yield break;
+
+        List<System.Linq.Expressions.Expression> cores = [.. operands.Select(operand => Conversions.Peel(operand).Core)];
+        if (cores.Exists(RawSql.Is)) yield break;
+
+        foreach (var core in cores)
+            if (!root.Unchecked.Contains(core) && PathOf(core, root) is { } path) yield return (core, path);
     }
 }

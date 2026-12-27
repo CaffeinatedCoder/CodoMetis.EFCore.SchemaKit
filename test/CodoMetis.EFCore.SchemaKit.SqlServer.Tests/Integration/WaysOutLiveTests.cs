@@ -106,12 +106,12 @@ public sealed class WaysOutLiveTests
     private const string OnlineBuild = "CREATE CLUSTERED INDEX cx ON notes (Shelf) WITH (ONLINE = ON); COMMIT;";
 
     /// <summary>
-    /// A large column the package does not see: a computed one, whose type is its expression's, an
-    /// alias type, and a type written in brackets or with its schema. The diff passes each, and the
+    /// A large column the package does not see: a computed one, whose type is its expression's, and an
+    /// alias type. The diff passes each, and the
     /// server refuses the build. A record: where the package learns one, its row goes.
     /// </summary>
     [TestMethod]
-    [DataRow("AS CAST(Title AS nvarchar(max))"), DataRow("AS CAST(Title AS nvarchar(max)) PERSISTED"), DataRow("Long"), DataRow("[nvarchar](max)"), DataRow("sys.geography")]
+    [DataRow("AS CAST(Title AS nvarchar(max))"), DataRow("AS CAST(Title AS nvarchar(max)) PERSISTED"), DataRow("Long")]
     public void A_large_column_the_model_does_not_show_is_the_servers_to_refuse(string column)
     {
         using LiveDatabase database = new();
