@@ -1901,10 +1901,28 @@ what is still missing: `[SchemaFunction]`).
   `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
   right, and where a query runs it serves it; the value grid's `bit(4)` found the first on the server alone); and what stands in
   front of an array or a string in an `ltree`, where the server rejected the operand and would take a text as an element or with a dot
-  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast). An array is cast beside a literal and
+  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast; #727 below for the older rules). An array is cast beside a literal and
   behind a number, and rejected then (42P17); beside a text it stays the array the query has. `OwnOperatorKeyGridLiveTests` holds
   it for every operand beside every other, two and three in a row, and asks what each key was without the rule's casts: it is the text
-  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **A `string` member stated `json` or `jsonb` is read
+  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **In front of an array
+  the first operand is cast by the three rules where EF Core's query joins the first two operands, and left as it is elsewhere** (#727, `IsCastInFrontOfAnArrayAlone`; chosen by the
+  coordinating session on 2026-12-27, sort (c) of #715, and the maintainer's to overturn): a text beside an array is one element more of it, so
+  `("Data"::text || "Doc") || "Tags"` was taken where the server had rejected the two. The first operand is cast there only where the query
+  joins the first two, and the query casts what C# boxes, a struct, and what the lambda casts to `object` itself, and nothing else that is a class: `"Data" || "Number"::text` runs, `"Data" || "Doc"` does
+  not, and in front of a class the number is cast to that one's type, `"Number"::hstore` (42846), but for a type with a size, a `bit(4)` or a `vector(2)`, where it has `"Number"::text`. An `ltree` and an `hstore` in front
+  run in no query, and no `string` that can be null is cast with an array anywhere beside it (22P02). Several of one type with a text behind them were an array before
+  the cast, which keeps them apart, and stay. Asked by the C# type of the first alone it was wrong both ways: `x.Doc + x.Number + x.Tags` is what
+  the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and for one of four only with a `string` or a
+  `jsonb` in third place and the array in fourth: there a key is what the query has, or the server took it without the three rules' casts too, or rejects it,
+  and what it rejects though the query has it is on a list, 86 chains that were rejected before the rule too: a number behind an array behind a text (`x.Code + x.Tags + x.Total`),
+  what the lambda casts to `object` by hand beside a `jsonb` or a literal (#757), and a member stated `json` beside a number (#747). 42P17 alone
+  is excused without a name, the text of an array. Two more records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), and
+  some 390 chains the server takes without the casts of the three rules are not what a query has (#746).
+  **It does not close the chain.** The clause asks the types of the first two operands, and the query joins those two only when the string behind them stands
+  ahead of the array and is no literal: some 270 chains of four operands, `x.Data + (x.I + (x.Tags + x.T))`, are still an array by a cast alone that no query
+  has, and a `byte[]` that can be null in front has the cast of every such operand. No clause is added for them: a key in which `+` joins an array
+  is to be refused by default, and taken as the query writes it inside the marker #715 brings (#756, decided by the maintainer on 2026-12-27, built after #715),
+  and what is written here is what stands inside that marker. **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first

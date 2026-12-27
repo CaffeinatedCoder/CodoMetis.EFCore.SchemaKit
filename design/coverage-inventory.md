@@ -386,6 +386,18 @@ The translator says that no converter is handed a null, which is so unless the c
 - Cell: A converter that stores null as `''`, `x => x.Nick == null`
 - Row: The row without a nick.
 
+**36. A chain of three operands whose types differ** (9×16, three times). Silent, exotic. Added on 2026-12-27 with
+[#727](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/727), its first entry; the counts of the first page are without it.
+Every pair of the three is measured, and the three together were not: PostgreSQL joins from the left, so the type of the first two decides what the third is
+joined by. The cast that makes a text of a `byte[]` beside a `jsonb` makes one element more of an array behind them. A guard for the group varies the type of
+each of three operands on its own, and of the fourth where C# needs a string there to join the first two, and asks EF Core's query what the chain is.
+`ArrayKeyGridLiveTests` does so for every chain of two and three operands with an array in it, and for those of four that have a `string` or a `jsonb` in third place and
+the array in fourth. The chain is not closed by it: some 270 others of four are still an array no query has (the review of #751), and
+[#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756) refuses a key that joins an array by default. For one without an array `ConcatenationGridLiveTests` and `OwnOperatorKeyGridLiveTests`
+have three operands and C#'s text as the oracle, and nobody asks the query.
+- Cell: `pg.BTree(x => x.Data + x.Doc + x.Tags)`, a `byte[]`, a `string` in `jsonb` and a `string[]`
+- Row: `pg_typeof` of the key is `text[]`, and EF Core's query is rejected (42883).
+
 #### Loud
 
 **24. Several declared objects on one table in one migration** (19×23). Loud, common.

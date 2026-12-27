@@ -20,6 +20,7 @@ public sealed class Satchel
     public byte[]? MaybeData { get; set; }
     public BitArray Bits { get; set; } = new(0);
     public BitArray? MaybeBits { get; set; }
+    public BitArray Four { get; set; } = new(4);
     public JsonElement Body { get; set; }
     public JsonDocument Sheet { get; set; } = JsonDocument.Parse("{}");
     public NpgsqlTsVector Words { get; set; } = NpgsqlTsVector.Empty;
@@ -28,6 +29,7 @@ public sealed class Satchel
     public string[] Tags { get; set; } = [];
     public string Doc { get; set; } = "";
     public string? MaybeDoc { get; set; }
+    public string Page { get; set; } = "";
     public string Path { get; set; } = "";
     public string Code { get; set; } = "";
     public string? Nick { get; set; }
@@ -74,6 +76,8 @@ public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDecl
         satchel.ToTable("satchels").Property(x => x.Id).ValueGeneratedNever();
         satchel.Property(x => x.Bits).HasColumnType("bit varying");
         satchel.Property(x => x.MaybeBits).HasColumnType("bit varying");
+        satchel.Property(x => x.Four).HasColumnType("bit(4)");
+        satchel.Property(x => x.Page).HasColumnType("xml");
         satchel.Property(x => x.Doc).HasColumnType("jsonb");
         satchel.Property(x => x.MaybeDoc).HasColumnType("jsonb");
         satchel.Property(x => x.Path).HasColumnType("ltree");

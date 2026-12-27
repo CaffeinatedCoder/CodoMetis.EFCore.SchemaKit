@@ -115,8 +115,8 @@ public sealed class OwnOperatorKeyGridLiveTests
         var facts    = new ModelFacts(entity, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         var resolver = context.GetService<SchemaResolverFactory>().Create(entity, new TestGuard.Trigger("Id"));
 
-        string Written(Expression joined) => resolver.Template(RawSql.Template(
-            UnboundLambda.Of(Expression.Lambda<Func<Trunk, string>>(joined, X), PgSchema.Spelling, isPredicate: false).Translate(facts))).ToString();
+        string Written(Expression joined, SqlSpelling spelling) => resolver.Template(RawSql.Template(
+            UnboundLambda.Of(Expression.Lambda<Func<Trunk, string>>(joined, X), spelling, isPredicate: false).Translate(facts))).ToString();
 
         var name = $"sk_{Guid.NewGuid():N}";
         using var server = PostgresServer.Open();
@@ -135,6 +135,7 @@ public sealed class OwnOperatorKeyGridLiveTests
             }
 
             var operands = Operands();
+            var uncast   = new JoinedKeys.WithoutACast();
             List<string> wrong = [];
             var (asked, casts, asBefore, inTheQuery, arrays) = (0, 0, 0, 0, 0);
 
@@ -146,16 +147,19 @@ public sealed class OwnOperatorKeyGridLiveTests
                 asked++;
                 var names    = parts.Select(part => part.Name).ToList();
                 var joined   = parts.Select(part => part.Operand).Aggregate((left, right) => Expression.Add(left, right, Concat));
-                var written  = Written(joined);
+                var written  = Written(joined, PgSchema.Spelling);
                 var answer   = Answer(written);
                 var expected = Answer(string.Join(" || ", parts.Select(part => part.Text)));
 
-                // As it was: without the casts of this rule. Of two that are no text to the server the first has had its cast since #656 and #673.
-                var before = answer;
+                // As it was: without the casts of this rule. Of two that are no text to the server the first has had its cast since #656 and
+                // #673. With an array behind them no cast is taken for granted: it is asked what the key was without any (#727).
+                var inFrontOfAnArray  = names.Skip(1).Any(IsAnArray);
+                var isTakenForGranted = !inFrontOfAnArray && names.Take(2).All(IsNoText);
+                var before            = inFrontOfAnArray ? Answer(Written(joined, uncast)) : answer;
                 if (Casts.Matches(written) is { Count: > 0 } all)
                 {
-                    var ofTheRule = all.Where(cast => cast.Index > written.IndexOf("||", StringComparison.Ordinal) || !names.Take(2).All(IsNoText)).ToList();
-                    before = ofTheRule.Count == 0 ? answer : Answer(ofTheRule.OrderByDescending(cast => cast.Index).Aggregate(written, (sql, cast) => sql.Remove(cast.Groups["cast"].Index, cast.Groups["cast"].Length)));
+                    var ofTheRule = all.Where(cast => cast.Index > written.IndexOf("||", StringComparison.Ordinal) || !isTakenForGranted).ToList();
+                    if (!inFrontOfAnArray) before = ofTheRule.Count == 0 ? answer : Answer(ofTheRule.OrderByDescending(cast => cast.Index).Aggregate(written, (sql, cast) => sql.Remove(cast.Groups["cast"].Index, cast.Groups["cast"].Length)));
 
                     // One that held its text is written as it was. An array's is rejected as a key, whatever it is here (42P17).
                     foreach (var cast in ofTheRule.Where(_ => !IsRejected(answer) && !names.Take(2).Any(IsAnArray)))
@@ -169,8 +173,12 @@ public sealed class OwnOperatorKeyGridLiveTests
                 if (answer != expected && before == expected && !IsRejected(expected)) wrong.Add($"{joined}: {written} is {answer}, and was right");
                 if (answer == expected || IsRejected(answer)) continue;
                 if (answer == before && IsJoinedByAnother(names)) asBefore++;
-                // The query casts a JsonElement, and the text is an element of the array behind it in the query too.
-                else if (names is [_, _, "Tags"] && names.Take(2).Any(IsAJsonElement)) inTheQuery++;
+                // The text is an element of the array behind it in EF Core's query too.
+                else if (inFrontOfAnArray && JoinedKeys.InTheQuery(context, Expression.Lambda<Func<Trunk, string>>(joined, X)) is { } query && Answer(query) == answer) inTheQuery++;
+                // C# has no + for a number and what is no string either. With a string behind the two it has, and ArrayKeyGridLiveTests asks the query.
+                else if (names is [_, _, "Tags"] && parts.Take(2).All(part => part.Operand.Type != typeof(string)) && parts.Take(2).Any(part => part.Operand is UnaryExpression)) inTheQuery++;
+                // The query casts a JsonElement beside a column, and the key beside a literal too, for which there is no query.
+                else if (names is [_, _, "Tags"] && names.Take(2).Any(IsAJsonElement) && names.Take(2).Any(name => name is "a" or "1" or "" or "sign")) inTheQuery++;
                 else if (names.Take(2).Any(IsAnArray)) arrays++;
                 else wrong.Add($"{joined}: {written} is {answer}, and not {expected}; it was {before}");
             }
@@ -178,7 +186,7 @@ public sealed class OwnOperatorKeyGridLiveTests
             Assert.IsEmpty(wrong, $"{wrong.Count} of {asked}:\n{string.Join("\n", wrong.Take(60))}");
             Assert.IsGreaterThan(27000, asked);
             Assert.IsGreaterThan(1000, casts);
-            Console.WriteLine($"{asked} asked, {casts} casts, {asBefore} joined by another operator as before, {inTheQuery} as the query, {arrays} over an array's text");
+            Console.WriteLine($"{asked} asked, {casts} casts, {asBefore} joined by another operator as before, {inTheQuery} an element of an array as in the query, {arrays} over an array's text");
 
             static bool IsRejected(string answer) => Regex.IsMatch(answer, "^[0-9][0-9A-Z]{4}$");
         }
