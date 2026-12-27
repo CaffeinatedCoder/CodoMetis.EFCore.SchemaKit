@@ -187,7 +187,7 @@ public sealed class TransactionIdLiteralTests
                  {
                      (x => x.Xid == five, "CAST(\"Xid\" AS bigint) = 5"), (x => x.Xid == 5L, "CAST(\"Xid\" AS bigint) = 5"), (x => x.Xid > five, "CAST(\"Xid\" AS bigint) > 5"),
                      (x => x.MaybeXid != five, "(CAST(\"MaybeXid\" AS bigint) <> 5 OR \"MaybeXid\" IS NULL)"), (x => x.Command == five, "CAST(\"Command\" AS bigint) = 5"),
-                     (x => x.Xid == wide, "CAST(\"Xid\" AS numeric(20,0)) = 5.0"), (x => x.Command == wide, "CAST(\"Command\" AS numeric(20,0)) = 5.0"),
+                     (x => x.Xid == wide, "CAST(\"Xid\" AS numeric(20,0)) = 5.0"), (x => x.Xid == 5UL, "CAST(\"Xid\" AS numeric(20,0)) = 5.0"), (x => x.Command == wide, "CAST(\"Command\" AS numeric(20,0)) = 5.0"),
                      (x => x.Oid == wide, "CAST(\"Oid\" AS numeric(20,0)) = 5.0"),
                  })
         {
@@ -196,10 +196,15 @@ public sealed class TransactionIdLiteralTests
             Assert.AreEqual("42846", Assert.ThrowsExactly<PostgresException>(() => context.Set<Trace>().Where(condition).ToList()).SqlState, $"EF Core's query, {written}");
         }
 
-        connection.Execute(Index(x => x.Oid == five));
-        connection.Execute("DROP INDEX probe");
+        context.AddRange(new Trace { Id = 1, Xid = 5, Command = 5, Oid = 5 }, new Trace { Id = 2, Xid = 6, Command = 6, Oid = 6 });
+        context.SaveChanges();
         uint narrow = 5;
-        connection.Execute(Index(x => x.Xid == narrow));
-        context.Set<Trace>().Where(x => x.Xid == narrow).ToList();
+        foreach (var condition in new Expression<Func<Trace, bool>>[] { x => x.Xid == narrow, x => x.Command == narrow, x => x.Oid == narrow, x => x.Oid == five })
+        {
+            connection.Execute(Index(condition));
+            connection.Execute("DROP INDEX probe");
+            Assert.AreEqual("1", string.Join(",", connection.Column($"SELECT \"Id\"::text FROM traces WHERE {Where(condition)}")));
+            Assert.AreEqual(1, context.Set<Trace>().Where(condition).Select(row => row.Id).Single(), $"EF Core's query, {Where(condition)}");
+        }
     }
 }
