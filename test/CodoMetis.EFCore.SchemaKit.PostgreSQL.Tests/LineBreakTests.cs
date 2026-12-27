@@ -161,7 +161,7 @@ public sealed class LineBreakTests
     [TestMethod]
     public void The_line_break_the_kernel_writes_is_no_finding()
         => CollectionAssert.AreEqual(
-            new[] { "CREATE INDEX ix ON role_grants (\"GranteeId\") WHERE (\"RoleId\" > 1 AND (\"Note\" <> 'c:\\old--x\\' \n));" },
+            new[] { "CREATE INDEX ix ON role_grants (\"GranteeId\") WHERE (\"RoleId\" > 1 AND (\"Note\" <> E'c:\\\\old--x\\\\' \n));" },
             Contexts.Diff<LineBreakModels.Bare, LineBreakModels.PathWithTwoHyphens>().Sql());
 
     /// <summary>A column is something where the text is read: with nothing in its place the two hyphens around it were a comment, and the text behind them was let through.</summary>
@@ -205,7 +205,8 @@ public sealed class LineBreakTests
     public void What_is_not_read_is_refused_where_a_line_break_follows(string sql, string rest)
     {
         CollectionAssert.AreEqual(new[] { rest }, PgCarried.NotCarried(sql).ToList());
-        Assert.AreEqual(sql, PgCarried.Statement(sql));
+        // The literal it stands behind is written so that no setting reads it otherwise.
+        Assert.AreEqual(sql.Replace(@"'it\'", @"E'it\\'", StringComparison.Ordinal), PgCarried.Statement(sql));
 
         Assert.IsEmpty(PgCarried.NotCarried("1 = 1\nAND " + sql.Replace('\n', ' ').Replace('\u2028', ' ')));
     }
@@ -228,12 +229,74 @@ public sealed class LineBreakTests
     }
 
     /// <summary>
+    /// A backslash is an escape in a plain literal where a session has <c>standard_conforming_strings</c>
+    /// off, so the literal is written as an escape string (#737). What has no escapes, or its own, is the
+    /// text it was, and so is a literal without a backslash. The server's word, with the setting on and
+    /// off, is <c>LineBreakLiveTests</c>'.
+    /// </summary>
+    [TestMethod]
+    [DataRow(@"a = 'c:\temp'", @"a = E'c:\\temp'")]
+    [DataRow(@"a = ''", @"a = ''")]
+    [DataRow(@"a = '\'", @"a = E'\\'")]
+    [DataRow(@"a = 'x' AND b = '\d'", @"a = 'x' AND b = E'\\d'", DisplayName = "One of two")]
+    [DataRow(@"a = ARRAY['x\y', 'z']::text[]", @"a = ARRAY[E'x\\y', 'z']::text[]", DisplayName = "A path into a document")]
+    [DataRow(@"a = jsonb '{""b"": ""\n""}'", @"a = jsonb E'{""b"": ""\\n""}'", DisplayName = "Behind a type")]
+    [DataRow(@"a LIKE '\_%' ESCAPE '\'", @"a LIKE E'\\_%' ESCAPE E'\\'", DisplayName = "Both of a LIKE")]
+    [DataRow(@"a = N'c:\temp'", @"a = nchar E'c:\\temp'", DisplayName = "A national text")]
+    [DataRow(@"a = N'x'", @"a = N'x'", DisplayName = "A national text without one")]
+    [DataRow(@"a = E'c:\\temp'", @"a = E'c:\\temp'", DisplayName = "An escape string")]
+    [DataRow(@"a = $$c:\temp$$", @"a = $$c:\temp$$", DisplayName = "A dollar quote")]
+    [DataRow(@"""a\b"" = 1", @"""a\b"" = 1", DisplayName = "A name")]
+    [DataRow(@"U&""a\0062"" = 1", @"U&""a\0062"" = 1", DisplayName = "A name of code points")]
+    [DataRow(@"a = U&'\0061'", @"a = U&'\0061'", DisplayName = "Code points, which the server refuses where the setting is off")]
+    [DataRow(@"a = U&'!0061\' UESCAPE '!'", @"a = U&'!0061\' UESCAPE '!'", DisplayName = "With an escape character of its own")]
+    [DataRow(@"a = B'0\1' OR a = X'0\1'", @"a = B'0\1' OR a = X'0\1'", DisplayName = "Digits, of which a backslash is none")]
+    [DataRow(@"a = 1 /* 'c:\temp' */", @"a = 1 /* 'c:\temp' */", DisplayName = "A comment")]
+    [DataRow(@"a = 'c:\temp", @"a = 'c:\temp", DisplayName = "A literal without an end")]
+    public void A_literal_with_a_backslash_is_read_alike_in_every_session(string sql, string written)
+    {
+        Assert.AreEqual(written, PgCarried.Statement(sql));
+        Assert.AreEqual(written, PgCarried.Statement(written));
+        Assert.IsEmpty(PgCarried.NotCarried(sql));
+    }
+
+    /// <summary>
+    /// The same of every kind of object. What is stored is the plain literal it was, so a snapshot of
+    /// <c>preview.7</c> is the model, both ways, and the way back creates the objects as they are written now.
+    /// </summary>
+    [TestMethod]
+    public void A_text_with_a_backslash_is_an_escape_string_in_every_kind_of_object_and_no_migration()
+    {
+        string[] create =
+        [
+            @"CREATE UNIQUE INDEX ux_path ON role_grants (""GranteeId"") WHERE ""Note"" = E'c:\\temp';",
+            @"CREATE INDEX ix_path ON role_grants ((replace(""Note"", E'\\t', '/')));",
+            @"ALTER TABLE role_grants ADD CONSTRAINT ex_path EXCLUDE USING gist (""Period"" WITH &&) WHERE (""Note"" = E'c:\\temp');",
+            @"CREATE TRIGGER rc_path BEFORE DELETE ON role_grants FOR EACH ROW WHEN (OLD.""Note"" = E'c:\\temp') EXECUTE FUNCTION public.codometis_row_constraint();",
+            @"CREATE INDEX ix_nick ON people ((prefs ->> E'n\\t'));",
+            @"CREATE INDEX ix_city ON people (""Name"") WHERE (prefs #>> ARRAY['addr', E'c\\101']::text[]) = 'Berlin';",
+        ];
+
+        var snapshot = LineBreakModels.WrittenSnapshot<LineBreakModels.BackslashScenario>();
+        StringAssert.Contains(string.Join("\n", snapshot.GetEntityTypes().SelectMany(type => type.GetAnnotations()).Select(annotation => annotation.Value)), @"'c:\\temp'");
+
+        using var context = Contexts.Of<LineBreakModels.BackslashScenario>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        Assert.IsEmpty(differ.GetDifferences(snapshot.GetRelationalModel(), context.Relational()));
+        Assert.IsEmpty(differ.GetDifferences(context.Relational(), snapshot.GetRelationalModel()));
+
+        CollectionAssert.IsSubsetOf(create, Contexts.Diff<LineBreakModels.Bare, LineBreakModels.BackslashScenario>().Sql(), string.Join("\n", Contexts.Diff<LineBreakModels.Bare, LineBreakModels.BackslashScenario>().Sql()));
+        using var bare = Contexts.Of<LineBreakModels.Bare>();
+        CollectionAssert.IsSubsetOf(create, bare.GetService<IMigrationsModelDiffer>().GetDifferences(bare.Relational(), snapshot.GetRelationalModel()).Sql());
+    }
+
+    /// <summary>
     /// A terminator that only blank space and comments part from the next one, or from the parenthesis
     /// it stands in, ends nothing and is taken out, by PostgreSQL's own reading of what is a value, a
     /// name and a comment (#657). The server's word is <c>HostileTextTests</c>'.
     /// </summary>
     [TestMethod]
-    [DataRow("a <> 'c:\\'; -- it's \n;", "a <> 'c:\\' -- it's \n;", DisplayName = "Behind a backslash at a literal's end")]
+    [DataRow("a <> 'c:\\'; -- it's \n;", "a <> E'c:\\\\' -- it's \n;", DisplayName = "Behind a backslash at a literal's end")]
     [DataRow("a <> $$a -- b$$; -- c \n;", "a <> $$a -- b$$ -- c \n;", DisplayName = "Behind a dollar quote")]
     [DataRow("a <> $$a; -- b$$ -- c \n;", "a <> $$a; -- b$$ -- c \n;", DisplayName = "Within a dollar quote")]
     [DataRow("a <> $$a; -- b$$ \n;", "a <> $$a; -- b$$ \n;", DisplayName = "Within a dollar quote, and no comment")]
@@ -241,7 +304,7 @@ public sealed class LineBreakTests
     [DataRow("a <> \"a; -- b\" ;", "a <> \"a; -- b\" ;", DisplayName = "Within a name")]
     [DataRow("a -- b; \n;", "a -- b; \n;", DisplayName = "Within a comment")]
     [DataRow("a; /* ; */ ; -- c \n;", "a /* ; */  -- c \n;", DisplayName = "Two of them")]
-    [DataRow("WHEN (a = 'c:\\'; -- it's \n) EXECUTE;", "WHEN (a = 'c:\\' -- it's \n) EXECUTE;", DisplayName = "Ahead of a parenthesis")]
+    [DataRow("WHEN (a = 'c:\\'; -- it's \n) EXECUTE;", "WHEN (a = E'c:\\\\' -- it's \n) EXECUTE;", DisplayName = "Ahead of a parenthesis")]
     [DataRow("a; b;", "a; b;", DisplayName = "Two statements")]
     [DataRow("(a; b);", "(a; b);", DisplayName = "One within parentheses that something follows")]
     [DataRow("a = 1;", "a = 1;", DisplayName = "One")]
@@ -283,7 +346,8 @@ public sealed class LineBreakTests
     [DataRow("/* it's /* it's */ it's */ a = 1\nAND b = 2")]
     public void What_only_looks_like_a_quote_is_read_as_the_server_reads_it(string sql)
     {
-        Assert.AreEqual(sql + " AND c = E'x\\ny'", PgCarried.Statement(sql + " AND c = 'x\ny'"));
+        var read = sql.Replace("= 'c:\\\\'", "= E'c:\\\\\\\\'", StringComparison.Ordinal).Replace("= 'c:\\'", "= E'c:\\\\'", StringComparison.Ordinal);
+        Assert.AreEqual(read + " AND c = E'x\\ny'", PgCarried.Statement(sql + " AND c = 'x\ny'"));
         Assert.IsEmpty(PgCarried.NotCarried(sql + " AND c = 'x\ny'"));
     }
 

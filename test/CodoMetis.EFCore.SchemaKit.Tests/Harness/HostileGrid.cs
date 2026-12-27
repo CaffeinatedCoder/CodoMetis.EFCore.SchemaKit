@@ -84,6 +84,9 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
         new(NameAheadOfBraces, w => w("{Id}", byHand: true), w => w("{Id}")) { TurnsAScanRoundThatReadsNoComment = true },
         new("a name with an apostrophe, ahead of a literal with a terminator and two hyphens", w => w("a; -- b", byHand: true), w => w("a; -- b")),
         new("a literal with two hyphens and a backslash at its end", w => w("c:\\old--x\\", byHand: true), w => w("c:\\old--x\\", byHand: true)),
+        new("a literal with a backslash ahead of a letter", w => w("c:\\temp"), w => w("c:\\temp")),
+        new("a literal with a backslash ahead of digits, and a line comment", w => w("c:\\101", byHand: true) + " -- c:\\101", w => w("c:\\101")),
+        new(DollarQuote + " with a backslash in it", w => w("c:\\temp", byHand: true, dollar: true), w => w("c:\\temp")),
         new("a literal with two dollar signs and no ASCII between them", w => w("5$–6$"), w => w("5$–6$")),
         new("a name in double quotes, ahead of a literal with two dollar signs", w => w("$a$", byHand: true), w => w("$a$")),
         new("a comment in another with an odd apostrophe, ahead of a literal with a terminator", w => "/* one /* in */ it's */ " + w("a; -- b", byHand: true), w => w("a; -- b")),
@@ -226,6 +229,12 @@ internal interface IHostileDatabase : IDisposable
 
     /// <summary>What the database holds of the declared objects, in the server's words.</summary>
     string Catalog();
+
+    /// <summary>
+    /// The same database in a session that is set otherwise, each under what it is set to: what a
+    /// session reads a statement by. The catalog is read as ever.
+    /// </summary>
+    IReadOnlyList<(string Setting, IHostileDatabase Database)> Otherwise => [];
 }
 
 /// <summary>Runs the grid. A provider's tests derive from it and bring what is theirs.</summary>
@@ -456,17 +465,7 @@ internal abstract class HostileGrid : IDisposable
         {
             var expected = control(database);
 
-            List<(string Way, Action<HostileDb> Apply)> ways =
-            [
-                ("commands", context => context.GetService<IMigrator>().Migrate(Probed.Id)),
-                ("script", context => database.Run(context.GetService<IMigrator>().GenerateScript(null, Probed.Id))),
-                ("idempotent script, twice", context =>
-                {
-                    var script = context.GetService<IMigrator>().GenerateScript(null, Probed.Id, MigrationsSqlGenerationOptions.Idempotent);
-                    database.Run(script);
-                    database.Run(script);
-                }),
-            ];
+            var ways = Migrated(database);
             if (created)
             {
                 ways.Add(("create script", context => database.Run(context.Database.GenerateCreateScript())));
@@ -485,7 +484,11 @@ internal abstract class HostileGrid : IDisposable
                 }));
             }
 
-            var said = ways.Select(way => (way.Way, Result: Way(database, model, migrations, way.Apply, verified))).ToList();
+            var said = ways.Select(way => (way.Way, Result: Way(database, model, migrations, way.Apply, verified)))
+                .Concat(from session in database.Otherwise
+                        from way in Migrated(session.Database)
+                        select (Way: $"{way.Way} ({session.Setting})", Result: Way(session.Database, model, migrations, way.Apply, verified)))
+                .ToList();
             if (said.TrueForAll(way => way.Result == expected)) return (HostileOutcome.Applied, expected);
 
             StringBuilder report = new($"    control: {OneLine(expected)}\n");
@@ -498,6 +501,18 @@ internal abstract class HostileGrid : IDisposable
             _idle.Add(database);
         }
     }
+
+    private static List<(string Way, Action<HostileDb> Apply)> Migrated(IHostileDatabase database) =>
+    [
+        ("commands", context => context.GetService<IMigrator>().Migrate(Probed.Id)),
+        ("script", context => database.Run(context.GetService<IMigrator>().GenerateScript(null, Probed.Id))),
+        ("idempotent script, twice", context =>
+        {
+            var script = context.GetService<IMigrator>().GenerateScript(null, Probed.Id, MigrationsSqlGenerationOptions.Idempotent);
+            database.Run(script);
+            database.Run(script);
+        }),
+    ];
 
     // What a consumer has of a migration is its code: EF Core's generator writes it, and it is compiled.
     internal static IReadOnlyList<MigrationOperation> Compiled(DbContext context, IReadOnlyList<MigrationOperation> operations)

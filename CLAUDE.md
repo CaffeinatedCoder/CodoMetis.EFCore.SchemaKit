@@ -3376,6 +3376,21 @@ what is still missing).
   too, and nothing stored and no descriptor moves: a snapshot of `preview.7` with such a text is the
   model (`A_text_of_several_lines_is_written_on_one_line_in_every_kind_of_object`). Every other
   statement is the text it was, but for one thing it takes out.
+- **A plain literal with a backslash is an escape string too, `E'c:\\temp'`, by the same pass** (#737,
+  decided by the maintainer on 2026-12-27). In a session with `standard_conforming_strings` off the server
+  reads a tab in `'c:\temp'`, so a guard kept other rows than its lambda, in a migration that applied. The
+  text is read as the default has it, SQL written by hand and a 5.x replay included, and written so that no
+  setting reads it otherwise; one behind `N` is `nchar E'…'`, which is what the lexer makes of it. Left as they
+  are, since nothing there is read by the setting: an escape string, a dollar quote, a name, a comment, and the
+  digits behind `B` and `X`, of which a backslash is none. A literal of code points, `U&'…'`, is refused by the
+  server where the setting is off, whatever it holds (0A000). Nothing stored moved and no line of the golden
+  corpus: `ValueGrid.txt` has the texts that did
+  (`A_text_with_a_backslash_is_an_escape_string_in_every_kind_of_object_and_no_migration`). The server's word,
+  with the setting on and off, is `Every_path_builds_the_object_a_backslash_means_also_where_a_session_takes_it_for_an_escape`,
+  `A_text_with_a_backslash_guards_after_every_way` and `Every_two_texts_mean_the_same_to_the_server_as_they_are_carried`,
+  and `HostileTextTests` applies every text in every slot in a session of the other kind as well
+  (`IHostileDatabase.Otherwise`). SQL Server's literals have no escapes and no such setting; what it does with a
+  backslash ahead of a line break is `SK3005` (#540).
 - **A `;` that only blanks and comments part from the next one, or from a closing parenthesis, is
   taken out by the same pass** (#657). The kernel leaves one of SQL written by hand where its readings do
   not agree, `'c:\'; -- it's the root` or `$$a -- b$$; -- c`, and the statement's own behind the comment's
@@ -3394,7 +3409,7 @@ what is still missing).
 - **`SK4001`, `LineBreakInQuotes`, is what is left:** a line break inside a quote nothing here
   writes otherwise, which only SQL written by hand has: a literal behind `N`, `B` or `X` or with
   `UESCAPE`, and a quote that never closes. A backslash ahead of a quote ends no reading: it is read
-  as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes.
+  as `standard_conforming_strings` has it by default and as every literal of Npgsql's assumes (#737, above).
   `UESCAPE` is looked for past comments, as the server does. U+0085, U+2028 and U+2029 in such a quote
   are the same finding with a reason of their own, that the migration does not compile
   (`A_character_that_no_migration_carries_is_refused_for_that_reason`).

@@ -325,7 +325,10 @@ Good to know:
   `x => x.Note == "first line\nsecond line"` on one line, as `E'first line\nsecond line'`.
   PostgreSQL reads it as the same text, and uses the index for a query with the lambda
   (`The_index_serves_the_query_EF_Core_writes_with_the_lambda`). SQL of your own is written the
-  same way. In a few forms that is not possible, such as `N'…'`, and `migrations add` fails
+  same way. A text with a backslash, `x => x.Path == @"c:\temp"`, is `E'c:\\temp'` in the migration.
+  PostgreSQL reads that alike whatever `standard_conforming_strings` is set to
+  (`A_text_with_a_backslash_guards_after_every_way`). In a few forms a line break cannot be
+  written on one line, such as in `N'…'`, and `migrations add` fails
   (`SK4001`). Write the text as `E'…\n…'` yourself there. If an idempotent script of an earlier
   version created an object with such a text, [create it again](docs/check-the-database.md#create-an-object-with-a-text-of-several-lines-again).
 - **A renamed column or table rebuilds the object.** SchemaKit cannot see which columns your SQL

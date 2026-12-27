@@ -1001,35 +1001,35 @@ text String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -1094,35 +1094,35 @@ character varying String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -1187,7 +1187,7 @@ character varying(50) String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   C == 9: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1196,7 +1196,7 @@ character varying(50) String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   member == 9: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1205,7 +1205,7 @@ character varying(50) String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   N != 9: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1214,7 +1214,7 @@ character varying(50) String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
   key C ?? 9: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
@@ -1223,7 +1223,7 @@ character varying(50) String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1290,7 +1290,7 @@ character(5) String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'abcde'
   C == 9: "C" = 'abcdef'
@@ -1299,7 +1299,7 @@ character(5) String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'abcde'
   member == 9: "M" = 'abcdef'
@@ -1308,7 +1308,7 @@ character(5) String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'abcde'
   N != 9: "N" <> 'abcdef'
@@ -1317,7 +1317,7 @@ character(5) String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'abcde'))
   key C ?? 9: (coalesce("C", 'abcdef'))
@@ -1326,7 +1326,7 @@ character(5) String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'abcde') = 'abcde'
   (C ??) == 9: coalesce("C", 'abcdef') = 'abcdef'
@@ -1393,7 +1393,7 @@ name String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   C == 8: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   C == 9: "C" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1402,7 +1402,7 @@ name String
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   member == 8: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   member == 9: "M" = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1411,7 +1411,7 @@ name String
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   N != 8: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   N != 9: "N" <> 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1420,7 +1420,7 @@ name String
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   key C ?? 8: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
   key C ?? 9: (coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'))
@@ -1429,7 +1429,7 @@ name String
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
@@ -1496,35 +1496,35 @@ citext String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
@@ -2325,15 +2325,15 @@ json JsonDocument
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{"a":1}'
   C == 2: "C" = '1'
-  C == 3: "C" = '"it\\u0027s"'
+  C == 3: "C" = E'"it\\\\u0027s"'
   C == 4: "C" = '[1,null]'
   member == 1: "M" = '{"a":1}'
   member == 2: "M" = '1'
-  member == 3: "M" = '"it\\u0027s"'
+  member == 3: "M" = E'"it\\\\u0027s"'
   member == 4: "M" = '[1,null]'
   N != 1: "N" <> '{"a":1}'
   N != 2: "N" <> '1'
-  N != 3: "N" <> '"it\\u0027s"'
+  N != 3: "N" <> E'"it\\\\u0027s"'
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
@@ -2483,15 +2483,15 @@ jsonb JsonDocument
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = '{"a":1}'
   C == 2: "C" = '1'
-  C == 3: "C" = '"it\\u0027s"'
+  C == 3: "C" = E'"it\\\\u0027s"'
   C == 4: "C" = '[1,null]'
   member == 1: "M" = '{"a":1}'
   member == 2: "M" = '1'
-  member == 3: "M" = '"it\\u0027s"'
+  member == 3: "M" = E'"it\\\\u0027s"'
   member == 4: "M" = '[1,null]'
   N != 1: "N" <> '{"a":1}'
   N != 2: "N" <> '1'
-  N != 3: "N" <> '"it\\u0027s"'
+  N != 3: "N" <> E'"it\\\\u0027s"'
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
@@ -4416,13 +4416,13 @@ hstore Dictionary<String, String>
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = HSTORE ''
   C == 2: "C" = HSTORE '"a"=>"1","b"=>"it''s"'
-  C == 3: "C" = HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  C == 3: "C" = HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   member == 1: "M" = HSTORE ''
   member == 2: "M" = HSTORE '"a"=>"1","b"=>"it''s"'
-  member == 3: "M" = HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  member == 3: "M" = HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   N != 1: "N" <> HSTORE ''
   N != 2: "N" <> HSTORE '"a"=>"1","b"=>"it''s"'
-  N != 3: "N" <> HSTORE '"a"=>NULL,"\\"q\\""=>"\\\\"'
+  N != 3: "N" <> HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
@@ -4896,35 +4896,35 @@ note String
   C == 3: "C" = 'ABC'
   C == 4: "C" = 'it''s'
   C == 5: "C" = 'abc '
-  C == 6: "C" = '\\'
+  C == 6: "C" = E'\\\\'
   C == 7: "C" = 'ł'
   member == 1: "M" = ''
   member == 2: "M" = 'abc'
   member == 3: "M" = 'ABC'
   member == 4: "M" = 'it''s'
   member == 5: "M" = 'abc '
-  member == 6: "M" = '\\'
+  member == 6: "M" = E'\\\\'
   member == 7: "M" = 'ł'
   N != 1: "N" <> ''
   N != 2: "N" <> 'abc'
   N != 3: "N" <> 'ABC'
   N != 4: "N" <> 'it''s'
   N != 5: "N" <> 'abc '
-  N != 6: "N" <> '\\'
+  N != 6: "N" <> E'\\\\'
   N != 7: "N" <> 'ł'
   key C ?? 1: (coalesce("C", ''))
   key C ?? 2: (coalesce("C", 'abc'))
   key C ?? 3: (coalesce("C", 'ABC'))
   key C ?? 4: (coalesce("C", 'it''s'))
   key C ?? 5: (coalesce("C", 'abc '))
-  key C ?? 6: (coalesce("C", '\\'))
+  key C ?? 6: (coalesce("C", E'\\\\'))
   key C ?? 7: (coalesce("C", 'ł'))
   (C ??) == 1: coalesce("C", '') = ''
   (C ??) == 2: coalesce("C", 'abc') = 'abc'
   (C ??) == 3: coalesce("C", 'ABC') = 'ABC'
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
-  (C ??) == 6: coalesce("C", '\\') = '\\'
+  (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
