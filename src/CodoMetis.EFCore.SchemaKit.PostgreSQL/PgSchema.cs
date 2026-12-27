@@ -686,7 +686,20 @@ internal static class Indexes
         return [.. include.Select(lambda =>
         {
             ArgumentNullException.ThrowIfNull(lambda, nameof(include));
-            return KeyTarget.Of(lambda, PgSchema.Spelling) is KeyTarget.Column column
+
+            // What the kernel refuses is said here in the words of include: its own say what a key may be
+            // instead, which is no included column (#755).
+            KeyTarget target;
+            try
+            {
+                target = KeyTarget.Of(lambda, PgSchema.Spelling);
+            }
+            catch (NotSupportedException refused)
+            {
+                throw new ArgumentException(Internal.PgStrings.IncludeTakesAProperty(lambda.ToString()), nameof(include), refused);
+            }
+
+            return target is KeyTarget.Column column
                 ? column.Path
                 : throw new ArgumentException(Internal.PgStrings.IncludeTakesAProperty(lambda.ToString()), nameof(include));
         })];

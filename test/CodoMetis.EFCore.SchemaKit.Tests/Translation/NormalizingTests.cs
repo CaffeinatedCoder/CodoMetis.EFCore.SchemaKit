@@ -219,6 +219,10 @@ public sealed class NormalizingTests
         Refused<int>(x => (seven ?? x.Rank)!.Value);
         Refused<object?>(x => (object?)(seven ?? x.Rank));
 
+        // Of a key among several it would not be true that one row is let in, so it is said of the key by itself (#755).
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of((Expression<Func<Parcel, string?>>)(x => name ?? x.Nick), Shipped.Spelling)).Message,
+            "By itself such a key serves no query, and under a unique index it lets one row into the table.");
+
         // Named is the value that ended the ??, and not a null in front of it.
         StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of((Expression<Func<Parcel, string>>)(x => other + (none ?? name ?? x.Nick)), Shipped.Spelling)).Message, "which is \"s\",");
         StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of((Expression<Func<Parcel, long?>>)(x => wide ?? x.Rank), Shipped.Spelling)).Message, "which is 7,");
