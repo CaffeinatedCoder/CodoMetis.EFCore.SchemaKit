@@ -81,6 +81,12 @@ Good to know:
 - **Compare a `bool`, an enum or a date by itself.** `x.Code + "/" + x.Final == "a/True"` does not
   compile, because PostgreSQL writes `true` where C# writes `True`, and the guard would stop nothing.
   Write `x.Code == "a" && x.Final`.
+- **Compare two moments of one column type.** A `timestamp with time zone` beside a `timestamp without
+  time zone` or a `date` fails when your model is built, because PostgreSQL reads the second in the time
+  zone of the session that deletes. Name the zone in SQL instead,
+  `Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")`. Cast a `date` first,
+  `{Day}::timestamp AT TIME ZONE 'UTC'`
+  (`A_guard_over_the_two_answers_by_the_sessions_time_zone_and_the_way_out_does_not`).
 - **A condition can hold a text with a line break.** The migration has it on one line, as
   `E'first line\nsecond line'`, so the guard stops the same rows however you apply the migration
   (`A_text_of_several_lines_guards_after_every_way`).

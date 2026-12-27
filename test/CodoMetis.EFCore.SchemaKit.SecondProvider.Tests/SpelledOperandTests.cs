@@ -76,6 +76,9 @@ public sealed class SpelledOperandTests
             (x => x.Code + (x.Maybe ?? value) == "a", "nvarchar(max), xml"),
             (x => x.Code + (x.Doc ?? x.Code) == "a", "nvarchar(max), xml"),
             (x => x.Code + (x.Maybe ?? x.Code) == "a", "nvarchar(max), null"),
+            // Under a nullable's Value it is the ?? it is without (#754).
+            (x => x.Code + (x.Count ?? (int?)x.Total)!.Value == "a", "nvarchar(max), int"),
+            (x => x.Code + (x.Extra.Pages ?? x.Extra.Pages)!.Value == "a", "nvarchar(max), a member stated int"),
 
             // What has no column's type: a value, a function, SQL written by hand.
             (x => x.Code + value + x.Doc == "a", "nvarchar(max), a value, xml"),

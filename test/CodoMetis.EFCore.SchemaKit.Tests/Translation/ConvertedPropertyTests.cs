@@ -9,21 +9,11 @@ using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
 
-/// <summary>A value object that C# compares by operators of its own, with the text it holds and with that text's length.</summary>
-public sealed record StoredTag(string Value)
-{
-    public static bool operator ==(StoredTag? tag, string? text) => tag?.Value == text;
-    public static bool operator !=(StoredTag? tag, string? text) => !(tag == text);
-    public static bool operator ==(StoredTag? tag, int length) => tag?.Value.Length == length;
-    public static bool operator !=(StoredTag? tag, int length) => !(tag == length);
-}
+/// <summary>A value object that holds a text. What an operator of its own beside another type is, is <c>OwnEqualityTests</c>'.</summary>
+public sealed record StoredTag(string Value);
 
-/// <summary>The same as a struct, compared with a number.</summary>
-public readonly record struct StoredRank(int Value)
-{
-    public static bool operator ==(StoredRank rank, int number) => rank.Value == number;
-    public static bool operator !=(StoredRank rank, int number) => !(rank == number);
-}
+/// <summary>The same as a struct that holds a number.</summary>
+public readonly record struct StoredRank(int Value);
 
 /// <summary>A row whose every property is stored through a converter, but for those that begin with Plain.</summary>
 public sealed class StoredRow
@@ -132,7 +122,7 @@ public sealed class ConvertedPropertyTests
         new StoredTag("A"), new StoredRank(5), KindLevel.Final, KindLevel.One, new byte[] { 65 },
     ];
 
-    /// <summary>Every property beside every value: under object, under an interface, as the number C# compares two of, and by an operator of the value object's own.</summary>
+    /// <summary>Every property beside every value: under object, under an interface, as the number C# compares two of, and by the operator the property's type has.</summary>
     private static IEnumerable<(string Text, Expression<Func<StoredRow, bool>> Lambda)> Conditions()
     {
         var x = Expression.Parameter(typeof(StoredRow), "x");
@@ -160,10 +150,9 @@ public sealed class ConvertedPropertyTests
                 if (type != typeof(char)) yield return Of(Expression.LessThan(Expression.Convert(member, to), other));
             }
 
-            if (type != value.GetType() && Operator("op_Equality") is { } equals && Operator("op_Inequality") is { } differs)
+            if (type == value.GetType() && Operator("op_Equality") is { } equals && Operator("op_Inequality") is { } differs)
             {
-                var lifted = type != property.PropertyType;
-                var other = Expression.Constant(value, lifted ? typeof(Nullable<>).MakeGenericType(value.GetType()) : value.GetType());
+                var other = Expression.Constant(value, property.PropertyType);
                 yield return Of(Expression.Equal(member, other, false, equals));
                 yield return Of(Expression.NotEqual(member, other, false, differs));
             }
@@ -200,14 +189,12 @@ public sealed class ConvertedPropertyTests
         var wrong = answers.Where(answer => !answer.IsRight).ToList();
         Assert.IsEmpty(wrong, $"{wrong.Count} of {answers.Count}:\n" + string.Join("\n", wrong.Take(15)));
 
-        // And nothing is refused that tells one row from another, but for two things: a date beside another
-        // type of date, which no spelling has a literal of and which was refused before, and an operator of
-        // the value object's own over a column that is not the value it compares.
+        // And nothing is refused that tells one row from another, but for a date beside another type of
+        // date, which no spelling has a literal of and which was refused before.
         Assert.IsGreaterThan(500, refused.Count, "Too little is refused to say anything.");
-        string[] known = [nameof(StoredRow.DateAsTicks), nameof(StoredRow.DayAsNumber), nameof(StoredRow.AtAsTicks), nameof(StoredRow.PrefixedTag)];
+        string[] known = [nameof(StoredRow.DateAsTicks), nameof(StoredRow.DayAsNumber), nameof(StoredRow.AtAsTicks)];
         var everyRow = string.Join(",", rows.Select(row => row.Id));
-        var told = refused.Where(answer => answer.Rows.Length > 0 && answer.Rows != everyRow && !known.Any(name => answer.Text.Contains(name, StringComparison.Ordinal))
-                                              && !(answer.Text.StartsWith("(x.Tag ", StringComparison.Ordinal) && answer.Text.Contains("with the Int32", StringComparison.Ordinal))).ToList();
+        var told = refused.Where(answer => answer.Rows.Length > 0 && answer.Rows != everyRow && !known.Any(name => answer.Text.Contains(name, StringComparison.Ordinal))).ToList();
         Assert.IsEmpty(told, $"{told.Count} of {refused.Count}:\n" + string.Join("\n", told.Take(15)));
     }
 

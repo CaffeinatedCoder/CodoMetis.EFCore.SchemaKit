@@ -194,7 +194,7 @@ public sealed class ValueGridLiveTests
         private object? ByCast(int id)
         {
             var value = id <= column.Values.Count ? column.Values[id - 1] : DBNull.Value;
-            using (var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection))
+            using (var command = new NpgsqlCommand($"""INSERT INTO rows ("Id", "C", "P", "M", "N", "Text", "Number", "During") VALUES ({id}, CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@v::text AS {column.Store}), CAST(@r::text AS {column.Store}), 'z', 7, daterange('2026-01-01'::date + {id}, '2026-01-02'::date + {id}))""", connection))
             {
                 command.Parameters.Add(new NpgsqlParameter("v", NpgsqlDbType.Text) { Value = value });
                 command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = value is DBNull ? column.Values[0] : value });

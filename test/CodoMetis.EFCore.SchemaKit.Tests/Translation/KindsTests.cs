@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -91,6 +92,94 @@ public sealed partial class KindsTests
         Assert.IsEmpty(wrong, string.Join("\n", wrong.Take(20)));
 
         Expression Boxed(string name) => Expression.Convert(Expression.Property(row, name), typeof(object));
+    }
+
+    /// <summary>A property of any type a provider maps, for a text to stand beside.</summary>
+    private sealed class Holding<T>
+    {
+        public T Value { get; set; } = default!;
+    }
+
+    /// <summary>
+    /// A text under <c>object</c> beside a property of a type that is none (#636, decided by the maintainer on
+    /// 2026-12-27): PostgreSQL reads <c>'A'</c> as the byte 65 and <c>'127.0.0.1'</c> as the address, and the
+    /// condition was true of a row C# leaves out. Refused where it is written, compared either way round, as
+    /// the fallback of a <c>??</c> in a condition and in a key, and behind one. A text is taken beside a text,
+    /// beside an <c>object</c>, which says nothing, and beside SQL written by hand.
+    /// </summary>
+    [TestMethod]
+    [DataRow(typeof(byte[]), true)]
+    [DataRow(typeof(System.Net.IPAddress), true)]
+    [DataRow(typeof(System.Net.NetworkInformation.PhysicalAddress), true)]
+    [DataRow(typeof(int[]), true)]
+    [DataRow(typeof(string[]), true)]
+    [DataRow(typeof(IList<string>), true)]
+    [DataRow(typeof(Dictionary<string, string>), true)]
+    [DataRow(typeof(System.Collections.BitArray), true)]
+    [DataRow(typeof(System.Numerics.BigInteger), true)]
+    [DataRow(typeof(System.Numerics.BigInteger?), true)]
+    [DataRow(typeof(NpgsqlTypes.NpgsqlRange<int>), true)]
+    [DataRow(typeof(NpgsqlTypes.NpgsqlPoint?), true)]
+    [DataRow(typeof(System.Text.Json.JsonDocument), true)]
+    [DataRow(typeof(StoredTag), true)]
+    [DataRow(typeof(string), false)]
+    [DataRow(typeof(char), false)]
+    [DataRow(typeof(object), false)]
+    public void A_text_under_object_beside_a_type_that_is_no_text_is_refused_where_it_is_written(Type type, bool isRefused)
+    {
+        var x = Expression.Parameter(typeof(Holding<>).MakeGenericType(type), "x");
+        var column = Expression.Convert(Expression.Property(x, "Value"), typeof(object));
+        foreach (var value in new object[] { "A", 'A' })
+        {
+            var text = Expression.Constant(value, typeof(object));
+            foreach (var body in new Expression[]
+                     {
+                         Expression.Equal(column, text), Expression.NotEqual(text, column), Expression.Equal(Expression.Coalesce(column, text), text), Expression.Equal(Expression.Coalesce(column, column), text),
+                         Expression.Equal(Expression.Coalesce(column, Expression.Constant(null)), text), Expression.Coalesce(column, text),
+                     })
+            {
+                var lambda = Expression.Lambda(body, x);
+                var refused = RefusalOf(() => _ = UnboundLambda.Of(lambda, Shipped.Spelling, body.Type == typeof(bool)));
+                Assert.AreEqual(isRefused, refused is not null, $"{lambda} over {type}: {refused}");
+                if (isRefused) StringAssert.Contains(refused, "puts the text \"A\" beside a ", lambda.ToString());
+            }
+        }
+
+        // A null is of every type, and SQL written by hand is the consumer's own word.
+        Assert.IsNull(RefusalOf(() => _ = UnboundLambda.Of(Expression.Lambda(Expression.Equal(column, Expression.Constant(null)), x), Shipped.Spelling, isPredicate: true)));
+        var byHand = Expression.Convert(Expression.Call(typeof(CodoMetis.EFCore.SchemaKit.Sql), nameof(CodoMetis.EFCore.SchemaKit.Sql.Raw), [typeof(string)], Expression.Constant("'A'")), typeof(object));
+        Assert.IsNull(RefusalOf(() => _ = UnboundLambda.Of(Expression.Lambda(Expression.Equal(column, byHand), x), Shipped.Spelling, isPredicate: true)));
+
+        static string? RefusalOf(Action asked)
+        {
+            try
+            {
+                asked();
+                return null;
+            }
+            catch (NotSupportedException refused)
+            {
+                return refused.Message;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A <c>??</c> with a text among its operands is a text whatever C# makes of the whole, an interface or an
+    /// <c>object</c>, and is taken as it was; and so is SQL written by hand, whatever its type says.
+    /// </summary>
+    [TestMethod]
+    public void A_text_behind_an_interface_is_a_text()
+    {
+        (Expression<Func<KindRow, bool>> Lambda, string Bound)[] rows =
+        [
+            (x => ((IEnumerable<char>?)x.NStr ?? x.Str) == (IEnumerable<char>)"a", "coalesce({NStr}, {Str}) = 'a'"),
+            (x => ((IComparable?)x.NStr ?? x.Str) == (IComparable)"a", "coalesce({NStr}, {Str}) = 'a'"),
+            (x => ((object?)x.NStr ?? x.Bytes) == (object)"A", "coalesce({NStr}, {Bytes}) = 'A'"),
+            (x => (object)CodoMetis.EFCore.SchemaKit.Sql.Raw<byte[]>("{Bytes}") == (object)"A", "({Bytes}) = 'A'"),
+            (x => (object)(int)CodoMetis.EFCore.SchemaKit.Sql.Raw<char>("{Chr}") == (object)"A", "({Chr}) = 'A'"),
+        ];
+        foreach (var (lambda, bound) in rows) Assert.AreEqual(bound, LambdaTranslator.Predicate(lambda, Shipped.Spelling).Replace("\uFDD0", "").Replace("\uFDD1", ""), lambda.ToString());
     }
 
     [TestMethod]

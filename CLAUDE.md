@@ -1599,7 +1599,9 @@ what is still missing: `[SchemaFunction]`).
 - **A value beside a column is written as a value of the column's type, on every route** (#690, #697, #701, decided
   by the maintainer on 2026-12-26, rule 2 of #691). `SqlSpelling.ColumnLiteral` has the last word on the
   mapping's literal and on the spelling's own: beside a member (`BesideTheColumn`), in a `??` and beside one, where
-  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A
+  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A `??` is looked
+  for with `Conversions.Peel`, under a nullable's `Value` too, by it, `ColumnOf`, `StoreType` and `MemberStoreType`: with
+  `Unconverted` every rule about a column was passed by `(x.A ?? x.B)!.Value == 0.1` (#754). A
   spelling that says nothing keeps its text, which `ColumnLiteralTests` of the second provider holds. It is not asked inside a
   concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518). `ColumnLiteralRouteTests` holds that, the
   finite `float`, the `char` and the check of the value's C# type.
@@ -1754,26 +1756,48 @@ what is still missing: `[SchemaFunction]`).
   a number that is one alone: 0.1 and 1e300 came out as `0.1f` and as an infinity, which a plain `float`
   column was compared with too. A converter that keeps every value and a stored member are as they were
   (`StoresAsIs`), but for an integer stored as a floating-point number, whose value is refused where it is
-  too large for the property. **An operator of a value object's own, `x.Tag == "a"`, is judged by asking and
-  not by reading** (`ObjectEqualTo`): the converter makes the object of the value, has to store that very
-  value for it, and the operator has to call the two equal. The converter's expression was read at first, and
-  the review of the pull request found `x.Rank == 5` over a `ushort` refused on Npgsql, which puts a widening
-  around the member; a converter that calls a method has no member to read at all (#248). The question is
-  about the lambda's one value: an operator that calls more objects equal passes (#649). A text that says a value
-  of the stored type, a `Guid`'s or a number's, is asked as that value and written by the mapping, as the object
-  is (#648): SQLite holds a `Guid` in capitals. It is read in the invariant culture and for a list of types alone,
-  never by a type's own converter: a date's text depends on the zone, and `5.0` and `5` are one number to a
-  database. A finite `float` in a column of floats is the spelling's to write whatever put it there (#127, #664,
-  `FloatOf`). **What the consumer's code throws there is the reason of the refusal**
-  (#648, `OwnCodeThrew`): a constructor, the operator, a static initializer or a converter that converts one way
-  runs while the model is built, which it did not before #626, and the exception is the refusal's inner one.
-  Until then the value was called none of the type's, and nothing said why. A NaN is not
-  asked, being equal to nothing. `OwnEqualityTests` has each on the three providers. **The converter may be
+  too large for the property. A finite `float` in a column of floats is the spelling's to write whatever put
+  it there (#127, #664, `FloatOf`). **The converter may be
   the provider's** (`StatesAConverter`), SQL Server's of a `char`, and the message says so.
   `ConvertedPropertyTests` is the guard: 32 properties beside 69 values, each condition
   that is taken held to C#'s rows on SQLite and on PostgreSQL, and what is refused to be one that tells no
   row from another. A new kind of property, converter or value is one line there. Nothing of it is the
   analyzer's: only the model knows a converter, and without one the same comparison is right.
+- **A value object's own `==` beside a value of another type is refused at the call, `SK2006`** (#649,
+  `RequireAnObjectOfItsOwn`, `Conversions.IsOwnOperator`, decided by the maintainer on 2026-12-27). What such an operator calls equal
+  only its code says, one value cannot show it, and EF Core has no query for it, but for a `BigInteger` beside a `long` property, where the operator is
+  the value's type's and the message does not say so. Until then it was run once,
+  for the lambda's one value, and one that passes over case passed. Nothing runs the consumer's code any
+  more, and nothing reads a text as a value of the stored type (#648). It is told by the operator's parameter, which takes
+  the property as it is, so a conversion ahead of an operator keeps its own refusal; by `==` and `!=` alone, since
+  an order through a converter is refused with a way out of its own. Taken: an object of the type, also one C#
+  makes by the type's conversion, a null, which is a null test, and a `BigInteger` beside a `long`, whose
+  operator is exact and which the query has (`A_BigInteger_beside_a_long_is_the_number`). `OwnEqualityTests` has the shapes on the three
+  providers.
+- **A text under `object` beside a type that is no text is refused at the call, `SK2001`** (#636,
+  `RequireNoTextBesideAnotherType`, decided the same day). `Conversions.Kind` says nothing of a `byte[]`, an address, an array or an
+  enum, so the two were not judged, and PostgreSQL reads the literal as the column's type. Every type without a
+  kind but `object` itself, compared or in a `??`, behind a `??` too, unless one of its operands is a text: C# may make an interface of
+  two texts, `((IEnumerable<char>)x.Nick ?? x.Code) == "a"`, which is right and has a query
+  (`A_text_behind_an_interface_is_a_text`). EF Core has a query for some of what is refused, a `BigInteger`, a `JsonDocument`, an address, a
+  `byte[]` where the text alone is cast, and it finds the rows the database does where C# finds none; they stay refused. A number there is the
+  server's to reject (42883), and so are two columns. `KindsTests` has the types, and `KindsFamily` the places over a `byte[]`.
+- **Two columns PostgreSQL compares by the session's time zone are refused by the model** (#731,
+  `SqlSpelling.WhyNotCompared`, decided the same day). Only the store types say it, so the provider's spelling is asked, with the two
+  sides of a comparison and each two operands of a `??`, in a condition and in a key, where both read the
+  entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
+  filter takes no two columns. PostgreSQL's
+  answers for a `timestamp with time zone` beside one without and beside a `date` (#742, decided by the maintainer the same day), by any
+  name of the types, a member of a document by its stated type, a `DateOnly` under `object` too. A `??` over several store types, two
+  names of one among them, has none of its own and is asked about as its first column, whose type EF Core gives the whole; its
+  operands were asked about beside each other before. EF Core's query is the oracle of the first pair: it has none, without
+  Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
+  of #715 the pair would be a point on the page; it is refused since a guard lets rows through and who deletes decides which, and its
+  message does not say that there is no query. The two grids hold both statements
+  (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
+  `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
+  makes a `timestamp with time zone` of it first, by the session's. A null test of a `??` of the two is written over each and is taken, `== null`,
+  and `HasValue` over it is refused.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
@@ -2015,7 +2039,7 @@ what is still missing: `[SchemaFunction]`).
   and the sweeps saw none: EF Core's query has the same literal. The axes are data: the store types
   of `TakenGrid` under each C# type the provider maps to them, which is read from its mapping source
   (`Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason`), the values of each type,
-  and the places: compared, through a value object's member, behind a `??`, and joined to a text, a
+  and the places: compared, through a value object's member, behind a `??`, beside a `??` of two columns, which is under a nullable's `Value` (#754), and joined to a text, a
   literal and a number. Each cell is created by the migration's statement over rows that hold the
   values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
   is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one
@@ -2429,6 +2453,10 @@ refusal stays, for a compiler that runs no analyzer.
   refuse where the lambda is written, and the agreement test holds those rows apart on purpose
   (`A_null_handed_to_a_method_is_reported_exactly_when_the_code_decides_it_and_the_translator_refuses_it`).
   The translator's own refusal, under no role.
+- **A type's own `==` beside another type is `SK2006`, and a text under `object` beside a type that is
+  none `SK2001`** (#649, #636), each under a descriptor of its own, as the three of `SK2001` had. A value that can
+  be null may be a null test and is the translator's
+  (`An_own_operator_and_a_text_beside_another_type_are_reported_exactly_when_the_factory_refuses_them`).
 - **A property that can be null is `SK2017` too, and the text of a value is `SK2018`** (#550, #518):
   `Nullability` is the translator's `CanBeNull` and `Learned` over operations, by what the C#
   types say, and `Texts` its `TextCheck`, in a condition alone. Held row by row, in each shape

@@ -20,13 +20,14 @@ public interface ITagged
     string Tag { get; }
 }
 
-/// <summary>A row with a property for each lambda a declaration does not take.</summary>
+/// <summary>Compared with a text by an operator of its own, which passes over case.</summary>
 public sealed record Stamp(string Value)
 {
-    public static bool operator ==(Stamp? a, string? b) => throw new TimeoutException("No key yet.");
+    public static bool operator ==(Stamp? a, string? b) => string.Equals(a?.Value, b, StringComparison.OrdinalIgnoreCase);
     public static bool operator !=(Stamp? a, string? b) => !(a == b);
 }
 
+/// <summary>A row with a property for each lambda a declaration does not take.</summary>
 public sealed class Ware : ITagged
 {
     public int Id { get; set; }
@@ -52,8 +53,9 @@ public sealed class Ware : ITagged
     /// <summary>Stored as text, as <see cref="Size" /> is.</summary>
     public int Spare { get; set; }
 
-    /// <summary>Whose own operator throws.</summary>
     public Stamp Stamp { get; set; } = new("");
+
+    public byte[] Bytes { get; set; } = [];
 
     /// <summary>In a column with two decimal places.</summary>
     public int Cents { get; set; }
@@ -162,8 +164,8 @@ public sealed class WaysOutTests
         Condition("NoValueOfTheConverted", "or write the comparison of what is stored as SQL with the property's path",
             x => (object)x.Size == (object)5000000000L, x => Sql.Raw<bool>("{Size} = '5000000000'"), "\"Size\" = '5000000000'"),
 
-        Condition("OwnCodeThrew", "Compare the property with a value of its own type", x => x.Stamp == "a", x => x.Stamp == new Stamp("a"), "\"Stamp\" = 'a'"),
-        Condition("OwnCodeThrew", "or write the comparison of what is stored as SQL with the property's path",
+        Condition("OwnOperatorBesideAnotherType", "Compare the property with a value of its own type (x.Stamp == new Stamp(…))", x => x.Stamp == "a", x => x.Stamp == new Stamp("a"), "\"Stamp\" = 'a'"),
+        Condition("OwnOperatorBesideAnotherType", "or write the comparison of what is stored as SQL with the property's path",
             x => x.Stamp == "a", x => Sql.Raw<bool>("{Stamp} = 'a'"), "\"Stamp\" = 'a'"),
 
         Condition("ConvertedInsideAnExpression", "Compare the property by itself, with a value", x => (x.Extra ?? x.A) == x.A, x => x.Extra == 7, "\"Extra\" = '7'"),
@@ -216,6 +218,10 @@ public sealed class WaysOutTests
         Condition("CodeOfAChar", AsSql, x => x.S + (int)x.C == "a65", x => x.S + Sql.Raw<string>("ascii({C})::text") == "a65", "(\"S\" || coalesce((ascii(\"C\")::text), '')) = 'a65'"),
         Condition("TwoKindsUnderObject", "Compare the property with, or give the ??, a value of its own type (x.Code == \"5\")", x => x.S == (object)5, x => x.S == "5", "\"S\" = '5'"),
         Condition("TwoKindsUnderObject", AsSql, x => x.S == (object)x.A, x => Sql.Raw<bool>("{S} = {A}::text"), "\"S\" = \"A\"::text"),
+        Condition("TextBesideAnotherType", "Compare the property with a value of its own type", x => (object)x.Bytes == (object)"A", x => x.Bytes == new byte[] { 65 }, "\"Bytes\" = BYTEA E'\\\\x41'"),
+        // Of a ?? the property is compared too: nothing writes a fallback of the type.
+        Condition("TextBesideAnotherType", "Compare the property with a value of its own type;", x => ((object)x.Bytes ?? "A") == (object)"A", x => x.Bytes == new byte[] { 65 }, "\"Bytes\" = BYTEA E'\\\\x41'"),
+        Condition("TextBesideAnotherType", AsSql, x => ((object)x.Bytes ?? "A") == (object)"A", x => Sql.Raw<bool>("coalesce({Bytes}, 'A') = 'A'"), "coalesce(\"Bytes\", 'A') = 'A'"),
         Condition("NumberMadeAnother", "Compare the property with a value of its own type (x.Count == 65)", x => (object)x.A == (object)65.5m, x => x.A == 65, "\"A\" = 65"),
         Condition("NumberMadeAnother", AsSql, x => (object)x.A == (object)65.5m, x => Sql.Raw<bool>("{A} = 65.5"), "\"A\" = 65.5"),
         Condition("NotFiniteBesideAnInteger", "Give the ?? a number (x.Count ?? 0.5)", x => (x.N ?? double.NaN) > 1, x => (x.N ?? 0.5) > 1, "coalesce(\"N\", 0.5) > 1"),

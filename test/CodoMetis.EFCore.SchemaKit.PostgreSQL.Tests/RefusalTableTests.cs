@@ -341,6 +341,7 @@ public sealed class RefusalTableTests
         ]),
         ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (CutValueTests, NumericLiteralTests and TimeOfDayLiteralTests).",
             ["NoTimeOfDay", "TimeOfAnotherDay", "ColumnCuts", "NoAmountOfMoney", "EqualByTheirArea", "EqualByTheNumberOfPoints", "NoNumeric", "CutByNumeric", "TwoNumbers"]),
+        ("The same of two columns: a snapshot that holds the text is read both ways (ComparedMomentsTests).", ["ReadInTheSessionsTimeZone", "MidnightInTheSessionsTimeZone"]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).",
         [
             "ElementNeedsOneTarget", "KeyNeedsOneTarget", "StoredSchemaWithoutAName", "UnknownBuffering", "UnknownNullOrder", "UnknownKind", "UnknownDeferral",
