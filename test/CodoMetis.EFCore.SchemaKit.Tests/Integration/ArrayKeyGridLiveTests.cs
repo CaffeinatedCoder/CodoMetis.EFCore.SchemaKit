@@ -116,6 +116,8 @@ public sealed class ArrayKeyGridLiveTests
             .. typeof(Crate).GetProperties().Where(p => p.Name is not ("Id" or "Doc")).Select(p => (p.Name, Of(p.Name))),
             .. typeof(CrateDoc).GetProperties().Select(p => (p.Name, Of($"Doc.{p.Name}"))),
             ("a", Expression.Constant("a")), ("7", Expression.Constant(7)),
+            // Cast by hand, which the query writes as a cast to text (#537).
+            ("(object)B", Expression.Convert(Of("B"), typeof(object))), ("(object)X", Expression.Convert(Of("X"), typeof(object))),
         ];
     }
 
@@ -132,6 +134,20 @@ public sealed class ArrayKeyGridLiveTests
 
         static Expression Plus(Expression left, Expression right) => Expression.Add(AnObject(left), AnObject(right), Concat);
         static Expression AnObject(Expression operand) => operand.Type.IsValueType ? Expression.Convert(operand, typeof(object)) : operand;
+    }
+
+    /// <summary>
+    /// What the server rejects for its types (42883, 22P02) though EF Core's query runs, by name. None was taken without the rule of #727 either: a
+    /// number behind an array that stands behind a text, which the query casts to one; what the lambda casts to <c>object</c> by hand beside a
+    /// <c>jsonb</c>, a literal or an array, where the package leaves the cast out (#757); and a member stated <c>json</c> beside a number (#747).
+    /// </summary>
+    private static bool IsRejectedAsBefore(List<string> names)
+    {
+        return names is ["T" or "NT" or "Ci" or "Plain", "Tags", var behind] && IsCastByTheQuery(behind)
+               || names is ["(object)B", "B" or "(object)B" or "a", ..] or ["B" or "Jd" or "a", "(object)B", ..] or ["Tags", "(object)B" or "(object)X", ..]
+               || names is ["Json", var second, ..] && IsCastByTheQuery(second) || names is [var first, "Json", ..] && IsCastByTheQuery(first);
+
+        static bool IsCastByTheQuery(string name) => name is "I" or "M" or "G" or "O" or "Je" or "El" or "7" or "(object)B" or "(object)X";
     }
 
     [TestMethod]
@@ -154,12 +170,13 @@ public sealed class ArrayKeyGridLiveTests
             connection.Open();
             connection.Execute(Table);
 
-            // The type and the values, or null where the server takes no index over it.
-            string? Holds(string? sql)
+            // The type and the values, or null and the server's code where it takes no index over it.
+            string? Holds(string? sql, out string? code)
             {
+                code = null;
                 if (sql is null) return null;
                 try { connection.Execute($"BEGIN; CREATE INDEX ix ON crates (({sql})); ROLLBACK"); }
-                catch (PostgresException) { connection.Execute("ROLLBACK"); return null; }
+                catch (PostgresException rejected) { connection.Execute("ROLLBACK"); code = rejected.SqlState; return null; }
                 return string.Join("|", connection.Column($"SELECT concat(pg_typeof({sql}), ' ', ({sql})::text) FROM crates ORDER BY \"Id\""));
             }
 
@@ -176,35 +193,41 @@ public sealed class ArrayKeyGridLiveTests
                          .Concat(from a in operands from b in operands from c in behind select new[] { a, b, c, tags });
 
             List<string> wrong = [];
-            var (asked, asTheQuery, withoutACast, rejected) = (0, 0, 0, 0);
+            var (asked, asTheQuery, withoutACast, rejected, textOfAnArray) = (0, 0, 0, 0, 0);
+            Dictionary<string, string> asBefore = [];
             foreach (var parts in chains)
             {
                 if (Joined(parts) is not { } joined) continue;
 
                 asked++;
                 var (key, query) = (Written(joined, PgSchema.Spelling), JoinedKeys.InTheQuery(context, Expression.Lambda<Func<Crate, string>>(joined, X)));
-                var (holds, inTheQuery) = (Holds(key), Holds(query));
+                var (holds, inTheQuery) = (Holds(key, out var code), Holds(query, out _));
 
                 if (holds is null)
                 {
                     rejected++;
-                    // No index holds the text of an array (42P17): the package writes one that can be null as a text, and one of the first two (#705).
-                    // A member stated json gets no cast beside a number, with an array or without one, since its operand tells no store type (#747).
-                    if (inTheQuery is not null && !parts.Take(2).Any(arrays.Contains) && !parts.Any(part => part.Name is "NTags") && !parts.Take(2).Any(part => part.Name is "Json"))
-                        wrong.Add($"{joined}: {key} is rejected, and the query has {query}, {inTheQuery}");
+                    if (inTheQuery is null) continue;
+
+                    var names = parts.Select(part => part.Name).ToList();
+                    // No index holds the text of an array: the package writes one that can be null as a text, and one of the first two (#705).
+                    if (code is "42P17") textOfAnArray++;
+                    else if (IsRejectedAsBefore(names)) asBefore[string.Join("+", names)] = code!;
+                    else wrong.Add($"{string.Join("+", parts.Select(part => part.Name))} {code}: {key} is rejected, and the query has {query}, {inTheQuery}");
                 }
                 else if (holds == inTheQuery) asTheQuery++;
                 // No cast made these, and an index over one is the array its operands say: #746.
-                else if (Holds(Written(joined, uncast)) is not null) withoutACast++;
+                else if (Holds(Written(joined, uncast), out _) is not null) withoutACast++;
                 // A JsonElement is cast beside a literal as the query casts it beside a column (#705).
                 else if (parts.Any(part => part.Name is "a") && parts.Any(part => part.Name is "Je" or "El")) asTheQuery++;
                 else wrong.Add($"{joined}: {key} is {holds} by a cast alone, and the query is {(query is null ? "none" : $"{query}, {inTheQuery ?? "rejected"}")}");
             }
 
             Assert.IsEmpty(wrong, $"{wrong.Count} of {asked}:\n{string.Join("\n", wrong.Take(60))}");
+            // Each is on the list for a reason of its own, and goes off it when the server takes it.
+            Assert.HasCount(86, asBefore, string.Join("; ", asBefore.Select(chain => $"{chain.Key} {chain.Value}")));
             Assert.IsGreaterThan(9000, asked);
             Assert.IsGreaterThan(1000, asTheQuery);
-            Console.WriteLine($"{asked} asked, {asTheQuery} as the query, {withoutACast} taken without a cast too, {rejected} rejected");
+            Console.WriteLine($"{asked} asked, {asTheQuery} as the query, {withoutACast} taken without a cast too, {rejected} rejected, {textOfAnArray} of them an array's text");
         }
         finally
         {

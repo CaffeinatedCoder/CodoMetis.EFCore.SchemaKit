@@ -283,11 +283,12 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         var (first, second) = (operands[0], operands[1]);
         // One right behind what is no string is a text itself (#705), and rejected.
         return operands.Skip(IsAStringToCSharp(first) ? 1 : 2).Any(operand => OwnTypeOf(operand) is AnArray)
-               && !(IsCastByTheQuery(second) && !IsAnLtree(first) && OwnTypeOf(first) is not (AnArray or "hstore")
-                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) && !IsAnLtree(second) || (second.StoreType ?? second.MemberStoreType)?.Contains('(') is true)
+               && !(IsCastByTheQuery(second) && !IsAnLtree(first) && OwnTypeOf(first) is not "hstore"
+                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) || (second.StoreType ?? second.MemberStoreType)?.Contains('(') is true)
                     || IsJoinedByTheServer());
 
-        static bool IsCastByTheQuery(SpelledOperand operand) => !IsAStringToCSharp(operand) && operand.Type.IsValueType;
+        // A string the lambda casts to object by hand has the cast of the query as well: "Json" || "Doc"::text.
+        static bool IsCastByTheQuery(SpelledOperand operand) => operand.Type == typeof(object) || !IsAStringToCSharp(operand) && operand.Type.IsValueType;
 
         static bool IsAnLtree(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree");
 

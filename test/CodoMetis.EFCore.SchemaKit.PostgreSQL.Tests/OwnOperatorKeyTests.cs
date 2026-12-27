@@ -153,6 +153,8 @@ public sealed class OwnOperatorKeyTests
             (x => x.Doc + x.Data + x.Tags, "(\"Doc\" || \"Data\") || \"Tags\""),
             (x => x.Papers.Data + x.Doc + x.Tags, "((decode(\"Papers\" ->> 'Data', 'base64')) || \"Doc\") || \"Tags\""),
             (x => x.Data + x.Doc + x.Code + x.Tags, "((\"Data\" || \"Doc\") || \"Code\") || \"Tags\""),
+            (x => x.Data + (x.Data + x.Doc) + x.Tags, "((\"Data\" || \"Data\") || \"Doc\") || \"Tags\""),
+            (x => x.Total + (x.Bits + x.Code) + x.Tags, "((\"Total\" || \"Bits\") || \"Code\") || \"Tags\""),
             // Two operands, a number in front of what the query makes its type of, and one that can be null.
             (x => x.Doc + x.Tags, "\"Doc\" || \"Tags\""),
             (x => x.Path + x.Total + x.Tags, "(\"Path\" || \"Total\") || \"Tags\""),
@@ -174,6 +176,10 @@ public sealed class OwnOperatorKeyTests
             (x => x.Data + (x.Total + x.Code) + x.Tags, "((\"Data\"::text || \"Total\") || \"Code\") || \"Tags\""),
             (x => x.Body + x.Doc + x.Tags, "(\"Body\"::text || \"Doc\") || \"Tags\""),
             (x => x.Data + (x.Data + x.Code) + x.Tags, "((\"Data\"::text || \"Data\") || \"Code\") || \"Tags\""),
+            (x => x.Bits + (x.Four + x.Code) + x.Tags, "((\"Bits\"::text || \"Four\") || \"Code\") || \"Tags\""),
+            // Bits of a stated length, and a string the lambda casts to object by hand.
+            (x => x.Total + (x.Four + x.Code) + x.Tags, "((\"Total\"::text || \"Four\") || \"Code\") || \"Tags\""),
+            (x => x.Page + (object)x.Doc + x.Tags, "(\"Page\"::text || \"Doc\") || \"Tags\""),
             (x => x.Code + x.Tags, "\"Code\" || \"Tags\""));
 
         using var context = new SatchelContext(_ => []);
@@ -181,6 +187,7 @@ public sealed class OwnOperatorKeyTests
                  {
                      (x => x.Total + x.Doc + x.Tags, "s.\"Total\"::text || s.\"Doc\" || s.\"Tags\""), (x => x.Doc + x.Total + x.Tags, "s.\"Doc\" || s.\"Total\"::text || s.\"Tags\""),
                      (x => x.Data + (x.Total + x.Code) + x.Tags, "s.\"Data\" || s.\"Total\"::text || s.\"Code\" || s.\"Tags\""), (x => x.Code + x.Tags, "s.\"Code\" || s.\"Tags\""),
+                     (x => x.Total + (x.Four + x.Code) + x.Tags, "s.\"Total\"::text || s.\"Four\" || s.\"Code\" || s.\"Tags\""), (x => x.Page + (object)x.Doc + x.Tags, "s.\"Page\" || s.\"Doc\"::text || s.\"Tags\""),
                  })
             StringAssert.EndsWith(context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString(), "ORDER BY " + query);
     }
