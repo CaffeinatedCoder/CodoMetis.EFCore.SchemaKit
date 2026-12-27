@@ -29,6 +29,9 @@ public sealed class Errand
     public DateTime Day { get; set; }
     public DateTime? Moved { get; set; }
     public DateTime? Later { get; set; }
+    public DateTime? MovedShort { get; set; }
+    public DateTime? MovedCoarse { get; set; }
+    public DateTime? MovedDay { get; set; }
     public ErrandDoc Doc { get; set; } = new();
 }
 
@@ -53,6 +56,9 @@ public sealed class ComparedMomentsTests
         errands.Property(x => x.Coarse).HasColumnType("timestamp(0) without time zone");
         errands.Property(x => x.Day).HasColumnType("date");
         errands.Property(x => x.Moved).HasColumnType("timestamp without time zone");
+        errands.Property(x => x.MovedShort).HasColumnType("timestamp");
+        errands.Property(x => x.MovedCoarse).HasColumnType("timestamp(0)");
+        errands.Property(x => x.MovedDay).HasColumnType("date");
         errands.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Local).HasColumnType("timestamp without time zone"); });
     });
 
@@ -132,6 +138,8 @@ public sealed class ComparedMomentsTests
             (Guard(x => !(x.Due > x.Closed)), "{Closed}", "{Due}"), (Guard(x => x.Id > 1 || x.Closed != x.Due), "{Closed}", "{Due}"),
             (Guard(x => (x.Moved ?? x.Due) == x.Due), "{Moved}", "{Due}"), (Guard(x => (x.Moved ?? x.Later ?? x.Closed) == x.Closed), "{Moved}", "{Later}"),
             (Guard(x => (x.Moved ?? x.Closed) == x.Due), "coalesce({Moved}, {Closed})", "{Due}"), (Guard(x => (object)x.Offset == (object)x.Closed), "{Closed}", "{Offset}"),
+            // Behind another ??, by its first column.
+            (Guard(x => ((object)(x.MovedShort ?? x.Closed) ?? x.Due) == (object)x.Due), "{MovedShort}", "{Due}"),
             (Guard(x => x.Doc.Zoned > x.Closed), "{Closed}", "{Doc.Zoned}"), (Guard(x => x.Doc.Local < x.Due), "{Doc.Local}", "{Due}"), (Guard(x => x.Doc.Local < x.Doc.Zoned), "{Doc.Local}", "{Doc.Zoned}"),
             (With(pg => pg.BTree(x => x.Moved ?? x.Due, name: "ix")), "{Moved}", "{Due}"), (With(pg => pg.BTree(x => x.Id, where: x => x.Due > x.Closed, name: "ix")), "{Closed}", "{Due}"),
         ];
@@ -143,6 +151,48 @@ public sealed class ComparedMomentsTests
             StringAssert.Contains(refused, $"{without} AT TIME ZONE 'UTC'");
             StringAssert.Contains(refused, "' on Errand puts two columns beside each other");
         }
+    }
+
+    /// <summary>
+    /// A <c>??</c> of every two columns, by itself and beside every column on either side: refused exactly where EF
+    /// Core has no query. One over two names of one type, or over two types, has no store type of its own and
+    /// was passed over. To EF Core it is its first column, so a <c>date</c> in front of a <c>timestamp</c> has a query.
+    /// </summary>
+    [TestMethod]
+    public void A_coalesce_of_two_columns_is_refused_exactly_where_EF_Core_has_no_query()
+    {
+        string[] first = [nameof(Errand.Moved), nameof(Errand.MovedShort), nameof(Errand.MovedCoarse), nameof(Errand.MovedDay), nameof(Errand.Later)];
+        string[] names = [.. first, nameof(Errand.Due), nameof(Errand.Alias), nameof(Errand.Closed), nameof(Errand.Short), nameof(Errand.Day)];
+        var x = Expression.Parameter(typeof(Errand), "x");
+        using var bare = Leaving.Context(Npgsql, Tables);
+        List<string> wrong = [];
+        var refusals = 0;
+        foreach (var one in first)
+        foreach (var other in names.Where(name => name != one))
+        foreach (var beside in names)
+        foreach (var isLeft in new[] { true, false })
+        {
+            var chain = Expression.Coalesce(Expression.Property(x, one), Column(other));
+            var lambda = Expression.Lambda<Func<Errand, bool>>(isLeft ? Expression.GreaterThan(chain, Column(beside)) : Expression.Equal(Column(beside), chain), x);
+            var refused = RefusalOf(Guard(lambda))?.Contains(Reason, StringComparison.Ordinal) ?? false;
+            var hasNoQuery = false;
+            try
+            {
+                _ = bare.Set<Errand>().Where(lambda).ToQueryString();
+            }
+            catch (NotSupportedException)
+            {
+                hasNoQuery = true;
+            }
+
+            if (refused) refusals++;
+            if (hasNoQuery != refused) wrong.Add($"{lambda}: {(hasNoQuery ? "no query" : "a query")}, and {(refused ? "refused" : "taken")}");
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} wrong, {refusals} refused:\n" + string.Join("\n", wrong.Take(40)));
+        Assert.AreEqual(428, refusals);
+
+        Expression Column(string name) => Expression.Property(x, name) is var column && column.Type == typeof(DateTime?) ? column : Expression.Convert(column, typeof(DateTime?));
     }
 
     /// <summary>What stays taken: two of one type, a value, a null test, a date, and SQL written by hand on one side, which nobody judges.</summary>

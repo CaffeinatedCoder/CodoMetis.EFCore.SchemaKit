@@ -211,8 +211,10 @@ public sealed class WaysOutTests
         Condition("CodeOfAChar", AsSql, x => x.S + (int)x.C == "a65", x => x.S + Sql.Raw<string>("ascii({C})::text") == "a65", "(\"S\" || coalesce((ascii(\"C\")::text), '')) = 'a65'"),
         Condition("TwoKindsUnderObject", "Compare the property with, or give the ??, a value of its own type (x.Code == \"5\")", x => x.S == (object)5, x => x.S == "5", "\"S\" = '5'"),
         Condition("TwoKindsUnderObject", AsSql, x => x.S == (object)x.A, x => Sql.Raw<bool>("{S} = {A}::text"), "\"S\" = \"A\"::text"),
-        Condition("TextBesideAnotherType", "Compare the property with, or give the ??, a value of its own type", x => (object)x.Bytes == (object)"A", x => x.Bytes == new byte[] { 65 }, "\"Bytes\" = BYTEA E'\\\\x41'"),
-        Condition("TextBesideAnotherType", AsSql, x => (object)x.Bytes == (object)"A", x => Sql.Raw<bool>("{Bytes} = 'A'"), "\"Bytes\" = 'A'"),
+        Condition("TextBesideAnotherType", "Compare the property with a value of its own type", x => (object)x.Bytes == (object)"A", x => x.Bytes == new byte[] { 65 }, "\"Bytes\" = BYTEA E'\\\\x41'"),
+        // Of a ?? the property is compared too: nothing writes a fallback of the type.
+        Condition("TextBesideAnotherType", "Compare the property with a value of its own type;", x => ((object)x.Bytes ?? "A") == (object)"A", x => x.Bytes == new byte[] { 65 }, "\"Bytes\" = BYTEA E'\\\\x41'"),
+        Condition("TextBesideAnotherType", AsSql, x => ((object)x.Bytes ?? "A") == (object)"A", x => Sql.Raw<bool>("coalesce({Bytes}, 'A') = 'A'"), "coalesce(\"Bytes\", 'A') = 'A'"),
         Condition("NumberMadeAnother", "Compare the property with a value of its own type (x.Count == 65)", x => (object)x.A == (object)65.5m, x => x.A == 65, "\"A\" = 65"),
         Condition("NumberMadeAnother", AsSql, x => (object)x.A == (object)65.5m, x => Sql.Raw<bool>("{A} = 65.5"), "\"A\" = 65.5"),
         Condition("NotFiniteBesideAnInteger", "Give the ?? a number (x.Count ?? 0.5)", x => (x.N ?? double.NaN) > 1, x => (x.N ?? 0.5) > 1, "coalesce(\"N\", 0.5) > 1"),

@@ -104,6 +104,14 @@ internal static class KindsFamily
             yield return $"({text} ?? {bytes}) == {text}";
         }
 
+        // A text column behind an interface, which is a text all the same.
+        foreach (var side in new[] { "((System.Collections.Generic.IEnumerable<char>?)x.NStr ?? x.Str)", "((IComparable?)x.NStr ?? x.Str)" })
+        foreach (var text in new[] { "\"A\"", "\"5\"" })
+        {
+            yield return $"{side} == {text}";
+            yield return $"{text} != {side}";
+        }
+
         foreach (var left in Sides)
         {
             yield return left;

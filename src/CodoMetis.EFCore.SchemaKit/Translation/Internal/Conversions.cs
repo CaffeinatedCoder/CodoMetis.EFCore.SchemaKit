@@ -178,7 +178,11 @@ internal static class Conversions
     /// <param name="type">The property's type, without its <c>Nullable&lt;T&gt;</c>.</param>
     /// <param name="value">The value on the other side, never null.</param>
     internal static bool IsOwnOperator(Type parameter, Type type, object value)
-        => (Nullable.GetUnderlyingType(parameter) ?? parameter).IsAssignableFrom(type) && !type.IsInstanceOfType(value) && type != typeof(BigInteger);
+    {
+        // An in parameter is one by reference.
+        if (parameter.IsByRef) parameter = parameter.GetElementType()!;
+        return (Nullable.GetUnderlyingType(parameter) ?? parameter).IsAssignableFrom(type) && !type.IsInstanceOfType(value) && type != typeof(BigInteger);
+    }
 
     internal static bool IsChar(Type type) => (Nullable.GetUnderlyingType(type) ?? type) == typeof(char);
 

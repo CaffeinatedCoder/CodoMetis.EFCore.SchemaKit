@@ -1743,7 +1743,10 @@ what is still missing: `[SchemaFunction]`).
 - **A text under `object` beside a type that is no text is refused at the call, `SK2001`** (#636,
   `RequireNoTextBesideAnotherType`, decided the same day). `Conversions.Kind` says nothing of a `byte[]`, an address, an array or an
   enum, so the two were not judged, and PostgreSQL reads the literal as the column's type. Every type without a
-  kind but `object` itself, compared or in a `??`, behind a `??` that is an object too. A number there is the
+  kind but `object` itself, compared or in a `??`, behind a `??` too, unless one of its operands is a text: C# may make an interface of
+  two texts, `((IEnumerable<char>)x.Nick ?? x.Code) == "a"`, which is right and has a query
+  (`A_text_behind_an_interface_is_a_text`). EF Core has a query for some of what is refused, a `BigInteger`, a `JsonDocument`, an address, a
+  `byte[]` where the text alone is cast, and it finds the rows the database does where C# finds none; they stay refused. A number there is the
   server's to reject (42883), and so are two columns. `KindsTests` has the types, and `KindsFamily` the places over a `byte[]`.
 - **Two columns PostgreSQL compares by the session's time zone are refused by the model** (#731,
   `SqlSpelling.WhyNotCompared`, decided the same day). Only the store types say it, so the provider's spelling is asked, with the two
@@ -1751,8 +1754,11 @@ what is still missing: `[SchemaFunction]`).
   entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
   filter takes no two columns. PostgreSQL's
   answers for a `timestamp with time zone` beside one without, by any name of the two, a member of a document by its
-  stated type. EF Core's query is the oracle of which pairs
-  (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`). It has one for a `date` beside a `timestamp with time zone`, which the
+  stated type. A `??` over several store types, two names of one among them, has none of its own and is asked about as its first
+  column, whose type EF Core gives the whole; asked about each column, 60 shapes with a `date` in front would be refused that have a
+  query. EF Core's query is the oracle of which pairs
+  (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`, `A_coalesce_of_two_columns_is_refused_exactly_where_EF_Core_has_no_query`),
+  without Npgsql's legacy switch for timestamps, which gives it one. It has one for a `date` beside a `timestamp with time zone`, which the
   session's zone decides as well, so that pair is taken.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database

@@ -164,6 +164,24 @@ public sealed partial class KindsTests
         }
     }
 
+    /// <summary>
+    /// A <c>??</c> with a text among its operands is a text whatever C# makes of the whole, an interface or an
+    /// <c>object</c>, and is taken as it was; and so is SQL written by hand, whatever its type says.
+    /// </summary>
+    [TestMethod]
+    public void A_text_behind_an_interface_is_a_text()
+    {
+        (Expression<Func<KindRow, bool>> Lambda, string Bound)[] rows =
+        [
+            (x => ((IEnumerable<char>?)x.NStr ?? x.Str) == (IEnumerable<char>)"a", "coalesce({NStr}, {Str}) = 'a'"),
+            (x => ((IComparable?)x.NStr ?? x.Str) == (IComparable)"a", "coalesce({NStr}, {Str}) = 'a'"),
+            (x => ((object?)x.NStr ?? x.Bytes) == (object)"A", "coalesce({NStr}, {Bytes}) = 'A'"),
+            (x => (object)CodoMetis.EFCore.SchemaKit.Sql.Raw<byte[]>("{Bytes}") == (object)"A", "({Bytes}) = 'A'"),
+            (x => (object)(int)CodoMetis.EFCore.SchemaKit.Sql.Raw<char>("{Chr}") == (object)"A", "({Chr}) = 'A'"),
+        ];
+        foreach (var (lambda, bound) in rows) Assert.AreEqual(bound, LambdaTranslator.Predicate(lambda, Shipped.Spelling).Replace("\uFDD0", "").Replace("\uFDD1", ""), lambda.ToString());
+    }
+
     [TestMethod]
     [TestCategory("Integration")]
     public void What_is_taken_of_any_two_kinds_is_true_of_the_rows_CSharp_says_on_PostgreSQL()

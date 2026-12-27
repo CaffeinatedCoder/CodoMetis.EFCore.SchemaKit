@@ -299,10 +299,10 @@ internal static class SchemaKitStrings
            "written as the column stores it, and this one would be compared with the stored column as it is in C#. Compare the property with the value " +
            $"directly, or write the expression over what is stored as SQL with the property's path, Sql.Raw<bool>(\"… {{{path}}} …\").";
 
-    public static string OwnOperatorBesideAnotherType(object node, string path, object value, Type type)
-        => $"'{node}' compares '{path}' with {Written(value)}, which is no {TypeName(type)}, by an operator of {TypeName(type)}'s own. What that operator calls equal " +
+    public static string OwnOperatorBesideAnotherType(object node, string path, object value, Type type, Type owner)
+        => $"'{node}' compares '{path}' with {Written(value)}, which is no {TypeName(type)}, by an operator of {TypeName(owner)}'s own. What that operator calls equal " +
            "only its code says, and the column would be compared with the one value: an == that passes over case is true of more rows than the declaration would " +
-           $"cover. EF Core has no query for it either. Compare the property with a value of its own type (x.{path} == new {TypeName(type)}(…)), or write the comparison of " +
+           $"cover. EF Core has no query for it either. Compare the property with a value of its own type{(owner == type ? $" (x.{path} == new {TypeName(type)}(…))" : "")}, or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
     public static string ColumnsNotCompared(object node, string entityType, string reason)
@@ -634,7 +634,7 @@ internal static class SchemaKitStrings
 
     public static string TextBesideAnotherType(System.Linq.Expressions.Expression node, object text, Type type)
         => $"'{node}' puts the text \"{text}\" beside a {TypeName(type)}, which C# takes under object. The database reads the text as a value of the " +
-           $"column's type, so the declaration would be about rows that C# finds unequal. Compare the property with, or give the ??, a value of its own type; where the text is what is meant: {WriteItAsSql}";
+           $"column's type, so the declaration would be about rows that C# finds unequal. Compare the property with a value of its own type; where the text is what is meant: {WriteItAsSql}";
 
     public static string NumberMadeAnother(System.Linq.Expressions.Expression node, object number, Type type)
         => $"'{node}' compares {Convert.ToString(number, System.Globalization.CultureInfo.InvariantCulture)} with a value of type {TypeName(type)}, " +

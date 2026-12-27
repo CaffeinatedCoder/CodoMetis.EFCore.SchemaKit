@@ -33,6 +33,12 @@ public sealed record OwnText(string Value)
     public static bool operator !=(OwnText? a, int length) => !(a == length);
 }
 
+/// <summary>Whose operator takes both by reference.</summary>
+public readonly record struct OwnByRef(int Value) { public static bool operator ==(in OwnByRef a, in int b) => a.Value == b; public static bool operator !=(in OwnByRef a, in int b) => a.Value != b; }
+
+/// <summary>Whose operator is with a number, which a property may be.</summary>
+public readonly record struct OwnNum(int Value) { public static bool operator ==(int a, OwnNum b) => a == b.Value; public static bool operator !=(int a, OwnNum b) => a != b.Value; }
+
 /// <summary>Whose operator takes anything.</summary>
 public sealed record OwnAny(string Value)
 {
@@ -70,6 +76,7 @@ public sealed class OwnRow
     public OwnText Prefixed { get; set; } = new("");
     public OwnAny Any { get; set; } = new("");
     public OwnShift Shift { get; set; }
+    public OwnByRef ByRef { get; set; }
     public OwnOrder Order { get; set; }
     public OwnLevel Level { get; set; }
     public OwnSpeed Speed { get; set; }
@@ -104,6 +111,7 @@ public sealed class OwnEqualityTests
             row.Property(x => x.NText).HasConversion(v => v!.Value, v => new OwnText(v));
             row.Property(x => x.Prefixed).HasConversion(v => "p" + v.Value, v => new OwnText(v.Substring(1)));
             row.Property(x => x.Any).HasConversion(v => v.Value, v => new OwnAny(v));
+            row.Property(x => x.ByRef).HasConversion(v => v.Value, v => new OwnByRef(v));
             row.Property(x => x.Shift).HasConversion(v => v.Value, v => new OwnShift(v));
             row.Property(x => x.Order).HasConversion(v => v.Value, v => new OwnOrder(v));
             row.Property(x => x.Level).HasConversion(v => v.Value, v => new OwnLevel(v));
@@ -147,7 +155,7 @@ public sealed class OwnEqualityTests
         [
             (x => x.Text == "a", "Text", "OwnText"), (x => x.Text != "a", "Text", "OwnText"), (x => !(x.Text == "a"), "Text", "OwnText"), (x => x.NText == "a", "NText", "OwnText"), (x => x.Text == length, "Text", "OwnText"),
             (x => x.Id > 1 && x.Text == "a", "Text", "OwnText"), (x => x.Prefixed == "A", "Prefixed", "OwnText"), (x => x.Any == (object)"a", "Any", "OwnAny"), (x => x.Any == (object)5, "Any", "OwnAny"),
-            (x => x.Shift == 5, "Shift", "OwnShift"), (x => x.Int == 5L, "Int", "OwnInt"), (x => x.Tens == 50L, "Tens", "OwnInt"), (x => x.Ratio == 0.1, "Ratio", "OwnRatio"), (x => x.Ratio != double.NaN, "Ratio", "OwnRatio"),
+            (x => x.Shift == 5, "Shift", "OwnShift"), (x => x.ByRef == 5, "ByRef", "OwnByRef"), (x => x.Int == 5L, "Int", "OwnInt"), (x => x.Tens == 50L, "Tens", "OwnInt"), (x => x.Ratio == 0.1, "Ratio", "OwnRatio"), (x => x.Ratio != double.NaN, "Ratio", "OwnRatio"),
             (x => x.UShort == (ushort)5, "UShort", "OwnUShort"), (x => (ushort)5 != x.UShort, "UShort", "OwnUShort"), (x => x.NUInt!.Value == 5u, "NUInt", "OwnUInt"), (x => x.Box.Inside == (ushort)5, "Box.Inside", "OwnUShort"),
             (x => x.Order == "abcdef00-0000-0000-0000-000000000001", "Order", "OwnOrder"), (x => x.Level == 65, "Level", "OwnLevel"), (x => x.Speed == 0.1f, "Speed", "OwnSpeed"), (x => x.Throwing == "a", "Throwing", "OwnThrowing"),
         ];
@@ -158,6 +166,15 @@ public sealed class OwnEqualityTests
             StringAssert.Contains(refused.Message, $"by an operator of {type}'s own.", lambda.ToString());
             StringAssert.Contains(refused.Message, $"Compare the property with a value of its own type (x.{path} == new {type}(…))", lambda.ToString());
         }
+    }
+
+    /// <summary>The operator may be the value's type's: the message names whose it is, and proposes no <c>new Int32(…)</c>.</summary>
+    [TestMethod]
+    public void The_message_names_whose_operator_it_is()
+    {
+        var refused = Assert.ThrowsExactly<NotSupportedException>(() => UnboundLambda.Of((Expression<Func<OwnRow, bool>>)(x => x.Id == new OwnNum(5)), Shipped.Spelling, isPredicate: true));
+        StringAssert.Contains(refused.Message, "which is no Int32, by an operator of OwnNum's own.");
+        StringAssert.Contains(refused.Message, "Compare the property with a value of its own type, or write");
     }
 
     /// <summary>

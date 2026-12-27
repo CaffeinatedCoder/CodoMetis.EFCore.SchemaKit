@@ -560,7 +560,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
         private void OwnOperator(IBinaryOperation comparison)
         {
             if (comparison.OperatorMethod is not { Parameters.Length: 2 } method || comparison.OperatorKind is not (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals) || ValueComparison(comparison) is not var (side, value)
-                || Operations.Peel(side).Core.Type is not { } property || TypeRules.IsTypeParameter(property))
+                || Operations.Peel(side).Core.Type is not { } property)
                 return;
 
             var type = TypeRules.Underlying(property);
@@ -571,7 +571,8 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 return;
 
             report(Diagnostic.Create(Descriptors.OwnOperator, comparison.Syntax.GetLocation(), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                                     values[0].Type!.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                                     values[0].Type!.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                                     method.ContainingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
         }
 
         // The translator's RequireNoTextBesideAnotherType (#636), said where no conversion on either side is
@@ -587,19 +588,19 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                     Report(Descriptors.TextBesideAnotherType, Operations.AsCompiled(other), type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
         }
 
-        // The type a side is of where it has no kind, and of a ?? that is an object that of its first operand
-        // which has one.
+        // The type a side is of where it has no kind, and of a ?? that of its first operand which has one,
+        // unless one of them is a text.
         private ITypeSymbol? OtherTypeOf(IOperation node)
         {
             while ((node = Operations.AsCompiled(node)) is IConversionOperation conversion && conversion.Type is { } outer && TypeRules.Kind(outer) is null)
                 node = conversion.Operand;
 
-            if (IsByHand(node) || !Reads(node) || node.Type is not { } type || TypeRules.Kind(type) is not null)
+            if (IsByHand(node) || !Reads(node) || node.Type is not { } type || KindOf(node) is not null)
                 return null;
-            if (type.SpecialType == SpecialType.System_Object)
-                return node is ICoalesceOperation coalesce ? OtherTypeOf(coalesce.Value) ?? OtherTypeOf(coalesce.WhenNull) : null;
+            if (node is ICoalesceOperation coalesce)
+                return OtherTypeOf(coalesce.Value) ?? OtherTypeOf(coalesce.WhenNull);
 
-            return type.TypeKind is TypeKind.TypeParameter or TypeKind.Dynamic ? null : TypeRules.Underlying(type);
+            return type.SpecialType == SpecialType.System_Object || type.TypeKind is TypeKind.TypeParameter or TypeKind.Dynamic ? null : TypeRules.Underlying(type);
         }
 
         // The kinds a side can be of: of flag ? (object)"a" : 5 both, and of any other side the one it has.

@@ -18,6 +18,7 @@ public sealed class WhyNotComparedTests
     public sealed class Span
     {
         public int Id { get; set; }
+        public int? Count { get; set; }
         public DateTime From { get; set; }
         public DateTime To { get; set; }
         public DateTime? Until { get; set; }
@@ -82,11 +83,15 @@ public sealed class WhyNotComparedTests
         AssertAsked("{From} datetime2 | {To} datetime");
 
         Bound.Where<Span>(x => (x.Until ?? x.Next ?? x.To) == x.From, Columns, judge);
-        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime", "COALESCE({Until}, {Next}, {To}) nothing said | {From} datetime2");
+        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {To} datetime", "{Next} datetime2 | {To} datetime", "{Until} datetime2 | {From} datetime2");
 
         // What stands behind an operand that cannot be null is no part of the SQL, and neither is one twice.
         Bound.Where<Span>(x => ((DateTime?)x.From ?? x.To) == x.From && (x.Until ?? x.Until ?? x.To) == x.From, Columns, judge);
-        AssertAsked("{From} datetime2 | {From} datetime2", "{Until} datetime2 | {To} datetime", "COALESCE({Until}, {To}) nothing said | {From} datetime2");
+        AssertAsked("{From} datetime2 | {From} datetime2", "{Until} datetime2 | {To} datetime", "{Until} datetime2 | {From} datetime2");
+
+        // One whose columns have one store type is asked about as a whole, and a value in it is nobody's column.
+        Bound.Where<Span>(x => (x.Count ?? 5) == x.Id && (x.Until ?? x.Next) == x.From, Columns, judge);
+        AssertAsked("ISNULL({Count}, 5) int | {Id} int", "{Until} datetime2 | {Next} datetime2", "ISNULL({Until}, {Next}) datetime2 | {From} datetime2");
 
         Bound.Where<Span>(x => x.Doc.In < x.From, Columns, judge);
         AssertAsked("{Doc.In} member of datetime2 | {From} datetime2");

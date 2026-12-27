@@ -948,7 +948,8 @@ what only shows when the code runs, such as a variable that holds null:
   ([#335](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/335)).
 - **A `timestamp with time zone` column beside a `timestamp without time zone` column,** compared or in
   one `??`. PostgreSQL reads the second in the time zone of the session, so a delete guard would keep
-  other rows for a client in another zone. EF Core has no query for it either. Give both properties one
+  other rows for a client in another zone. EF Core has no query for it either, unless Npgsql's legacy
+  switch for timestamps is set. Give both properties one
   column type, or name the zone in SQL, `Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")`
   (`Two_columns_are_refused_exactly_where_EF_Core_has_no_query`,
   [#731](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/731)).

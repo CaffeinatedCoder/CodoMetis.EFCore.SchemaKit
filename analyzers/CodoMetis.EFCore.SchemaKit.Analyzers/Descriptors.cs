@@ -35,7 +35,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor TextBesideAnotherType = new(
         "SK2001",
         "A declaration has no spelling for a text beside a value of another type under object",
-        "The lambda puts a text beside a {0}, which C# takes under object. The database reads the text as a value of the column's type, so the declaration would be about rows that C# finds unequal. Compare the property with, or give the ??, a value of its own type." + Sql,
+        "The lambda puts a text beside a {0}, which C# takes under object. The database reads the text as a value of the column's type, so the declaration would be about rows that C# finds unequal. Compare the property with a value of its own type." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor EnumConversion = new(
@@ -72,7 +72,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor OwnOperator = new(
         "SK2006",
         "A declaration has no translation for a type's own operator beside another type",
-        "The lambda compares a {0} with a {1} by an operator of {0}'s own. What that operator calls equal only its code says, and the column would be compared with the one value: an == that passes over case is true of more rows than the declaration would cover. Compare the property with a value of its own type, new {0}(…)." + Sql,
+        "The lambda compares a {0} with a {1} by an operator of {2}'s own. What that operator calls equal only its code says, and the column would be compared with the one value: an == that passes over case is true of more rows than the declaration would cover. Compare the property with a value of its own type." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ScalarMember = new(

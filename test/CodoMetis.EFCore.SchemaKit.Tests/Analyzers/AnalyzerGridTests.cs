@@ -345,9 +345,10 @@ public sealed class AnalyzerGridTests
         + "public static bool operator <(Ci a, string b) => false; public static bool operator >(Ci a, string b) => false; "
         + "public static bool operator ==(Ci? a, Ci? b) => a?.V == b?.V; public static bool operator !=(Ci? a, Ci? b) => !(a == b); } public class Cii : Ci { } "
         + "public struct Shift { public int V { get; set; } public static bool operator ==(Shift a, int b) => a.V == b; public static bool operator !=(Shift a, int b) => !(a == b); } "
+        + "public struct ByRef { public int V { get; set; } public static bool operator ==(in ByRef a, in int b) => a.V == b; public static bool operator !=(in ByRef a, in int b) => a.V != b; } "
         + "public class Any { public static bool operator ==(Any? a, object? b) => ReferenceEquals(a, b); public static bool operator !=(Any? a, object? b) => !(a == b); } "
         + "public class Worded { public static implicit operator string(Worded w) => \"\"; } "
-        + "public class Doc { public string Str { get; set; } = \"\"; public Ci Ci { get; set; } = new(); public Ci? NCi { get; set; } public Shift Shift { get; set; } public Shift? NShift { get; set; } public Any Any { get; set; } = new(); "
+        + "public class Doc { public string Str { get; set; } = \"\"; public Ci Ci { get; set; } = new(); public Ci? NCi { get; set; } public Shift Shift { get; set; } public Shift? NShift { get; set; } public Any Any { get; set; } = new(); public ByRef ByRef { get; set; } "
         + "public Worded Worded { get; set; } = new(); public System.Numerics.BigInteger Big { get; set; } public System.Numerics.BigInteger? NBig { get; set; } public byte[] Bytes { get; set; } = []; "
         + "public System.Net.IPAddress? Ip { get; set; } public int[] Numbers { get; set; } = []; public System.Collections.Generic.IList<string> Tags { get; set; } = []; public Status Status { get; set; } public Status? NStatus { get; set; } "
         + "public object? Thing { get; set; } public int Count { get; set; } }";
@@ -356,7 +357,7 @@ public sealed class AnalyzerGridTests
 
     private static IEnumerable<Row> OwnRows()
     {
-        string[] properties = ["Ci", "NCi", "Shift", "NShift", "Any", "Worded", "Big", "NBig", "Bytes", "Ip", "Numbers", "Tags", "Status", "NStatus", "Thing", "Str", "Count"];
+        string[] properties = ["Ci", "NCi", "Shift", "NShift", "Any", "ByRef", "Worded", "Big", "NBig", "Bytes", "Ip", "Numbers", "Tags", "Status", "NStatus", "Thing", "Str", "Count"];
         (string Text, string? Captured)[] values =
         [
             ("\"a\"", null), ("'a'", null), ("5", null), ("5L", null), ("null", null), ("(string?)null", null), ("(object)\"a\"", null), ("(object)'a'", null), ("(object)5", null), ("new Ci()", null), ("new Cii()", null), ("(object)new Ci()", null),
@@ -366,7 +367,7 @@ public sealed class AnalyzerGridTests
         string[] conditions =
         [
             "P == V", "V == P", "P != V", "!(P == V)", "P < V", "(object)P == V", "(object?)P == V", "V != (object?)P", "((object?)P ?? V) == V", "((object?)P ?? V) == null", "((object?)P ?? x.Thing) == V", "((object?)x.Thing ?? P) == V", "(P ?? P) == V",
-            "x.Count > 1 && P == V", "(true ? P : P) == V",
+            "((object?)x.Str ?? P) == V", "((IComparable?)x.Str ?? x.Str) == V", "((System.Collections.Generic.IEnumerable<char>?)x.Str ?? x.Str) == V", "x.Count > 1 && P == V", "(true ? P : P) == V",
         ];
         foreach (var property in properties)
         foreach (var (text, captured) in values)
@@ -545,6 +546,7 @@ public sealed class AnalyzerGridTests
         + "public class Made { public static implicit operator Made(string s) => new(); public static bool operator ==(Made? a, Made? b) => false; public static bool operator !=(Made? a, Made? b) => true; } "
         + "public class Tag { public static bool operator ==(Tag? a, string? b) => false; public static bool operator !=(Tag? a, string? b) => true; } "
         + "public enum Kind { Draft, Final } public class Rush : Doc { public int Hours { get; set; } public Kind Haste { get; set; } } "
+        + "public class Coded : IHasId<string> { public string Id { get; set; } = \"\"; } public class Hashed : IHasId<byte[]> { public byte[] Id { get; set; } = []; } public class Tagged : IHasId<Tag> { public Tag Id { get; set; } = new(); } "
         + "public class Priced : IHasId<decimal>, IHasCode { public decimal Id { get; set; } public string Code { get; set; } = \"\"; } ";
 
     /// <summary>
@@ -568,6 +570,8 @@ public sealed class AnalyzerGridTests
     [DataRow("Of<T>() where T : class, IHasCode => PgSchema.Where<T>(x => (x as Rush)!.Haste == Kind.Final)", new[] { "Of<Doc>()", "Of<Priced>()" }, true, DisplayName = "An enum behind a step, from an interface")]
     [DataRow("Of<T>() where T : Doc => PgSchema.Where<Doc>(x => ((T)x).Kind == Kind.Final)", new[] { "Of<Rush>()", "Of<Doc>()" }, true, DisplayName = "An enum behind a step to any type of the class")]
     [DataRow("Of<T>() where T : Doc => PgSchema.Where<T>(x => x.Code + x.Amount == \"a1\")", new[] { "Of<Doc>()", "Of<Rush>()" }, false, DisplayName = "A decimal of the constraint's class in a text")]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey> => PgSchema.Where<T>(x => (object?)x.Id == (object)\"a\")", new[] { "Of<Coded, string>()", "Of<Hashed, byte[]>()", "Of<Doc, int>()" }, true, DisplayName = "A text under object beside a key of any type")]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey> where TKey : Tag => PgSchema.Where<T>(x => x.Id == \"a\")", new[] { "Of<Tagged, Tag>()" }, false, DisplayName = "An operator of the constraint's class")]
     [DataRow("Of<T>() where T : Doc => PgSchema.Where<T>(x => (int)x.Amount == 1)", new[] { "Of<Doc>()", "Of<Rush>()" }, false, DisplayName = "A conversion of the constraint's class")]
     public async Task Under_a_type_parameter_a_lambda_is_reported_exactly_when_the_factory_refuses_it_for_every_type(string method, string[] calls, bool taken)
     {
