@@ -1599,7 +1599,9 @@ what is still missing: `[SchemaFunction]`).
 - **A value beside a column is written as a value of the column's type, on every route** (#690, #697, #701, decided
   by the maintainer on 2026-12-26, rule 2 of #691). `SqlSpelling.ColumnLiteral` has the last word on the
   mapping's literal and on the spelling's own: beside a member (`BesideTheColumn`), in a `??` and beside one, where
-  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A
+  its columns have one store type and the value is of their C# type (`BesideTheColumns`), and for a finite float (#127). A `??` is looked
+  for with `Conversions.Peel`, under a nullable's `Value` too, by it, `ColumnOf`, `StoreType` and `MemberStoreType`: with
+  `Unconverted` every rule about a column was passed by `(x.A ?? x.B)!.Value == 0.1` (#754). A
   spelling that says nothing keeps its text, which `ColumnLiteralTests` of the second provider holds. It is not asked inside a
   concatenation of a key (`Scope.OfAJoinedKey`), whose text is the query's (#518). `ColumnLiteralRouteTests` holds that, the
   finite `float`, the `char` and the check of the value's C# type.
@@ -1763,7 +1765,8 @@ what is still missing: `[SchemaFunction]`).
   analyzer's: only the model knows a converter, and without one the same comparison is right.
 - **A value object's own `==` beside a value of another type is refused at the call, `SK2006`** (#649,
   `RequireAnObjectOfItsOwn`, `Conversions.IsOwnOperator`, decided by the maintainer on 2026-12-27). What such an operator calls equal
-  only its code says, one value cannot show it, and EF Core has no query for it. Until then it was run once,
+  only its code says, one value cannot show it, and EF Core has no query for it, but for a `BigInteger` beside a `long` property, where the operator is
+  the value's type's and the message does not say so. Until then it was run once,
   for the lambda's one value, and one that passes over case passed. Nothing runs the consumer's code any
   more, and nothing reads a text as a value of the stored type (#648). It is told by the operator's parameter, which takes
   the property as it is, so a conversion ahead of an operator keeps its own refusal; by `==` and `!=` alone, since
@@ -1793,7 +1796,8 @@ what is still missing: `[SchemaFunction]`).
   message does not say that there is no query. The two grids hold both statements
   (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
   `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
-  makes a `timestamp with time zone` of it first, by the session's.
+  makes a `timestamp with time zone` of it first, by the session's. A null test of a `??` of the two is written over each and is taken, `== null`,
+  and `HasValue` over it is refused.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
   makes of any other type is not C#'s, and a delete guard over one let the delete through. Refused
@@ -2003,7 +2007,7 @@ what is still missing: `[SchemaFunction]`).
   and the sweeps saw none: EF Core's query has the same literal. The axes are data: the store types
   of `TakenGrid` under each C# type the provider maps to them, which is read from its mapping source
   (`Every_type_the_provider_maps_is_in_the_grid_or_left_out_with_a_reason`), the values of each type,
-  and the places: compared, through a value object's member, behind a `??`, and joined to a text, a
+  and the places: compared, through a value object's member, behind a `??`, beside a `??` of two columns, which is under a nullable's `Value` (#754), and joined to a text, a
   literal and a number. Each cell is created by the migration's statement over rows that hold the
   values, and its rows are the compiled lambda's over the rows read back. **A cell that is not right
   is a line of the server's file, `ValueGrid.16.txt`, `ValueGrid.18.txt` or `ValueGrid.2022.txt`, and has one

@@ -66,6 +66,7 @@ public sealed class OwnBox { public OwnUShort Inside { get; set; } }
 public sealed class OwnRow
 {
     public int Id { get; set; }
+    public long Long { get; set; }
     public OwnUShort UShort { get; set; }
     public OwnUInt? NUInt { get; set; }
     public OwnInt Int { get; set; }
@@ -164,17 +165,26 @@ public sealed class OwnEqualityTests
             var refused = Assert.ThrowsExactly<NotSupportedException>(() => UnboundLambda.Of(lambda, SpellingOf(provider), isPredicate: true), lambda.ToString());
             StringAssert.Contains(refused.Message, $"compares '{path}' with ", lambda.ToString());
             StringAssert.Contains(refused.Message, $"by an operator of {type}'s own.", lambda.ToString());
-            StringAssert.Contains(refused.Message, $"Compare the property with a value of its own type (x.{path} == new {type}(…))", lambda.ToString());
+            StringAssert.Contains(refused.Message, $"EF Core has no query for it either. Compare the property with a value of its own type (x.{path} == new {type}(…))", lambda.ToString());
         }
     }
 
-    /// <summary>The operator may be the value's type's: the message names whose it is, and proposes no <c>new Int32(…)</c>.</summary>
+    /// <summary>
+    /// The operator may be the value's type's: the message names whose it is, proposes no <c>new Int32(…)</c>, and
+    /// does not say that EF Core has no query, which it has for the one of a <see cref="BigInteger" />.
+    /// </summary>
     [TestMethod]
     public void The_message_names_whose_operator_it_is()
     {
         var refused = Assert.ThrowsExactly<NotSupportedException>(() => UnboundLambda.Of((Expression<Func<OwnRow, bool>>)(x => x.Id == new OwnNum(5)), Shipped.Spelling, isPredicate: true));
         StringAssert.Contains(refused.Message, "which is no Int32, by an operator of OwnNum's own.");
-        StringAssert.Contains(refused.Message, "Compare the property with a value of its own type, or write");
+        StringAssert.Contains(refused.Message, "would cover. Compare the property with a value of its own type, or write");
+
+        var number = Assert.ThrowsExactly<NotSupportedException>(() => UnboundLambda.Of((Expression<Func<OwnRow, bool>>)(x => x.Long == new BigInteger(5)), Shipped.Spelling, isPredicate: true));
+        StringAssert.Contains(number.Message, "by an operator of BigInteger's own.");
+        Assert.DoesNotContain("no query", number.Message);
+        using var context = new Own(new DbContextOptionsBuilder().UseProvider(Provider.Npgsql).Options, isNpgsql: true);
+        StringAssert.EndsWith(context.Set<OwnRow>().Where(x => x.Long == new BigInteger(5)).ToQueryString(), "\"Long\" = 5");
     }
 
     /// <summary>

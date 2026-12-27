@@ -150,6 +150,8 @@ public sealed class ComparedMomentsTests
             (Guard(x => (x.Moved ?? x.Closed) == x.Due), "coalesce({Moved}, {Closed})", "{Due}"), (Guard(x => (object)x.Offset == (object)x.Closed), "{Closed}", "{Offset}"),
             // Behind another ??, by its first column.
             (Guard(x => ((object)(x.MovedShort ?? x.Closed) ?? x.Due) == (object)x.Due), "{MovedShort}", "{Due}"),
+            // Under a nullable's Value, and behind another ?? there (#754).
+            (Guard(x => (x.Moved ?? x.MovedShort)!.Value > x.Due), "{Moved}", "{Due}"), (Guard(x => (x.Later ?? (x.MovedShort ?? x.Moved)!.Value) == x.Due), "{MovedShort}", "{Later}"),
             (Guard(x => x.Doc.Zoned > x.Closed), "{Closed}", "{Doc.Zoned}"), (Guard(x => x.Doc.Local < x.Due), "{Doc.Local}", "{Due}"), (Guard(x => x.Doc.Local < x.Doc.Zoned), "{Doc.Local}", "{Doc.Zoned}"),
             (With(pg => pg.BTree(x => x.Moved ?? x.Due, name: "ix")), "{Moved}", "{Due}"), (With(pg => pg.BTree(x => x.Id, where: x => x.Due > x.Closed, name: "ix")), "{Closed}", "{Due}"),
         ];
@@ -160,12 +162,13 @@ public sealed class ComparedMomentsTests
             StringAssert.Contains(refused, $"{with} is a timestamp with time zone and {without} a timestamp without time zone, which PostgreSQL reads {Reason}");
             StringAssert.Contains(refused, $"{without} AT TIME ZONE 'UTC'");
             StringAssert.Contains(refused, "' on Errand puts two columns beside each other");
+            StringAssert.Contains(refused, "and EF Core has no query that compares the two unless Npgsql's legacy switch for timestamps is set.");
         }
     }
 
     /// <summary>
     /// A <c>??</c> of every two columns, by itself and beside every column on either side: refused exactly where a
-    /// column with a time zone is among the three beside one without. One over two names of one type, or over two types, has no store type of its own and
+    /// column with a time zone is among the three beside one without, and so under a nullable's <c>Value</c>, which hid the two (#754). One over two names of one type, or over two types, has no store type of its own and
     /// was passed over. It is asked about as its first column, which it is to EF Core's query too: wherever that has none the
     /// lambda is refused, and where one is refused that has a query, a <c>date</c> is among them.
     /// </summary>
@@ -182,8 +185,10 @@ public sealed class ComparedMomentsTests
         foreach (var other in names.Where(name => name != one))
         foreach (var beside in names)
         foreach (var isLeft in new[] { true, false })
+        foreach (var isUnderValue in first.Contains(other) ? new[] { false, true } : [false])
         {
-            var chain = Expression.Coalesce(Expression.Property(x, one), Column(other));
+            Expression chain = Expression.Coalesce(Expression.Property(x, one), Column(other));
+            if (isUnderValue) chain = Expression.Convert(Expression.Property(chain, nameof(Nullable<>.Value)), typeof(DateTime?));
             var lambda = Expression.Lambda<Func<Errand, bool>>(isLeft ? Expression.GreaterThan(chain, Column(beside)) : Expression.Equal(Column(beside), chain), x);
             var refused = RefusalOf(Guard(lambda))?.Contains(Reason, StringComparison.Ordinal) ?? false;
             var hasNoQuery = false;
@@ -202,7 +207,7 @@ public sealed class ComparedMomentsTests
         }
 
         Assert.IsEmpty(wrong, $"{wrong.Count} wrong, {refusals} refused:\n" + string.Join("\n", wrong.Take(40)));
-        Assert.AreEqual(552, refusals);
+        Assert.AreEqual(784, refusals);
 
         Expression Column(string name) => Expression.Property(x, name) is var column && column.Type == typeof(DateTime?) ? column : Expression.Convert(column, typeof(DateTime?));
     }

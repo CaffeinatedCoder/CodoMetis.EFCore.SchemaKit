@@ -302,7 +302,8 @@ internal static class SchemaKitStrings
     public static string OwnOperatorBesideAnotherType(object node, string path, object value, Type type, Type owner)
         => $"'{node}' compares '{path}' with {Written(value)}, which is no {TypeName(type)}, by an operator of {TypeName(owner)}'s own. What that operator calls equal " +
            "only its code says, and the column would be compared with the one value: an == that passes over case is true of more rows than the declaration would " +
-           $"cover. EF Core has no query for it either. Compare the property with a value of its own type{(owner == type ? $" (x.{path} == new {TypeName(type)}(…))" : "")}, or write the comparison of " +
+           // The operator may be the value's type's, and for BigInteger's beside a long EF Core does have a query.
+           $"cover. {(owner == type ? "EF Core has no query for it either. " : "")}Compare the property with a value of its own type{(owner == type ? $" (x.{path} == new {TypeName(type)}(…))" : "")}, or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
     public static string ColumnsNotCompared(object node, string entityType, string reason)

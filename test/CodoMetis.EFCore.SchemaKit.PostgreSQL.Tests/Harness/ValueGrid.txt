@@ -20,6 +20,10 @@ smallint Int16
   (C ??) == 2: coalesce("C", -5) = -5
   (C ??) == 3: coalesce("C", -32768) = -32768
   (C ??) == 4: coalesce("C", 32767) = 32767
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5
+  (C ?? P).Value == 3: coalesce("C", "P") = -32768
+  (C ?? P).Value == 4: coalesce("C", "P") = 32767
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '-5z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -81,6 +85,9 @@ smallint Byte
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", 5) = 5
   (C ??) == 3: coalesce("C", 255) = 255
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = 5
+  (C ?? P).Value == 3: coalesce("C", "P") = 255
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '255z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -147,6 +154,10 @@ integer Int32
   (C ??) == 2: coalesce("C", -5) = -5
   (C ??) == 3: coalesce("C", -2147483648) = -2147483648
   (C ??) == 4: coalesce("C", 2147483647) = 2147483647
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5
+  (C ?? P).Value == 3: coalesce("C", "P") = -2147483648
+  (C ?? P).Value == 4: coalesce("C", "P") = 2147483647
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '-5z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -213,6 +224,10 @@ bigint Int64
   (C ??) == 2: coalesce("C", -5) = -5
   (C ??) == 3: coalesce("C", -9223372036854775808) = -9223372036854775808
   (C ??) == 4: coalesce("C", 9223372036854775807) = 9223372036854775807
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5
+  (C ?? P).Value == 3: coalesce("C", "P") = -9223372036854775808
+  (C ?? P).Value == 4: coalesce("C", "P") = 9223372036854775807
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '-5z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -305,6 +320,15 @@ numeric Decimal
   (C ??) == 7: coalesce("C", 79228162514264337593543950335.0) = 79228162514264337593543950335.0
   (C ??) == 8: coalesce("C", -79228162514264337593543950335.0) = -79228162514264337593543950335.0
   (C ??) == 9: coalesce("C", 0.0000000000000000000000000001) = 0.0000000000000000000000000001
+  (C ?? P).Value == 1: coalesce("C", "P") = 0.0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 5.5
+  (C ?? P).Value == 4: coalesce("C", "P") = 1.234567
+  (C ?? P).Value == 5: coalesce("C", "P") = 1.23
+  (C ?? P).Value == 6: coalesce("C", "P") = 1.2346
+  (C ?? P).Value == 7: coalesce("C", "P") = 79228162514264337593543950335.0
+  (C ?? P).Value == 8: coalesce("C", "P") = -79228162514264337593543950335.0
+  (C ?? P).Value == 9: coalesce("C", "P") = 0.0000000000000000000000000001
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -341,6 +365,7 @@ numeric BigInteger
   N != 3: "N" <> 1000000000000000000000000000000
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -453,6 +478,15 @@ numeric Single
   (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -565,6 +599,15 @@ numeric Double
   (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -635,6 +678,15 @@ numeric(10,2) Decimal
   (C ??) == 7: coalesce("C", 99999999.99) = 99999999.99
   (C ??) == 8: coalesce("C", -99999999.99) = -99999999.99
   (C ??) == 9: coalesce("C", 100000000.0) = 100000000.0
+  (C ?? P).Value == 1: coalesce("C", "P") = 0.0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 5.5
+  (C ?? P).Value == 4: coalesce("C", "P") = 1.234567
+  (C ?? P).Value == 5: coalesce("C", "P") = 1.23
+  (C ?? P).Value == 6: coalesce("C", "P") = 1.2346
+  (C ?? P).Value == 7: coalesce("C", "P") = 99999999.99
+  (C ?? P).Value == 8: coalesce("C", "P") = -99999999.99
+  (C ?? P).Value == 9: coalesce("C", "P") = 100000000.0
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -671,6 +723,7 @@ numeric(10,2) BigInteger
   N != 3: "N" <> 1000000000000000000000000000000
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -777,6 +830,15 @@ numeric(10,2) Single
   (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 0.1
+  (C ?? P).Value == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -883,6 +945,15 @@ numeric(10,2) Double
   (C ??) == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 0.1
+  (C ?? P).Value == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -953,6 +1024,15 @@ real Single
   (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
   (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
   (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 0.10000000149011612
+  (C ?? P).Value == 4: coalesce("C", "P") = -3.4028234663852886E+38
+  (C ?? P).Value == 5: coalesce("C", "P") = 3.4028234663852886E+38
+  (C ?? P).Value == 6: coalesce("C", "P") = 1.401298464324817E-45
+  (C ?? P).Value == 7: coalesce("C", "P") = 'NaN'
+  (C ?? P).Value == 8: coalesce("C", "P") = 'Infinity'
+  (C ?? P).Value == 9: coalesce("C", "P") = '-Infinity'
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1023,6 +1103,15 @@ double precision Double
   (C ??) == 7: coalesce("C", 'NaN') = 'NaN'
   (C ??) == 8: coalesce("C", 'Infinity') = 'Infinity'
   (C ??) == 9: coalesce("C", '-Infinity') = '-Infinity'
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -5.5
+  (C ?? P).Value == 3: coalesce("C", "P") = 0.1
+  (C ?? P).Value == 4: coalesce("C", "P") = -1.7976931348623157E+308
+  (C ?? P).Value == 5: coalesce("C", "P") = 1.7976931348623157E+308
+  (C ?? P).Value == 6: coalesce("C", "P") = 5E-324
+  (C ?? P).Value == 7: coalesce("C", "P") = 'NaN'
+  (C ?? P).Value == 8: coalesce("C", "P") = 'Infinity'
+  (C ?? P).Value == 9: coalesce("C", "P") = '-Infinity'
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1111,6 +1200,15 @@ money Decimal
   (C ??) == 7: coalesce("C", 92233720368547758.07::money) = 92233720368547758.07::money
   (C ??) == 8: coalesce("C", (-92233720368547758.08)::money) = (-92233720368547758.08)::money
   (C ??) == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 1: coalesce("C", "P") = 0.0::money
+  (C ?? P).Value == 2: coalesce("C", "P") = (-5.5)::money
+  (C ?? P).Value == 3: coalesce("C", "P") = 5.5::money
+  (C ?? P).Value == 4: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 5: coalesce("C", "P") = 1.23::money
+  (C ?? P).Value == 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P).Value == 7: coalesce("C", "P") = 92233720368547758.07::money
+  (C ?? P).Value == 8: coalesce("C", "P") = (-92233720368547758.08)::money
+  (C ?? P).Value == 9: refused PgStrings.NoAmountOfMoney/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1146,6 +1244,8 @@ boolean Boolean
   key C ?? 2: (coalesce("C", FALSE))
   (C ??) == 1: coalesce("C", TRUE) = TRUE
   (C ??) == 2: coalesce("C", FALSE) = FALSE
+  (C ?? P).Value == 1: coalesce("C", "P") = TRUE
+  (C ?? P).Value == 2: coalesce("C", "P") = FALSE
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1205,6 +1305,13 @@ text String
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
   (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1298,6 +1405,13 @@ character varying String
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
   (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1401,6 +1515,15 @@ character varying(50) String
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
+  (C ?? P) == 8: coalesce("C", "P") = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  (C ?? P) == 9: coalesce("C", "P") = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1504,6 +1627,15 @@ character(5) String
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'abcde') = 'abcde'
   (C ??) == 9: coalesce("C", 'abcdef') = 'abcdef'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
+  (C ?? P) == 8: coalesce("C", "P") = 'abcde'
+  (C ?? P) == 9: coalesce("C", "P") = 'abcdef'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1609,6 +1741,15 @@ name String
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
   (C ??) == 8: coalesce("C", 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx') = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
   (C ??) == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
+  (C ?? P) == 8: coalesce("C", "P") = 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  (C ?? P) == 9: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1702,6 +1843,13 @@ citext String
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
   (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -1775,6 +1923,7 @@ bytea Byte[]
   N != 4: "N" <> BYTEA E'\\\\x01'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1813,6 +1962,7 @@ uuid Guid
   N != 4: "N" <> '00000000-0000-0000-0000-000000000001'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '00000000-0000-0000-0000-000000000000z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -1874,6 +2024,7 @@ date DateOnly
   N != 4: "N" <> DATE 'infinity'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -1958,6 +2109,7 @@ date DateTime
   member > 6: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2018,6 +2170,7 @@ time without time zone TimeOnly
   member > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2135,6 +2288,7 @@ time without time zone TimeSpan
   member > 13: refused PgStrings.NoTimeOfDay/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2216,6 +2370,7 @@ time with time zone DateTimeOffset
   member > 11: refused PgStrings.TimeOfAnotherDay/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2276,6 +2431,7 @@ timestamp without time zone DateTime
   member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2336,6 +2492,7 @@ timestamp with time zone DateTime
   member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2396,6 +2553,7 @@ timestamp with time zone DateTimeOffset
   member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2483,6 +2641,7 @@ interval TimeSpan
   member > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2542,6 +2701,13 @@ json String
   (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
   (C ??) == 6: coalesce("C", '') = ''
   (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = '{"a": 1}'
+  (C ?? P) == 2: coalesce("C", "P") = '1'
+  (C ?? P) == 3: coalesce("C", "P") = '"it''s"'
+  (C ?? P) == 4: coalesce("C", "P") = '[1, null]'
+  (C ?? P) == 5: coalesce("C", "P") = '{"a":1}'
+  (C ?? P) == 6: coalesce("C", "P") = ''
+  (C ?? P) == 7: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -2615,6 +2781,7 @@ json JsonDocument
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2700,6 +2867,13 @@ jsonb String
   (C ??) == 5: coalesce("C", '{"a":1}') = '{"a":1}'
   (C ??) == 6: coalesce("C", '') = ''
   (C ??) == 7: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = '{"a": 1}'
+  (C ?? P) == 2: coalesce("C", "P") = '1'
+  (C ?? P) == 3: coalesce("C", "P") = '"it''s"'
+  (C ?? P) == 4: coalesce("C", "P") = '[1, null]'
+  (C ?? P) == 5: coalesce("C", "P") = '{"a":1}'
+  (C ?? P) == 6: coalesce("C", "P") = ''
+  (C ?? P) == 7: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '{"a": 1}z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -2773,6 +2947,7 @@ jsonb JsonDocument
   N != 4: "N" <> '[1,null]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -2848,6 +3023,11 @@ xml String
   (C ??) == 3: coalesce("C", 'text') = 'text'
   (C ??) == 4: coalesce("C", '') = ''
   (C ??) == 5: coalesce("C", '<a') = '<a'
+  (C ?? P) == 1: coalesce("C", "P") = '<a/>'
+  (C ?? P) == 2: coalesce("C", "P") = '<a b="it''s"/>'
+  (C ?? P) == 3: coalesce("C", "P") = 'text'
+  (C ?? P) == 4: coalesce("C", "P") = ''
+  (C ?? P) == 5: coalesce("C", "P") = '<a'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = '<a/>z'
   key text + C: ("Text" || coalesce("C", ''))
@@ -2931,6 +3111,11 @@ jsonpath String
   (C ??) == 3: coalesce("C", '$.a') = '$.a'
   (C ??) == 4: coalesce("C", '') = ''
   (C ??) == 5: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = '$."a"'
+  (C ?? P) == 2: coalesce("C", "P") = '$."it''s"'
+  (C ?? P) == 3: coalesce("C", "P") = '$.a'
+  (C ?? P) == 4: coalesce("C", "P") = ''
+  (C ?? P) == 5: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '$."a"z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3001,6 +3186,7 @@ inet IPAddress
   N != 3: "N" <> INET '0.0.0.0'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3037,6 +3223,7 @@ inet NpgsqlInet
   N != 3: "N" <> INET '::1/64'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3073,6 +3260,7 @@ cidr IPNetwork
   N != 3: "N" <> CIDR 'fe80::/10'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3109,6 +3297,7 @@ macaddr PhysicalAddress
   N != 3: "N" <> MACADDR '000000000000'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3145,6 +3334,7 @@ macaddr8 PhysicalAddress
   N != 3: "N" <> MACADDR8 '000000000000'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3187,6 +3377,7 @@ bit(4) BitArray
   N != 5: "N" <> B'101'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3229,6 +3420,7 @@ bit varying BitArray
   N != 5: "N" <> B'101'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3265,6 +3457,7 @@ point NpgsqlPoint
   N != 3: "N" <> POINT '(Infinity,1)'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3298,6 +3491,7 @@ line NpgsqlLine
   N != 2: "N" <> LINE '{-1.5,0.10000000000000001,-2}'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3334,6 +3528,7 @@ lseg NpgsqlLSeg
   N != 3: "N" <> LSEG '[(1,1),(2,2)]'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3366,6 +3561,7 @@ box NpgsqlBox
   member != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3398,6 +3594,7 @@ path NpgsqlPath
   member != *: refused PgStrings.EqualByTheNumberOfPoints/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3431,6 +3628,7 @@ polygon NpgsqlPolygon
   N != 2: "N" <> POLYGON '((-1.5,0.10000000000000001),(2,2))'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3463,6 +3661,7 @@ circle NpgsqlCircle
   member != *: refused PgStrings.EqualByTheirArea/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3499,6 +3698,7 @@ tsvector NpgsqlTsVector
   N != 3: "N" <> TSVECTOR ''
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3532,6 +3732,7 @@ tsquery NpgsqlTsQuery
   N != 2: "N" <> TSQUERY '''it''''s'' | !''a'''
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3571,6 +3772,9 @@ oid UInt32
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", 5) = 5
   (C ??) == 3: coalesce("C", 4294967295) = 4294967295
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = 5
+  (C ?? P).Value == 3: coalesce("C", "P") = 4294967295
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '4294967295z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3632,6 +3836,9 @@ xid UInt32
   (C ??) == 1: coalesce("C", '0'::xid) = 0
   (C ??) == 2: coalesce("C", '5'::xid) = 5
   (C ??) == 3: coalesce("C", '4294967295'::xid) = '4294967295'::xid
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = 5
+  (C ?? P).Value == 3: coalesce("C", "P") = '4294967295'::xid
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '4294967295z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3693,6 +3900,9 @@ xid8 UInt64
   (C ??) == 1: coalesce("C", '0'::xid8) = '0'::xid8
   (C ??) == 2: coalesce("C", '5'::xid8) = '5'::xid8
   (C ??) == 3: coalesce("C", '18446744073709551615'::xid8) = '18446744073709551615'::xid8
+  (C ?? P).Value == 1: coalesce("C", "P") = '0'::xid8
+  (C ?? P).Value == 2: coalesce("C", "P") = '5'::xid8
+  (C ?? P).Value == 3: coalesce("C", "P") = '18446744073709551615'::xid8
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '18446744073709551615z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3754,6 +3964,9 @@ cid UInt32
   (C ??) == 1: coalesce("C", '0'::cid) = '0'::cid
   (C ??) == 2: coalesce("C", '5'::cid) = '5'::cid
   (C ??) == 3: coalesce("C", '4294967295'::cid) = '4294967295'::cid
+  (C ?? P).Value == 1: coalesce("C", "P") = '0'::cid
+  (C ?? P).Value == 2: coalesce("C", "P") = '5'::cid
+  (C ?? P).Value == 3: coalesce("C", "P") = '4294967295'::cid
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '4294967295z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -3812,6 +4025,7 @@ pg_lsn NpgsqlLogSequenceNumber
   N != 3: "N" <> PG_LSN 'FFFFFFFF/FFFFFFFF'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3853,6 +4067,7 @@ int4range NpgsqlRange<Int32>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3894,6 +4109,7 @@ int8range NpgsqlRange<Int64>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3935,6 +4151,7 @@ numrange NpgsqlRange<Decimal>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -3976,6 +4193,7 @@ daterange NpgsqlRange<DateOnly>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4019,6 +4237,7 @@ daterange NpgsqlRange<DateTime>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4062,6 +4281,7 @@ tsrange NpgsqlRange<DateTime>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4105,6 +4325,7 @@ tstzrange NpgsqlRange<DateTime>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4146,6 +4367,7 @@ tstzrange NpgsqlRange<DateTimeOffset>
   member != *: refused SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4182,6 +4404,7 @@ int4multirange NpgsqlRange<Int32>[]
   N != 3: "N" <> '{[-5,5], [-2147483648,-5)}'::int4multirange
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4218,6 +4441,7 @@ int8multirange NpgsqlRange<Int64>[]
   N != 3: "N" <> '{[-5,5], [-9223372036854775808,-5)}'::int8multirange
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4254,6 +4478,7 @@ nummultirange NpgsqlRange<Decimal>[]
   N != 3: "N" <> '{[-5.5,5.25], [-100.0,-5.5)}'::nummultirange
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4290,6 +4515,7 @@ datemultirange NpgsqlRange<DateOnly>[]
   N != 3: "N" <> '{[2026-01-02,2026-02-01], [1753-01-01,2026-01-02)}'::datemultirange
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4330,6 +4556,7 @@ tsmultirange NpgsqlRange<DateTime>[]
   member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4370,6 +4597,7 @@ tstzmultirange NpgsqlRange<DateTime>[]
   member != 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4406,6 +4634,7 @@ integer[] Int32[]
   N != 3: "N" <> ARRAY[0,2147483647]::integer[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4442,6 +4671,7 @@ bigint[] Int64[]
   N != 3: "N" <> ARRAY[0,9223372036854775807]::bigint[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4478,6 +4708,7 @@ ltree[] LTree[]
   member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
 text[] String[]
   values: 1 = [] | 2 = [""] | 3 = ["", "ł"]
   every condition of a text: refused SchemaKitStrings.TextOfAValue
@@ -4492,6 +4723,7 @@ text[] String[]
   N != 3: "N" <> ARRAY['','ł']::text[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4528,6 +4760,7 @@ citext[] String[]
   N != 3: "N" <> ARRAY['','ł']::citext[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4564,6 +4797,7 @@ uuid[] Guid[]
   N != 3: "N" <> ARRAY['00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000001']::uuid[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4600,6 +4834,7 @@ daterange[] NpgsqlRange<DateOnly>[]
   N != 3: "N" <> ARRAY['[2026-01-02,2026-02-01]'::daterange,'[1753-01-01,2026-01-02)'::daterange]::daterange[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4636,6 +4871,7 @@ point[] NpgsqlPoint[]
   N != 3: "N" <> ARRAY[POINT '(0,0)',POINT '(Infinity,1)']::point[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4672,6 +4908,7 @@ json[] String[]
   N != 3: "N" <> ARRAY['{"a": 1}','it''s']::json[]
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4708,6 +4945,7 @@ hstore Dictionary<String, String>
   N != 3: "N" <> HSTORE E'"a"=>NULL,"\\\\"q\\\\""=>"\\\\\\\\"'
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P) == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -4744,6 +4982,7 @@ ltree LTree
   member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
 ltree String
   values: 1 = "a.b" | 2 = "a" | 3 = "" | 4 = "it's"
   C == 1: "C" = 'a.b'
@@ -4766,6 +5005,10 @@ ltree String
   (C ??) == 2: coalesce("C", 'a') = 'a'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = 'a.b'
+  (C ?? P) == 2: coalesce("C", "P") = 'a'
+  (C ?? P) == 3: coalesce("C", "P") = ''
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: refused SchemaKitStrings.JoinedAsNoText
   key text + C: ("Text" || coalesce("C", ''))
@@ -4844,6 +5087,10 @@ lquery String
   (C ??) == 2: coalesce("C", 'a.*') = 'a.*'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = 'a.b'
+  (C ?? P) == 2: coalesce("C", "P") = 'a.*'
+  (C ?? P) == 3: coalesce("C", "P") = ''
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = 'a.bz'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -4922,6 +5169,10 @@ ltxtquery String
   (C ??) == 2: coalesce("C", 'a') = 'a'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = 'a & b'
+  (C ?? P) == 2: coalesce("C", "P") = 'a'
+  (C ?? P) == 3: coalesce("C", "P") = ''
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = 'a & bz'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -4989,6 +5240,7 @@ cube NpgsqlCube
   N != 2: "N" <> '(-1.5, 0.10000000000000001),(2, 3)'::cube
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -5038,6 +5290,11 @@ seg String
   (C ??) == 3: coalesce("C", '3.0') = '3.0'
   (C ??) == 4: coalesce("C", '') = ''
   (C ??) == 5: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = '1 .. 2'
+  (C ?? P) == 2: coalesce("C", "P") = '3'
+  (C ?? P) == 3: coalesce("C", "P") = '3.0'
+  (C ?? P) == 4: coalesce("C", "P") = ''
+  (C ?? P) == 5: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '1 .. 2z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -5116,6 +5373,10 @@ mood String
   (C ??) == 2: coalesce("C", 'b') = 'b'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = 'a'
+  (C ?? P) == 2: coalesce("C", "P") = 'b'
+  (C ?? P) == 3: coalesce("C", "P") = ''
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'it''sz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -5209,6 +5470,13 @@ note String
   (C ??) == 5: coalesce("C", 'abc ') = 'abc '
   (C ??) == 6: coalesce("C", E'\\\\') = E'\\\\'
   (C ??) == 7: coalesce("C", 'ł') = 'ł'
+  (C ?? P) == 1: coalesce("C", "P") = ''
+  (C ?? P) == 2: coalesce("C", "P") = 'abc'
+  (C ?? P) == 3: coalesce("C", "P") = 'ABC'
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
+  (C ?? P) == 5: coalesce("C", "P") = 'abc '
+  (C ?? P) == 6: coalesce("C", "P") = E'\\\\'
+  (C ?? P) == 7: coalesce("C", "P") = 'ł'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = 'abcz'
   key text + C: ("Text" || coalesce("C", ''))
@@ -5287,6 +5555,10 @@ pair String
   (C ??) == 2: coalesce("C", '(,)') = '(,)'
   (C ??) == 3: coalesce("C", '') = ''
   (C ??) == 4: coalesce("C", 'it''s') = 'it''s'
+  (C ?? P) == 1: coalesce("C", "P") = '(1,2)'
+  (C ?? P) == 2: coalesce("C", "P") = '(,)'
+  (C ?? P) == 3: coalesce("C", "P") = ''
+  (C ?? P) == 4: coalesce("C", "P") = 'it''s'
   key C + text: (coalesce("C", '') || "Text")
   C + text ==: (coalesce("C", '') || "Text") = '(1,2)z'
   key text + C: ("Text" || coalesce("C", ''))
@@ -5360,6 +5632,9 @@ smallint SByte
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -128) = -128
   (C ??) == 3: coalesce("C", 127) = 127
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = -128
+  (C ?? P).Value == 3: coalesce("C", "P") = 127
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '-128z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -5421,6 +5696,9 @@ integer UInt16
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", 5) = 5
   (C ??) == 3: coalesce("C", 65535) = 65535
+  (C ?? P).Value == 1: coalesce("C", "P") = 0
+  (C ?? P).Value == 2: coalesce("C", "P") = 5
+  (C ?? P).Value == 3: coalesce("C", "P") = 65535
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '65535z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -5482,6 +5760,9 @@ numeric(20,0) UInt64
   (C ??) == 1: coalesce("C", 0.0) = 0.0
   (C ??) == 2: coalesce("C", 5.0) = 5.0
   (C ??) == 3: coalesce("C", 18446744073709551615.0) = 18446744073709551615.0
+  (C ?? P).Value == 1: coalesce("C", "P") = 0.0
+  (C ?? P).Value == 2: coalesce("C", "P") = 5.0
+  (C ?? P).Value == 3: coalesce("C", "P") = 18446744073709551615.0
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = '18446744073709551615z'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -5553,6 +5834,11 @@ character(1) Char
   (C ??) == 3: coalesce("C", '''') = ''''
   (C ??) == 4: coalesce("C", ' ') = ' '
   (C ??) == 5: coalesce("C", 'ł') = 'ł'
+  (C ?? P).Value == 1: coalesce("C", "P") = 'a'
+  (C ?? P).Value == 2: coalesce("C", "P") = 'A'
+  (C ?? P).Value == 3: coalesce("C", "P") = ''''
+  (C ?? P).Value == 4: coalesce("C", "P") = ' '
+  (C ?? P).Value == 5: coalesce("C", "P") = 'ł'
   key C + text: (coalesce("C"::text, '') || "Text")
   C + text ==: (coalesce("C"::text, '') || "Text") = 'az'
   key text + C: ("Text" || coalesce("C"::text, ''))
@@ -5635,6 +5921,7 @@ timestamp(0) without time zone DateTime
   member > 3: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -5695,6 +5982,7 @@ time(0) without time zone TimeOnly
   member > 7: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')
@@ -5782,6 +6070,7 @@ interval(0) TimeSpan
   member > 13: refused PgStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? *: refused SchemaKitStrings.LiteralNotTranslated
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
   key C + text: (coalesce("C"::text, '') || "Text")
   key text + C: ("Text" || coalesce("C"::text, ''))
   key C + "a": (coalesce("C"::text, '') || 'a')

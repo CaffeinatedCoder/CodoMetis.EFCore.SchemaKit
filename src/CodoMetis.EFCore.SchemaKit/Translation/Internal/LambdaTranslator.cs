@@ -1018,7 +1018,7 @@ internal static partial class LambdaTranslator
         // one over the two the other way round.
         SpelledOperand? ColumnOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
             => whole.IsValue ? null
-             : whole.StoreType is null && Conversions.Unconverted(side) is BinaryExpression { NodeType: ExpressionType.Coalesce } chain
+             : whole.StoreType is null && Conversions.Peel(side).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } chain
                && Alternatives(chain, root).FirstOrDefault(operand => DependsOnParameter(operand.Node, root)) is { Node: { } first, Sql: var sql }
                  ? ColumnOf(Operand(sql, first, root), first)
              : whole;
@@ -1073,7 +1073,7 @@ internal static partial class LambdaTranslator
     {
         if (value is null || !root.Facts.OfTheModel || root.OfAJoinedKey) return literal;
         if (PathOf(other, root) is { } path) return BesideTheColumn(path, value, literal, root);
-        if (Conversions.Unconverted(other) is not BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce || StoreType(other, root) is not { } storeType) return literal;
+        if (Conversions.Peel(other).Core is not BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce || StoreType(other, root) is not { } storeType) return literal;
 
         List<System.Linq.Expressions.Expression> columns = [.. Columns(coalesce)];
         return columns.All(column => (Nullable.GetUnderlyingType(column.Type) ?? column.Type) == value.GetType())
@@ -1082,7 +1082,7 @@ internal static partial class LambdaTranslator
 
         // Each is a property, since the ?? has a store type.
         IEnumerable<System.Linq.Expressions.Expression> Columns(BinaryExpression chain)
-            => Alternatives(chain, root).Where(operand => DependsOnParameter(operand.Node, root)).Select(operand => Conversions.Unconverted(operand.Node))
+            => Alternatives(chain, root).Where(operand => DependsOnParameter(operand.Node, root)).Select(operand => Conversions.Peel(operand.Node).Core)
                 .SelectMany(operand => operand is BinaryExpression { NodeType: ExpressionType.Coalesce } inner ? Columns(inner) : [operand]);
     }
 
@@ -1514,7 +1514,7 @@ internal static partial class LambdaTranslator
         if (!root.Facts.OfTheModel || !DependsOnParameter(node, root))
             return null;
 
-        var core = Conversions.Unconverted(node);
+        var core = Conversions.Peel(node).Core;
         if (IsCast(node, core))
             return null;
 
@@ -1540,7 +1540,7 @@ internal static partial class LambdaTranslator
         if (!root.Facts.OfTheModel || !DependsOnParameter(node, root))
             return null;
 
-        var core = Conversions.Unconverted(node);
+        var core = Conversions.Peel(node).Core;
         return IsCast(node, core)                      ? null
              : PathOf(core, root) is { } path          ? root.Facts.MemberStoreType(path)
              : core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce

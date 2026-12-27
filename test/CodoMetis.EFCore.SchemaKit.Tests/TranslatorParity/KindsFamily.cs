@@ -65,7 +65,9 @@ internal static class KindsFamily
 
     // Every expression under each cast, and through a nullable of a number: its Value, and whether it has one.
     private static readonly List<string> Sides =
-        [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue")];
+        [.. from atom in Atoms from cast in Casts select cast + atom, .. Atoms.Select(atom => $"((int?){atom})!.Value"), .. Atoms.Select(atom => $"((long?)(int?){atom})!.Value"), .. Atoms.Select(atom => $"((int?){atom}).HasValue"),
+         // The Value of a ?? of two columns, which hid the two from what asks about a column (#754).
+         "(x.NInt ?? (int?)x.Short)!.Value", "(object)(x.NInt ?? (int?)x.Short)!.Value", "(x.NChr ?? (char?)x.Chr)!.Value", "(object)(int)(x.NChr ?? (char?)x.Chr)!.Value"];
 
     // A ?? that is an object to C#, of two integers, of an integer and another number, and of two chars or
     // texts: its type says nothing, and its operands do (#643).

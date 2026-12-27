@@ -35,6 +35,7 @@ real Single | member > 6 [index exclusion guard]: true of 3 5 7 8, not of 3 5 8
 real Single | member > 8 [index exclusion guard]: true of 7, not of none
 real Single | member > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
 real Single | (C ??) == 7 [index exclusion guard]: true of 7 10, not of none
+real Single | (C ?? P).Value == 7 [index exclusion guard]: true of 7, not of none
 double precision Double: every value
 double precision Double | C == 7 [index exclusion guard]: true of 7, not of none
 double precision Double | member == 7 [index exclusion guard]: true of 7, not of none
@@ -60,6 +61,7 @@ double precision Double | member > 6 [index exclusion guard]: true of 3 5 7 8, n
 double precision Double | member > 8 [index exclusion guard]: true of 7, not of none
 double precision Double | member > 9 [index exclusion guard]: true of 1 2 3 4 5 6 7 8, not of 1 2 3 4 5 6 8
 double precision Double | (C ??) == 7 [index exclusion guard]: true of 7 10, not of none
+double precision Double | (C ?? P).Value == 7 [index exclusion guard]: true of 7, not of none
 money Decimal: 1 2 3 4 5 6 7 8
 money Decimal | C == 1 [index exclusion]: 42P17
 money Decimal | C == 2 [index exclusion]: 42P17
@@ -127,6 +129,12 @@ money Decimal | key C ?? 7 [index]: 42P17
 money Decimal | (C ??) == 7 [index exclusion]: 42P17
 money Decimal | key C ?? 8 [index]: 42P17
 money Decimal | (C ??) == 8 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 1 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 2 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 3 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 5 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 7 [index exclusion]: 42P17
+money Decimal | (C ?? P).Value == 8 [index exclusion]: 42P17
 money Decimal | key C + text [index]: 42P17
 money Decimal | key text + C [index]: 42P17
 money Decimal | key C + "a" [index]: 42P17
@@ -203,6 +211,13 @@ character(5) String | key C ?? 6 [index]: one key for 2 5 and 6 10 and 8 9, not 
 character(5) String | (C ??) == 6 [index exclusion guard]: true of 6 10, not of 10
 character(5) String | key C ?? 7 [index]: one key for 2 5 and 7 10 and 8 9, not for 2 5 and 8 9
 character(5) String | (C ??) == 7 [index exclusion guard]: true of 7 10, not of 10
+character(5) String | (C ?? P) == 1 [index exclusion guard]: true of 1, not of none
+character(5) String | (C ?? P) == 2 [index exclusion guard]: true of 2 5, not of none
+character(5) String | (C ?? P) == 3 [index exclusion guard]: true of 3, not of none
+character(5) String | (C ?? P) == 4 [index exclusion guard]: true of 4, not of none
+character(5) String | (C ?? P) == 5 [index exclusion guard]: true of 2 5, not of none
+character(5) String | (C ?? P) == 6 [index exclusion guard]: true of 6, not of none
+character(5) String | (C ?? P) == 7 [index exclusion guard]: true of 7, not of none
 character(5) String | C + text == [index exclusion guard]: true of 2 5, not of none
 character(5) String | text + C == [index exclusion guard]: true of 2 5, not of none
 character(5) String | C + "a" == [index exclusion guard]: true of 2 5, not of none
@@ -252,6 +267,8 @@ citext String | key C ?? 4 [index]: one key for 2 3 and 4 8, not for 4 8
 citext String | key C ?? 5 [index]: one key for 2 3 and 5 8, not for 5 8
 citext String | key C ?? 6 [index]: one key for 2 3 and 6 8, not for 6 8
 citext String | key C ?? 7 [index]: one key for 2 3 and 7 8, not for 7 8
+citext String | (C ?? P) == 2 [index exclusion guard]: true of 2 3, not of 2
+citext String | (C ?? P) == 3 [index exclusion guard]: true of 2 3, not of 3
 bytea Byte[]: every value
 bytea Byte[]: joined as bytea with itself, a literal, a literal in front
 bytea Byte[]: EF Core has no query that runs for C + "a", "a" + C, C + "1", "1" + C, "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, "1" + (N + text)
@@ -470,6 +487,13 @@ json String | key C ?? 6 [index]: 22P02
 json String | (C ??) == 6 [index exclusion guard]: 22P02
 json String | key C ?? 7 [index]: 22P02
 json String | (C ??) == 7 [index exclusion guard]: 22P02
+json String | (C ?? P) == 1 [index exclusion guard]: 42883
+json String | (C ?? P) == 2 [index exclusion guard]: 42883
+json String | (C ?? P) == 3 [index exclusion guard]: 42883
+json String | (C ?? P) == 4 [index exclusion guard]: 42883
+json String | (C ?? P) == 5 [index exclusion guard]: 42883
+json String | (C ?? P) == 6 [index exclusion guard]: 42883
+json String | (C ?? P) == 7 [index exclusion guard]: 42883
 json JsonDocument: every value
 json JsonDocument: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
 json JsonDocument | C == 1 [index exclusion guard]: 42883
@@ -518,6 +542,9 @@ jsonb String | key C ?? 6 [index]: 22P02
 jsonb String | (C ??) == 6 [index exclusion guard]: 22P02
 jsonb String | key C ?? 7 [index]: 22P02
 jsonb String | (C ??) == 7 [index exclusion guard]: 22P02
+jsonb String | (C ?? P) == 5 [index exclusion guard]: true of 1 5, not of none
+jsonb String | (C ?? P) == 6 [index exclusion guard]: 22P02
+jsonb String | (C ?? P) == 7 [index exclusion guard]: 22P02
 jsonb String | key N + "a" [index]: 22P02, as the query is
 jsonb String | key "a" + N [index]: 22P02, as the query is
 jsonb String | literal 5 [select]: is "{\"a\": 1}", as the parameter is
@@ -564,6 +591,11 @@ xml String | key C ?? 4 [index]: 42704
 xml String | (C ??) == 4 [index exclusion guard]: 42883
 xml String | key C ?? 5 [index]: 2200N
 xml String | (C ??) == 5 [index exclusion guard]: 2200N
+xml String | (C ?? P) == 1 [index exclusion guard]: 42883
+xml String | (C ?? P) == 2 [index exclusion guard]: 42883
+xml String | (C ?? P) == 3 [index exclusion guard]: 42883
+xml String | (C ?? P) == 4 [index exclusion guard]: 42883
+xml String | (C ?? P) == 5 [index exclusion guard]: 42883
 xml String | key C + (number + text) [index]: serves no query EF Core writes
 xml String | key C + number [index]: serves no query EF Core writes
 jsonpath String: 1 2 3
@@ -603,6 +635,11 @@ jsonpath String | key C ?? 4 [index]: 22P02
 jsonpath String | (C ??) == 4 [index exclusion guard]: 22P02
 jsonpath String | key C ?? 5 [index]: 42601
 jsonpath String | (C ??) == 5 [index exclusion guard]: 42601
+jsonpath String | (C ?? P) == 1 [index exclusion guard]: 42883
+jsonpath String | (C ?? P) == 2 [index exclusion guard]: 42883
+jsonpath String | (C ?? P) == 3 [index exclusion guard]: 42883
+jsonpath String | (C ?? P) == 4 [index exclusion guard]: 42883
+jsonpath String | (C ?? P) == 5 [index exclusion guard]: 42883
 jsonpath String | literal 3 [select]: is "$.\"a\"", as the parameter is
 inet IPAddress: every value
 inet IPAddress: EF Core has no query that runs for text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), N + "a", "a" + N, N + "1", "1" + N, number + (N + text), N + (N + text), "1" + (N + text)
@@ -1409,6 +1446,7 @@ ltree String | N != 4 [index exclusion guard]: 42601
 ltree String | member != 4 [index exclusion guard]: 42601
 ltree String | key C ?? 4 [index]: 42601
 ltree String | (C ??) == 4 [index exclusion guard]: 42601
+ltree String | (C ?? P) == 4 [index exclusion guard]: 42601
 ltree String | key C + (number + text) [index]: row 1 is "text a.b7z", and "ltree a.b.7.z" in the query
 ltree String | key number + (C + text) [index]: 42883
 ltree String | number + (C + text) == [index exclusion guard]: 42883
@@ -1451,6 +1489,10 @@ lquery String | key C ?? 3 [index]: 42601
 lquery String | (C ??) == 3 [index exclusion guard]: 42601
 lquery String | key C ?? 4 [index]: 42601
 lquery String | (C ??) == 4 [index exclusion guard]: 42601
+lquery String | (C ?? P) == 1 [index exclusion guard]: 42883
+lquery String | (C ?? P) == 2 [index exclusion guard]: 42883
+lquery String | (C ?? P) == 3 [index exclusion guard]: 42883
+lquery String | (C ?? P) == 4 [index exclusion guard]: 42883
 ltxtquery String: 1 2
 ltxtquery String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 ltxtquery String | C == 1 [index exclusion guard]: 42883
@@ -1481,6 +1523,10 @@ ltxtquery String | key C ?? 3 [index]: 42601
 ltxtquery String | (C ??) == 3 [index exclusion guard]: 42601
 ltxtquery String | key C ?? 4 [index]: 42601
 ltxtquery String | (C ??) == 4 [index exclusion guard]: 42601
+ltxtquery String | (C ?? P) == 1 [index exclusion guard]: 42883
+ltxtquery String | (C ?? P) == 2 [index exclusion guard]: 42883
+ltxtquery String | (C ?? P) == 3 [index exclusion guard]: 42883
+ltxtquery String | (C ?? P) == 4 [index exclusion guard]: 42883
 cube NpgsqlCube: every value
 seg String: 1 2 3
 seg String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
@@ -1498,6 +1544,8 @@ seg String | key C ?? 4 [index]: 42601
 seg String | (C ??) == 4 [index exclusion guard]: 42601
 seg String | key C ?? 5 [index]: 42601
 seg String | (C ??) == 5 [index exclusion guard]: 42601
+seg String | (C ?? P) == 4 [index exclusion guard]: 42601
+seg String | (C ?? P) == 5 [index exclusion guard]: 42601
 mood String: 1 2
 mood String: EF Core has no query that runs for C + text, text + C, C + "a", "a" + C, C + "1", "1" + C, C + (number + text), number + (C + text), (text + number) + C, C + (C + text), "1" + (C + text), C + number, number + C, C + C, N + (N + text), N + N
 mood String | C == 3 [index exclusion guard]: 22P02
@@ -1514,6 +1562,8 @@ mood String | key C ?? 3 [index]: 22P02
 mood String | (C ??) == 3 [index exclusion guard]: 22P02
 mood String | key C ?? 4 [index]: 22P02
 mood String | (C ??) == 4 [index exclusion guard]: 22P02
+mood String | (C ?? P) == 3 [index exclusion guard]: 22P02
+mood String | (C ?? P) == 4 [index exclusion guard]: 22P02
 mood String | key C + text [index]: 22P02, as the query is
 mood String | C + text == [index exclusion guard]: 22P02
 mood String | key text + C [index]: 22P02, as the query is
@@ -1599,6 +1649,10 @@ pair String | key C ?? 3 [index]: 22P02
 pair String | (C ??) == 3 [index exclusion guard]: 22P02
 pair String | key C ?? 4 [index]: 22P02
 pair String | (C ??) == 4 [index exclusion guard]: 22P02
+pair String | (C ?? P) == 1 [index exclusion guard]: 0A000
+pair String | (C ?? P) == 2 [index exclusion guard]: 0A000
+pair String | (C ?? P) == 3 [index exclusion guard]: 0A000
+pair String | (C ?? P) == 4 [index exclusion guard]: 0A000
 pair String | key C + text [index]: 22P02, as the query is
 pair String | C + text == [index exclusion guard]: 22P02
 pair String | key text + C [index]: 22P02, as the query is
