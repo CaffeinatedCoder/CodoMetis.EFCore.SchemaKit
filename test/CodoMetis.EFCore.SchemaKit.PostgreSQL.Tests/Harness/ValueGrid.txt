@@ -368,7 +368,7 @@ numeric Single
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.10000000149011612
+  C == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -377,13 +377,14 @@ numeric Single
   C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.10000000149011612
+  member == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -392,37 +393,42 @@ numeric Single
   C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.10000000149011612
+  N != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -431,7 +437,7 @@ numeric Single
   member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.10000000149011612))
+  key C ?? 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -440,7 +446,7 @@ numeric Single
   key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.10000000149011612) = 0.10000000149011612
+  (C ??) == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -474,7 +480,7 @@ numeric Double
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0.0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.1
+  C == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -483,13 +489,14 @@ numeric Double
   C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.1
+  member == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -498,37 +505,42 @@ numeric Double
   C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0.0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.1
+  N != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member != 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member < 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member < 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member < 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  C > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   C > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 7: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 8: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
+  member > 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   member > 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member > 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member > 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -537,7 +549,7 @@ numeric Double
   member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.1))
+  key C ?? 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -546,7 +558,7 @@ numeric Double
   key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.1) = 0.1
+  (C ??) == 3: refused PgStrings.TwoNumbers/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -686,7 +698,7 @@ numeric(10,2) Single
   every condition of a text: refused SchemaKitStrings.TextOfAValue
   C == 1: "C" = 0
   C == 2: "C" = -5.5
-  C == 3: "C" = 0.10000000149011612
+  C == 3: "C" = 0.1
   C == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   C == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -695,7 +707,7 @@ numeric(10,2) Single
   C == 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 1: "M" = 0
   member == 2: "M" = -5.5
-  member == 3: "M" = 0.10000000149011612
+  member == 3: "M" = 0.1
   member == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   member == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -710,7 +722,7 @@ numeric(10,2) Single
   C != 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 1: "N" <> 0
   N != 2: "N" <> -5.5
-  N != 3: "N" <> 0.10000000149011612
+  N != 3: "N" <> 0.1
   N != 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   N != 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -749,7 +761,7 @@ numeric(10,2) Single
   member > 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 1: (coalesce("C", 0))
   key C ?? 2: (coalesce("C", -5.5))
-  key C ?? 3: (coalesce("C", 0.10000000149011612))
+  key C ?? 3: (coalesce("C", 0.1))
   key C ?? 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   key C ?? 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping
@@ -758,7 +770,7 @@ numeric(10,2) Single
   key C ?? 9: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 1: coalesce("C", 0) = 0
   (C ??) == 2: coalesce("C", -5.5) = -5.5
-  (C ??) == 3: coalesce("C", 0.10000000149011612) = 0.10000000149011612
+  (C ??) == 3: coalesce("C", 0.1) = 0.1
   (C ??) == 4: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 5: refused PgStrings.NoNumeric/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == 6: refused PgStrings.CutByNumeric/SchemaKitStrings.LiteralRefusedByMapping

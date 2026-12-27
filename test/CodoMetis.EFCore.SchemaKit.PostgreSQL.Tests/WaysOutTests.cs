@@ -113,6 +113,9 @@ public sealed class WaysOutTests
         Row("CutByNumeric", "Compare it with", Where(x => x.Ratio > double.Epsilon), Where(x => x.Ratio > 0), "WHERE \"Ratio\" > 0.0;"),
         Row("CutByNumeric", "store the property as a floating-point number, with HasColumnType(\"double precision\")", Where(x => x.Ratio > double.Epsilon),
             Both(Where(x => x.Ratio > double.Epsilon), AsADouble), "WHERE \"Ratio\" > 4.9406564584124654E-324;"),
+        Row("TwoNumbers", "Map the property as a decimal", Where(x => x.Ratio == 0.1), Where(x => x.Price == 0.1m), "WHERE \"Price\" = 0.1;"),
+        Row("TwoNumbers", "compare it as a floating-point number with SQL written by hand", Where(x => x.Ratio == 0.1), Where(x => Sql.Raw<bool>("{Ratio}::double precision = 0.1")),
+            "WHERE \"Ratio\"::double precision = 0.1;"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,

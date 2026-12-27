@@ -316,7 +316,7 @@ public sealed class RefusalTableTests
             "ReadThroughAnotherMember", "MadeOverAnInterfaceByAnotherPackage", "CollationNeedsAName", "OperatorClassNeedsAName", "SchemaNeedsAName",
             "CollationSchemaWithoutACollation", "OutOfRange", "EmptySchema", "GuardNeedsAName",
         ]),
-        ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (TimeOfDayLiteralTests, NumericLiteralTests).", ["NoTimeOfDay", "NoNumeric", "CutByNumeric"]),
+        ("Refused while a lambda is bound, which the context's own model has alone: a snapshot holds the condition as text (TimeOfDayLiteralTests, NumericLiteralTests).", ["NoTimeOfDay", "NoNumeric", "CutByNumeric", "TwoNumbers"]),
         ("A stored form that cannot be read: written by a newer version, or edited by hand. It stays an exception in every model (#545).",
         [
             "ElementNeedsOneTarget", "KeyNeedsOneTarget", "StoredSchemaWithoutAName", "UnknownBuffering", "UnknownNullOrder", "UnknownKind", "UnknownDeferral",

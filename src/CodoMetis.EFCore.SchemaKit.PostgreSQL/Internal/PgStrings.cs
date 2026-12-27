@@ -68,6 +68,11 @@ internal static class PgStrings
         => $"Npgsql saves {Said(value)} into a column of the type '{storeType}' as {held}, which is another number. "
            + $"Compare it with {held}, or store the property as a floating-point number, with HasColumnType(\"double precision\").";
 
+    public static string TwoNumbers(object value, string storeType, string brief, string exact)
+        => $"A row of a column of the type '{storeType}' holds {brief} or {exact} for {Said(value)}, and no one literal is equal to both. HasData, a default and Npgsql before .NET 11 "
+           + "save the first, Npgsql on .NET 11 the second, and C# reads both as the same value. Map the property as a decimal, or compare it as a floating-point "
+           + $"number with SQL written by hand, the column by its property's path: Sql.Raw<bool>(\"{{Property}}::{(value is float ? "real" : "double precision")} = {Said(value)}{(value is float ? "::real" : "")}\").";
+
     public static string UnknownBuffering(string token)
         => $"'{token}' is no buffering of a GiST index. The declaration was written by a newer version of CodoMetis.EFCore.SchemaKit.PostgreSQL.";
 

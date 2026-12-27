@@ -136,7 +136,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
             "xid8"                                                    => AsAText(value, "xid8"),
             "cid"                                                     => AsAText(value, "cid"),
             "xid" when value is > (uint)int.MaxValue                  => AsAText(value, "xid"),
-            "numeric" when WhyNoRowHolds(value, storeType) is { } why => throw new NotSupportedException(why),
+            "numeric" when value is double or float                   => PgNumericLiterals.Of(value, storeType, ScaleOf(storeType), literal),
             _                                                         => null,
         };
 
@@ -163,24 +163,13 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
     private static string Digits(decimal number) => number.ToString("0.0###########################", CultureInfo.InvariantCulture);
 
-    // Npgsql saves a double and a float into a numeric as the decimal of it. What a decimal has no room for it refuses
-    // to save, and one with so many zeros behind the point that digits are lost comes back as another number: 5E-324 is
-    // saved as 0 (#697). Any other number keeps the literal it had. Which digits a row holds for 0.1 is the runtime's
-    // that saved it, 0.1 before .NET 11 and 0.1000000000000000055511151231 from it on, so no literal is right
-    // for every row.
-    private static string? WhyNoRowHolds(object value, string storeType)
-    {
-        try
-        {
-            decimal? held = value switch { double number => (decimal)number, float number => (decimal)number, _ => null };
-            return held is not { } saved || (value is double wide ? (double)saved == wide : (float)saved == (float)value) ? null
-                 : PgStrings.CutByNumeric(value, storeType, saved.ToString("0.############################", CultureInfo.InvariantCulture));
-        }
-        catch (OverflowException)
-        {
-            return PgStrings.NoNumeric(value, storeType);
-        }
-    }
+    // numeric(10,2) has two digits behind the point and numeric(10) none, and numeric keeps what it is given.
+    private static int? ScaleOf(string storeType)
+        => Facets().Match(storeType) is not { Success: true } facets ? null
+         : facets.Groups["scale"] is { Success: true } scale ? int.Parse(scale.Value, CultureInfo.InvariantCulture) : 0;
+
+    [GeneratedRegex(@"\(\s*\d+\s*(?:,\s*(?<scale>-?\d+)\s*)?\)", RegexOptions.CultureInvariant)]
+    private static partial Regex Facets();
 
     [GeneratedRegex(@"\AARRAY\[(?<elements>[^'\[\]]+)\]::", RegexOptions.CultureInvariant)]
     private static partial Regex Numbers();

@@ -1610,12 +1610,17 @@ what is still missing: `[SchemaFunction]`).
   by `Coalesce`: the two types have an operator and no common type. A `cid` has an `=` and no `<>`, so `!=` over one
   stays the server's to reject, as an order over either is
   (`An_operator_an_xid_or_a_cid_does_not_have_is_the_servers_to_reject`, #560). An array is written by its elements
-  (`EachInTheColumnsType`), and refused by one in a `numeric[]`. A domain is known by its own name alone and stays the server's.
-- **A `double` or a `float` no row of a `numeric` holds is refused** (#697, `WhyNoRowHolds`): NaN, the infinities, what a
-  `decimal` has no room for, and one that comes back as another number, `5E-324` as 0. **Any other keeps its literal, and none
-  would be right for every row:** Npgsql saves the `decimal.CreateChecked` of it, which is `0.1` before .NET 11 and
-  `0.1000000000000000055511151231` from it on, and `HasData` and a default write `0.1` too. All are read as 0.1
-  (`No_row_holds_what_is_refused_and_two_rows_hold_two_numbers_for_one`). What to do with it is open on #697.
+  (`EachInTheColumnsType`), those of a `numeric[]` too. A domain is known by its own name alone and stays the server's.
+- **A `double` or a `float` beside a `numeric` is refused where no literal is right for every row** (#697, decided by the maintainer on
+  2026-12-27 in place of the exact digits; `PgNumericLiterals`). `HasData`, a default and Npgsql before .NET 11 save 0.1 as
+  `0.1`, Npgsql on .NET 11 as `0.1000000000000000055511151231` (`decimal.CreateChecked` changed), and C# reads both as 0.1
+  (`Rows_hold_two_numbers_for_one_and_the_comparison_by_hand_finds_both`). A value the two are one number for keeps its text. Both forms are
+  worked out in whole numbers and never by `decimal.CreateChecked`, whose answer is the runtime's. Refused too is what no row holds: NaN, the
+  infinities, what a `decimal` has no room for, and `5E-324`, saved as 0.
+- **Under a scale the question is which numbers the column has for the value.** One, 0.10 for 0.1: that is the literal, and a `float`'s
+  digits as a `double`, which are another number, go. None, 2.675 under `numeric(10,2)`: any literal between the same two numbers of the
+  column is right, so the text stays where it is one and is the shortest digits otherwise. Several, since the scale keeps more digits than the value
+  has: refused where the two forms differ. `Every_literal_compares_as_CSharp_does_with_the_numbers_a_column_holds` asks it of 60,000 values.
 - **SQL Server's writes a text of ASCII beside a `varchar` or a `char` without its `N`** (#690): a filter takes no
   constant that ranks above the column (Msg 10611). Any other text keeps it and is rejected, since without it a letter is what the
   database's code page has for it, and a rejected statement would be a silent one (`Any_other_text_keeps_the_N`).
