@@ -247,7 +247,8 @@ public sealed class LineBreakLiveTests
         foreach (var between in new[] { " || ", "\n", " -- it's \u2028 $EF$\n", ", ", " /* \n $EF$ */ ," })
         {
             var sql = $"SELECT {first}{between}{second}";
-            if (Read(sql, usual) is not { } meant) continue;
+            // A line break in a national text, or in one it goes on with, is SK4001 and written as it was.
+            if (PgCarried.NotCarried(sql).Count > 0 || Read(sql, usual) is not { } meant) continue;
 
             taken++;
             var carried = PgCarried.Statement(sql);
