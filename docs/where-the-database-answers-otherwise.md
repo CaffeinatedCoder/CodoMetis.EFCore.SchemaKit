@@ -66,6 +66,10 @@ true for.
 - **A `string` in a `jsonpath` column gets quotes around its names.** You save `$.a` and read `$."a"`. When you
   join the property to a text, the quotes are there: `x.Route + x.Code == "$.az"` is false for that row and a
   `Code` of `z`. PostgreSQL rejects a condition that compares the property by itself (42883).
+- **A `uint` in an `xid` or a `cid` column cannot be compared with a `long` or a `ulong`.** C#
+  compares the two as the wider number, and PostgreSQL has no cast from the column to it (42846). The
+  migration fails when it runs, and so does your query. Compare the property with a `uint`: `uint version = 5;` and
+  `x => x.Version == version`. The same goes for an `oid` column and a `ulong`.
 - **A range of whole numbers or days has one form.** You save 1 to 5 with both ends included, and you read
   1 to 6 without the 6. `==` is true for both. PostgreSQL also joins the ranges of a multirange where
   they meet or overlap, so you may read one range where you saved two.
@@ -177,6 +181,6 @@ is rejected with a message that says how:
 
 Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Server 2022:
 `LambdaOverARowLiveTests`, `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
-`vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`, and
-`CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
+`vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`,
+`TransactionIdLiteralTests` for `xid`, `cid` and `oid`, and `CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
 cannot hold.
