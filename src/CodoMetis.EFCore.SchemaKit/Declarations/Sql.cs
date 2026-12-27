@@ -46,8 +46,8 @@ public static class Sql
     /// Core query on that database, which may be something else than C# says.
     /// </para>
     /// <para>
-    /// It is also the way to take <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over an enum that the database orders otherwise
-    /// than C# does, by its labels.
+    /// It is also the way to take <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over an enum the database has a type for, which it
+    /// orders by the labels as they were created there.
     /// </para>
     /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It

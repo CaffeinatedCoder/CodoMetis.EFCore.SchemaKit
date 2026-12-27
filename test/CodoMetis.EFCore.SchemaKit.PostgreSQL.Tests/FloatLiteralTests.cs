@@ -31,6 +31,7 @@ public sealed class Gauge
 }
 
 public readonly record struct Weight(double Value);
+public readonly record struct Mass(decimal Value);
 
 /// <summary>A class without an Equals: two of one value are not equal, so nothing says whether one reads back as it was.</summary>
 public sealed class Pace(float value)
@@ -52,6 +53,9 @@ public sealed class Scale
     /// <summary>A float, which ten times and back may be another.</summary>
     public float Factor { get; set; }
     public Weight Weight { get; set; }
+
+    /// <summary>In a <c>real</c>, which the model states beside a converter to a decimal.</summary>
+    public Mass Mass { get; set; }
     public Pace Pace { get; set; } = new(0);
 }
 
@@ -245,6 +249,7 @@ public sealed class FloatLiteralTests
         scale.Property(x => x.Tens).HasConversion(v => (float)(v * 10), v => v / 10.0);
         scale.Property(x => x.Factor).HasConversion(v => v * 10, v => v / 10);
         scale.Property(x => x.Weight).HasConversion(v => (float)v.Value, v => new Weight(v));
+        scale.Property(x => x.Mass).HasConversion(v => v.Value, v => new Mass(v)).HasColumnType("real");
         scale.Property(x => x.Pace).HasConversion(v => v.Value, v => new Pace(v));
     });
 
@@ -263,7 +268,7 @@ public sealed class FloatLiteralTests
         using (var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), Scales))
         {
             context.Database.EnsureCreated();
-            context.AddRange(values.Select((value, at) => new Scale { Id = at, Plain = value, Stated = value, Amount = (decimal)value, Tens = value, Factor = (float)value, Weight = new Weight(value) }));
+            context.AddRange(values.Select((value, at) => new Scale { Id = at, Plain = value, Stated = value, Amount = (decimal)value, Tens = value, Factor = (float)value, Weight = new Weight(value), Mass = new Mass((decimal)value) }));
             context.SaveChanges();
         }
 
@@ -271,11 +276,11 @@ public sealed class FloatLiteralTests
         List<string> wrong = [];
         foreach (var value in values)
         {
-            var (amount, weight, factor) = ((decimal)value, new Weight(value), (float)value);
+            var (amount, weight, factor, mass) = ((decimal)value, new Weight(value), (float)value, new Mass((decimal)value));
             Expression<Func<Scale, bool>>[] conditions =
             [
                 x => x.Plain == value, x => x.Plain != value, x => x.Stated == value, x => x.Stated != value, x => x.Amount == amount, x => x.Amount != amount,
-                x => x.Weight == weight, x => x.Weight != weight, x => x.Factor == factor, x => x.Factor != factor,
+                x => x.Weight == weight, x => x.Weight != weight, x => x.Factor == factor, x => x.Factor != factor, x => x.Mass == mass, x => x.Mass != mass,
                 // Ten times 0.1f is 1 to a float, which is the next test's.
                 .. value == 0.1f ? Array.Empty<Expression<Func<Scale, bool>>>() : [x => x.Tens == value],
             ];

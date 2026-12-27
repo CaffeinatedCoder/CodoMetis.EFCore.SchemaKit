@@ -180,6 +180,11 @@ is rejected with a message that says how:
   PostgreSQL's keeps microseconds, so a condition with a finer value is about the row next to it. An
   `int` you store as `money` is `$5.00` in a text. Your model fails to build (`NotSupportedException`)
   until you put that part into `Sql.Unchecked(…)`.
+  On PostgreSQL that is also so for some arrays and lists: of JSON, `cidr`, `macaddr`, `NpgsqlInet`, `pg_lsn`, bits,
+  `hstore`, `tsvector` and the geometric types, but for a `point[]` without nulls, and of `ltree` with nulls. All
+  others you get without stating a column type work. An `ImmutableDictionary` has its pairs in another
+  order each time your application starts, so a condition with one would be another text in each build. Use
+  a `Dictionary`.
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for

@@ -74,7 +74,8 @@ says what to know about it.
 
 A condition means what C# says about your lambda, for the column types we checked with their C# types on
 PostgreSQL 16 and 18. For any other pair your model fails to build when you put a value beside the
-column: a domain, a type of NodaTime or PostGIS, or a `double` in a `real`. Put `Sql.Unchecked(…)` around
+column: a domain, a type of NodaTime or PostGIS, an array of JSON, or a `double` with
+`HasColumnType("real")`. Put `Sql.Unchecked(…)` around
 that part, `where: x => Sql.Unchecked(x.Zone == "north") && x.Open`. It then means what the same lambda
 means in an EF Core query on your database. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)

@@ -2064,11 +2064,19 @@ what is still missing: `[SchemaFunction]`).
   decided by the maintainer on 2026-12-27). Any other is refused when the lambda is bound (`RequireMeasured`,
   `LambdaTranslator.Measured.cs`), behind every other rule for the node, so a snapshot is never asked. What the marker lifts is asked there of
   `OutsideTheMarker` and nowhere else. Asked are the
-  columns that are compared, stand in a `??` or are joined, and a stored flag by itself; not a null test, a key that is one property, a column
-  inside a function, anything beside SQL by hand, and no member of a JSON document (#726, #732). The provider's spelling holds the list,
+  columns that are compared, stand in a `??` or are joined, and a flag by itself where a value is written beside it; not a null test, a key that is one property, a column
+  inside a function, and no member of a JSON document (#726, #732). A `??` of which one operand is written is that operand, `(x.Zone ?? "") == home`. SQL
+  by hand takes the question from the one operand beside it, and never from two others in the same chain
+  (`A_spelling_is_asked_about_each_column_that_stands_beside_something`). The provider's spelling holds the list,
   `SqlSpelling.IsMeasured`, which says "taken" by default (`A_spelling_that_says_nothing_takes_every_column`). It is handed the
   type of what the column holds, `ModelFacts.StoredAs`: a stated converter's, an enum's and one the type has wherever it stands are
-  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713).
+  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
+  `numeric(20,0)[]`, where a `decimal[]` is cut.
+- **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
+  `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
+  type, some 550 on PostgreSQL. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
+  PostgreSQL's package reads a collection as its array (`ArrayOf`), whose text Npgsql writes. What is refused there is on a written list, on the page and in
+  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process.
 - **The list is the grid's columns, and nobody edits it without them.**
   `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a
   listed pair is wrong in silence but for what a page says. So a pair is added as a column first, with every server's file, and the list last. **Each cell is
@@ -2078,7 +2086,7 @@ what is still missing: `[SchemaFunction]`).
   0. They are refused by default, stay in the grid to show why, and get no issue (decided by the maintainer on 2026-12-27; #715 has them all). A `uint` in an `integer`
   is on the list: as many numbers as the column has, and no order is taken through that converter.
   A length, a precision and a scale are a family, for a scalar: the grid has each such type with one. An array has none, since Npgsql's literal
-  of a `numeric(10,2)[]` is cast to that and cut. The grid's own types (`mood`, `note`, `pair`) are on
+  of a `numeric(10,2)[]` is cast to that and cut, but for the two a `ulong[]` and a `char[]` have by themselves. The grid's own types (`mood`, `note`, `pair`) are on
   none, since a consumer's `mood` is another type. An enum without a converter is a family by its C# type.
 - **What type a store type is, is asked in one place in each package** (#715, point 8, decided by the maintainer on 2026-12-27): `PgKeyTypes.BareNameOf`, which takes
   off the schema, whatever it is, the quotes and the facets, and `SqlServerStoreTypes.Read`, which takes off brackets, quotes and `sys` alone, since `dbo.Code` is an
@@ -2086,12 +2094,16 @@ what is still missing: `[SchemaFunction]`).
   built-in is read as that on PostgreSQL, which the page says. Two rules ask more: whether it is an enum of the model's, whose schema counts (`IsAnEnum`), and how a
   member of a document is read, which goes by the name Npgsql knows (`NpgsqlSchemaDialect.IsReadAsJson`). **The provider knows a type by its bare name alone**
   and takes the C# type's own mapping under any other: a `TIMESTAMPTZ` beside a `pg_catalog.timestamp`. Where that is another text, the pair is on
-  `UnderTheBareNameAlone` and refused. `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
+  `UnderTheBareNameAlone` and refused. EF Core compares three names by their very text: `DATETIME` in capitals is such another name on SQL Server. **A bare name's
+  text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
+  (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
 - **`Sql.Unchecked(…)` lifts that refusal, and the one of an order over an enum type (#720), and no other.** `UncheckedParts` takes it out of
   the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
-  a lambda's tree itself takes it out too, as `SqlServerFilters` does. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
+  a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:
+  `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
+  (`The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly`). A member read of what is inside is inside, `Sql.Unchecked(x.Tag).Value`. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
   key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
 - **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
   packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
