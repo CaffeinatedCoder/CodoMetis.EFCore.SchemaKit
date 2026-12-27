@@ -202,6 +202,7 @@ public sealed class LineBreakTests
     [DataRow("a = $t$x\nb$u$", "$t$x\nb$u$", DisplayName = "A dollar quote without an end")]
     [DataRow("a = $$x\ny$$\n'z'", "$$x\ny$$", DisplayName = "A dollar quote, behind which no literal goes on")]
     [DataRow("a = X'0\u20281'", "X'0\u20281'", DisplayName = "Digits, and a character C# ends a line at")]
+    [DataRow("a = N'c:\\t\nb'", "N'c:\\t\nb'", DisplayName = "A national text with a backslash, too")]
     public void What_is_not_read_is_refused_where_a_line_break_follows(string sql, string rest)
     {
         CollectionAssert.AreEqual(new[] { rest }, PgCarried.NotCarried(sql).ToList());
@@ -244,6 +245,9 @@ public sealed class LineBreakTests
     [DataRow(@"a LIKE '\_%' ESCAPE '\'", @"a LIKE E'\\_%' ESCAPE E'\\'", DisplayName = "Both of a LIKE")]
     [DataRow(@"a = N'c:\temp'", @"a = nchar E'c:\\temp'", DisplayName = "A national text")]
     [DataRow(@"a = N'x'", @"a = N'x'", DisplayName = "A national text without one")]
+    [DataRow(@"a = N'it''s \d'", @"a = nchar E'it''s \\d'", DisplayName = "A national text with a quote")]
+    [DataRow(@"a = N'$EF$\'", @"a = nchar E'\x24EF$\\'", DisplayName = "A national text with a script's tag")]
+    [DataRow("a = N'x\\' -- \u2028\n'y'", @"a = nchar E'x\\y'", DisplayName = "A national text in two parts, a comment between them")]
     [DataRow(@"a = E'c:\\temp'", @"a = E'c:\\temp'", DisplayName = "An escape string")]
     [DataRow(@"a = $$c:\temp$$", @"a = $$c:\temp$$", DisplayName = "A dollar quote")]
     [DataRow(@"""a\b"" = 1", @"""a\b"" = 1", DisplayName = "A name")]

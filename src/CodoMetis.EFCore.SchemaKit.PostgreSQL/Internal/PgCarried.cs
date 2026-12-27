@@ -199,7 +199,8 @@ internal static partial class PgCarried
                     if (literal.End < 0) { Leave(start, sql.Length); break; }
 
                     i = literal.End;
-                    if (!literal.Holds && word is "N" or "n" && literal.Content.Contains('\\')) text.Append("nchar ").Append(AsEscapeString(OfAPlainLiteral(literal)));
+                    // One with a line end in it is a finding with a backslash as without.
+                    if (word is "N" or "n" && literal.Content.Contains('\\') && literal.Content.IndexOfAny(LineEnds) < 0) text.Append("nchar ").Append(AsEscapeString(OfAPlainLiteral(literal)));
                     else Leave(start, i);
                 }
                 else

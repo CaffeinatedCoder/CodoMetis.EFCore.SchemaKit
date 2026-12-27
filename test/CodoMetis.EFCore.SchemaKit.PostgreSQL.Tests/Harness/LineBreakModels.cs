@@ -88,6 +88,7 @@ public static class LineBreakModels
         new("slash_in_two_parts", "\"Note\" = 'a\\t'\n'b\\n'", @"""Note"" = E'a\\tb\\n'"),
         new("slash_in_the_second_part", "\"Note\" = 'a' -- c\n'\\101'", @"""Note"" = E'a\\101'"),
         new("slash_in_a_national_text", @"""Note"" = N'a\tb'", @"""Note"" = nchar E'a\\tb'"),
+        new("slash_in_a_national_text_with_a_quote", @"""Note"" = N'it''s \d $EF$'", @"""Note"" = nchar E'it''s \\d \x24EF$'"),
         new("slash_behind_national", @"""Note"" LIKE n'a\tb'", @"""Note"" LIKE nchar E'a\\tb'"),
         .. BackslashesAsTheyAre,
     ];

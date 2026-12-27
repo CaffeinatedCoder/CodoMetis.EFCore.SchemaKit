@@ -203,12 +203,39 @@ public sealed class LineBreakLiveTests
             => database.Execute($"""INSERT INTO role_grants ("GranteeId", "RoleId", "Period", "Note") VALUES ({grantee}, 1, '[2026-01-01,2026-01-10)', E'{note}')""");
     }
 
+    /// <summary>
+    /// What an earlier version's migration built in a session with the setting off: the text was written as a plain
+    /// literal, so each object is another one, the verifier says so, and the next diff is empty. A migration
+    /// without the declarations and one with them put it right.
+    /// </summary>
+    [TestMethod]
+    public void An_object_built_with_a_backslash_taken_for_an_escape_is_different_and_two_migrations_put_it_right()
+    {
+        static List<string> OfThePath(IEnumerable<string> statements) => [.. statements.Where(sql => new[] { "ux_path", "ex_path", "rc_path" }.Any(name => sql.Contains(name, StringComparison.Ordinal)))];
+        var (create, drop) = (OfThePath(Contexts.Diff<LineBreakModels.Bare, LineBreakModels.BackslashScenario>().Sql()), OfThePath(Contexts.Diff<LineBreakModels.BackslashScenario, LineBreakModels.Bare>().Sql()));
+        Assert.HasCount(3, create);
+        Assert.HasCount(3, drop);
+
+        using LiveDatabase database = new();
+        database.Create<LineBreakModels.BackslashScenario>();
+        foreach (var statement in drop) database.Execute(statement);
+        using (var connection = Open(database, WithEscapes))
+            foreach (var statement in create) connection.Execute(statement.Replace(@"E'c:\\temp'", @"'c:\temp'", StringComparison.Ordinal));
+
+        var found = NotPresent<LineBreakModels.BackslashScenario>(database);
+        Assert.HasCount(3, found);
+        foreach (var each in found) Assert.IsInstanceOfType<CatalogFinding.Different>(each.Finding, each.ToString());
+
+        foreach (var statement in drop.Concat(create)) database.Execute(statement);
+        Assert.IsEmpty(NotPresent<LineBreakModels.BackslashScenario>(database));
+    }
+
     // Each text that is a value, or a value with a name.
     private static readonly string[] Texts =
     [
         "'x'", "'x\ny'", "'x\r\ny'", "'c:\\'", "'c:\\\nd\\'", "'it''s\nb'", "'\n'''", "'a\u2028b'", "'$EF$'", "E'x\\'y\nz'", "E'\\\\'", "E'\\\\\\\\\nq'", "E'a\\\nb'",
         "E'\\x4\nb'", "E'x\ny\\x4'", "E'x\ny\\x'", "'41'", "u&'\\0061\nb'", "E'x\ny\\1'", "E'x\ny\\12'", "E'x\ny\\\\1'", "'1'", "'12'", "E'\\u0041\n'", "e'\\n\n'", "$$a\nb$$", "$t$'\n\\'$t$", "$ä$x\n'$ä$", "$EF$x$EF$",
-        "'c:\\temp'", "'\\101'", "N'a\\tb'", "N'x'", "1 AS \"n\\tm\"",
+        "'c:\\temp'", "'\\101'", "N'a\\tb'", "N'it''s \\d'", "N'$EF$\\'", "N'x'", "1 AS \"n\\tm\"",
         "U&'\\0061\nb'", "U&'a''\nb\\\\'", "1 AS \"n\nm\"", "1 AS \"n\\\n$EF$\"", "1 AS U&\"\\0061\nb\"", "1 AS\"n\nm\"",
     ];
 
