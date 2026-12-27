@@ -54,6 +54,8 @@ public sealed class ArrayKeyGridLiveTests
         public byte[]? NData { get; set; }
         public BitArray Bits { get; set; } = new(0);
         public BitArray Four { get; set; } = new(4);
+        public BitArray Ten { get; set; } = new(0);
+        public BitArray One { get; set; } = new(1);
         public JsonElement Je { get; set; }
         public JsonDocument Jd { get; set; } = null!;
         public NpgsqlTsVector Words { get; set; } = NpgsqlTsVector.Empty;
@@ -70,6 +72,7 @@ public sealed class ArrayKeyGridLiveTests
         public string Plain { get; set; } = "";
         public string Json { get; set; } = "";
         public byte[] By { get; set; } = [];
+        public BitArray Fm { get; set; } = new(4);
         public JsonElement El { get; set; }
     }
 
@@ -81,9 +84,9 @@ public sealed class ArrayKeyGridLiveTests
         protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Crate>(crate =>
         {
             crate.ToTable("crates");
-            foreach (var (property, type) in new[] { ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.path"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Pairs", "hstore") })
+            foreach (var (property, type) in new[] { ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.path"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Ten", "bit varying(10)"), ("One", "bit"), ("Pairs", "hstore") })
                 crate.Property(property).HasColumnType(type);
-            crate.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Json).HasColumnType("json"); });
+            crate.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Json).HasColumnType("json"); doc.Property(x => x.Fm).HasColumnType("bit(4)"); });
         });
     }
 
@@ -92,13 +95,13 @@ public sealed class ArrayKeyGridLiveTests
         CREATE EXTENSION hstore; CREATE EXTENSION ltree; CREATE EXTENSION citext; CREATE EXTENSION seg; CREATE SCHEMA ext; CREATE DOMAIN ext.path AS ltree;
         CREATE TABLE crates ("Id" int, "T" text NOT NULL, "NT" text, "Ci" citext NOT NULL, "B" jsonb NOT NULL, "NB" jsonb, "J" json NOT NULL, "X" xml NOT NULL, "NX" xml, "L" ltree NOT NULL, "Q" ext.path NOT NULL, "S" seg NOT NULL,
             "I" int NOT NULL, "NI" int, "M" numeric NOT NULL, "G" uuid NOT NULL, "O" boolean NOT NULL, "C" character(1) NOT NULL, "D" timestamptz NOT NULL, "R" int4range NOT NULL, "Ip" inet NOT NULL,
-            "Data" bytea NOT NULL, "NData" bytea, "Bits" bit varying NOT NULL, "Four" bit(4) NOT NULL, "Je" jsonb NOT NULL, "Jd" jsonb NOT NULL, "Words" tsvector NOT NULL, "Asked" tsquery NOT NULL, "Pairs" hstore NOT NULL,
+            "Data" bytea NOT NULL, "NData" bytea, "Bits" bit varying NOT NULL, "Four" bit(4) NOT NULL, "Ten" bit varying(10) NOT NULL, "One" bit NOT NULL, "Je" jsonb NOT NULL, "Jd" jsonb NOT NULL, "Words" tsvector NOT NULL, "Asked" tsquery NOT NULL, "Pairs" hstore NOT NULL,
             "Tags" text[] NOT NULL, "NTags" text[], "Numbers" int[] NOT NULL, "Doc" jsonb NOT NULL);
         INSERT INTO crates VALUES
             (1, 'z', NULL, 'Q', '{"a": 1}', NULL, '{"c": 3}', '<x/>', NULL, 'a.b', 'q.r', '1', 5, NULL, 1.5, '00000000-0000-0000-0000-0000000000ab', true, 'k', '2020-01-01', '[1,3)', '10.0.0.1',
-                '\x27ff', NULL, B'101', B'0011', '{"d": 4}', '{"s": 5}', '''cat'' ''dog'':2', '''cat'' & ''dog''', '"k"=>"v"', '{p,q}', NULL, '{1,2}', '{"Plain": "p", "Json": "v", "By": "J/8=", "El": {"e": 6}}'),
+                '\x27ff', NULL, B'101', B'0011', B'110', B'1', '{"d": 4}', '{"s": 5}', '''cat'' ''dog'':2', '''cat'' & ''dog''', '"k"=>"v"', '{p,q}', NULL, '{1,2}', '{"Plain": "p", "Json": "v", "By": "J/8=", "Fm": "1001", "El": {"e": 6}}'),
             (2, 'y', 'n', 'r', '[1]', '{"n": 1}', '[3]', '<y/>', '<n/>', 'd', 's', '2', -6, 7, 2.5, '00000000-0000-0000-0000-0000000000cd', false, 'j', '2021-01-01', '[5,6)', '10.0.0.2',
-                '\x01', '\x02', B'0', B'1100', '[4]', '[5]', '''it'':1A', '''a''', '', '{}', '{r}', '{}', '{"Plain": "o", "Json": "w", "By": "AQ==", "El": [6]}');
+                '\x01', '\x02', B'0', B'1100', B'01', B'0', '[4]', '[5]', '''it'':1A', '''a''', '', '{}', '{r}', '{}', '{"Plain": "o", "Json": "w", "By": "AQ==", "Fm": "0110", "El": [6]}');
         """;
 
     private static readonly ParameterExpression X = Expression.Parameter(typeof(Crate), "x");

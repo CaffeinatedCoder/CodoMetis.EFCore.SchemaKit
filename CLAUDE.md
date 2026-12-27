@@ -1878,13 +1878,13 @@ what is still missing: `[SchemaFunction]`).
   coordinating session on 2026-12-27, sort (c) of #715, and the maintainer's to overturn): a text beside an array is one element more of it, so
   `("Data"::text || "Doc") || "Tags"` was taken where the server had rejected the two. The first operand is cast there only where the query
   joins the first two, and the query casts what C# boxes, a struct, and nothing that is a class: `"Data" || "Number"::text` runs, `"Data" || "Doc"` does
-  not, and in front of a class the number is cast to that one's type, `"Number"::hstore` (42846), but for a `bit(n)`. An `ltree` and an `hstore` in front
+  not, and in front of a class the number is cast to that one's type, `"Number"::hstore` (42846), but for a type with a size, a `bit(4)` or a `vector(2)`, where it has `"Number"::text`. An `ltree` and an `hstore` in front
   run in no query, and no `string` that can be null is cast with an array anywhere beside it (22P02). Several of one type with a text behind them were an array before
   the cast, which keeps them apart, and stay. Asked by the C# type of the first alone it was wrong both ways: `x.Doc + x.Number + x.Tags` is what
   the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and of four where C# needs a
   string behind the first two: a key is what the query has, or the server took it without a cast too, or rejects it, and nothing the query has is
-  rejected. Its records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), 334 chains the server takes
-  without a cast are what no query has (#746), and a member stated `json` beside a number is rejected with an array or without one (#747). **A `string` member stated `json` or `jsonb` is read
+  rejected. Its records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), some 370 chains the server takes
+  without a cast are not what a query has (#746), and a member stated `json` beside a number is rejected with an array or without one (#747). **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first

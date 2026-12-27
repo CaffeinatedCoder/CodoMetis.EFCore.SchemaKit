@@ -221,14 +221,15 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // ("Data"::text || "Doc") || "Tags" is {"\x01{}",a,b}, and the server took it where it had rejected the two (42883, #727).
     // So the first is cast there only where EF Core's query joins the two and has that element too. The query casts what
     // C# boxes, a number, a Guid or a JsonElement, and nothing that is a class: "Data" || "Number"::text runs, and "Data" || "Doc"
-    // does not. In front of a class it casts the number to that one's type, "Number"::hstore (42846), but for a bit(n).
+    // does not. In front of a class it casts the number to that one's type, "Number"::hstore (42846), but for a type with a
+    // size, a bit(4) or a vector(2), where it has "Number"::text.
     private static bool IsCastInFrontOfAnArrayAlone(IReadOnlyList<SpelledOperand> operands)
     {
         var (first, second) = (operands[0], operands[1]);
         // One right behind what is no string is a text itself (#705), and rejected.
         return operands.Skip(IsAStringToCSharp(first) ? 1 : 2).Any(operand => OwnTypeOf(operand) is AnArray)
                && !(IsCastByTheQuery(second) && !IsAnLtree(first) && OwnTypeOf(first) is not (AnArray or "hstore")
-                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) && !IsAnLtree(second) || OwnTypeOf(second) is "bit")
+                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) && !IsAnLtree(second) || (second.StoreType ?? second.MemberStoreType)?.Contains('(') is true)
                     || IsJoinedByTheServer());
 
         static bool IsCastByTheQuery(SpelledOperand operand) => !IsAStringToCSharp(operand) && operand.Type.IsValueType;
