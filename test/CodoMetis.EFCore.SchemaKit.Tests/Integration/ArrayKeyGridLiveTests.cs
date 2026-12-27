@@ -33,6 +33,7 @@ public sealed class ArrayKeyGridLiveTests
         public int Id { get; set; }
         public string T { get; set; } = "";
         public string? NT { get; set; }
+        public string V { get; set; } = "";
         public string Ci { get; set; } = "";
         public string B { get; set; } = "";
         public string? NB { get; set; }
@@ -77,7 +78,7 @@ public sealed class ArrayKeyGridLiveTests
         public JsonElement El { get; set; }
     }
 
-    private sealed class Crates : DbContext
+    internal sealed class Crates : DbContext
     {
         protected override void OnConfiguring(DbContextOptionsBuilder options)
             => options.UseNpgsql("Host=localhost", o => o.UseSchemaKit()).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
@@ -85,45 +86,45 @@ public sealed class ArrayKeyGridLiveTests
         protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Crate>(crate =>
         {
             crate.ToTable("crates");
-            foreach (var (property, type) in new[] { ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.path"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Ten", "bit varying(10)"), ("One", "bit"), ("Pairs", "hstore") })
+            foreach (var (property, type) in new[] { ("V", "varchar(20)"), ("Ci", "citext"), ("B", "jsonb"), ("NB", "jsonb"), ("J", "json"), ("X", "xml"), ("NX", "xml"), ("L", "ltree"), ("Q", "ext.path"), ("S", "seg"), ("Bits", "bit varying"), ("Four", "bit(4)"), ("Ten", "bit varying(10)"), ("One", "bit"), ("Pairs", "hstore") })
                 crate.Property(property).HasColumnType(type);
             crate.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Json).HasColumnType("json"); doc.Property(x => x.Fm).HasColumnType("bit(4)"); });
         });
     }
 
-    private const string Table =
+    internal const string Table =
         """
         CREATE EXTENSION hstore; CREATE EXTENSION ltree; CREATE EXTENSION citext; CREATE EXTENSION seg; CREATE SCHEMA ext; CREATE DOMAIN ext.path AS ltree;
-        CREATE TABLE crates ("Id" int, "T" text NOT NULL, "NT" text, "Ci" citext NOT NULL, "B" jsonb NOT NULL, "NB" jsonb, "J" json NOT NULL, "X" xml NOT NULL, "NX" xml, "L" ltree NOT NULL, "Q" ext.path NOT NULL, "S" seg NOT NULL,
+        CREATE TABLE crates ("Id" int, "T" text NOT NULL, "NT" text, "V" varchar(20) NOT NULL, "Ci" citext NOT NULL, "B" jsonb NOT NULL, "NB" jsonb, "J" json NOT NULL, "X" xml NOT NULL, "NX" xml, "L" ltree NOT NULL, "Q" ext.path NOT NULL, "S" seg NOT NULL,
             "I" int NOT NULL, "NI" int, "M" numeric NOT NULL, "G" uuid NOT NULL, "O" boolean NOT NULL, "C" character(1) NOT NULL, "D" timestamptz NOT NULL, "R" int4range NOT NULL, "Ip" inet NOT NULL,
             "Data" bytea NOT NULL, "NData" bytea, "Bits" bit varying NOT NULL, "Four" bit(4) NOT NULL, "Ten" bit varying(10) NOT NULL, "One" bit NOT NULL, "Je" jsonb NOT NULL, "Jd" jsonb NOT NULL, "Words" tsvector NOT NULL, "Asked" tsquery NOT NULL, "Pairs" hstore NOT NULL,
             "Tags" text[] NOT NULL, "NTags" text[], "Numbers" int[] NOT NULL, "Doc" jsonb NOT NULL);
         INSERT INTO crates VALUES
-            (1, 'z', NULL, 'Q', '{"a": 1}', NULL, '{"c": 3}', '<x/>', NULL, 'a.b', 'q.r', '1', 5, NULL, 1.5, '00000000-0000-0000-0000-0000000000ab', true, 'k', '2020-01-01', '[1,3)', '10.0.0.1',
+            (1, 'z', NULL, 'v', 'Q', '{"a": 1}', NULL, '{"c": 3}', '<x/>', NULL, 'a.b', 'q.r', '1', 5, NULL, 1.5, '00000000-0000-0000-0000-0000000000ab', true, 'k', '2020-01-01', '[1,3)', '10.0.0.1',
                 '\x27ff', NULL, B'101', B'0011', B'110', B'1', '{"d": 4}', '{"s": 5}', '''cat'' ''dog'':2', '''cat'' & ''dog''', '"k"=>"v"', '{p,q}', NULL, '{1,2}', '{"Plain": "p", "Json": "v", "By": "J/8=", "Fm": "1001", "El": {"e": 6}}'),
-            (2, 'y', 'n', 'r', '[1]', '{"n": 1}', '[3]', '<y/>', '<n/>', 'd', 's', '2', -6, 7, 2.5, '00000000-0000-0000-0000-0000000000cd', false, 'j', '2021-01-01', '[5,6)', '10.0.0.2',
+            (2, 'y', 'n', 'u', 'r', '[1]', '{"n": 1}', '[3]', '<y/>', '<n/>', 'd', 's', '2', -6, 7, 2.5, '00000000-0000-0000-0000-0000000000cd', false, 'j', '2021-01-01', '[5,6)', '10.0.0.2',
                 '\x01', '\x02', B'0', B'1100', B'01', B'0', '[4]', '[5]', '''it'':1A', '''a''', '', '{}', '{r}', '{}', '{"Plain": "o", "Json": "w", "By": "AQ==", "Fm": "0110", "El": [6]}');
         """;
 
-    private static readonly ParameterExpression X = Expression.Parameter(typeof(Crate), "x");
+    internal static readonly ParameterExpression X = Expression.Parameter(typeof(Crate), "x");
     private static readonly MethodInfo Concat = typeof(string).GetMethod(nameof(string.Concat), [typeof(object), typeof(object)])!;
+
+    internal static Expression Of(string path) => path.Split('.').Aggregate((Expression)X, Expression.PropertyOrField);
 
     private static (string Name, Expression Operand)[] Operands()
     {
-        static Expression Of(string path) => path.Split('.').Aggregate((Expression)X, Expression.PropertyOrField);
-
         return
         [
             .. typeof(Crate).GetProperties().Where(p => p.Name is not ("Id" or "Doc")).Select(p => (p.Name, Of(p.Name))),
             .. typeof(CrateDoc).GetProperties().Select(p => (p.Name, Of($"Doc.{p.Name}"))),
             ("a", Expression.Constant("a")), ("7", Expression.Constant(7)),
-            // Cast by hand, which the query writes as a cast to text (#537).
-            ("(object)B", Expression.Convert(Of("B"), typeof(object))), ("(object)X", Expression.Convert(Of("X"), typeof(object))),
+            // Cast by hand, which the query writes as a cast to text (#537, #757), a class too.
+            .. new[] { "B", "X", "L", "Jd", "Tags" }.Select(path => ($"(object){path}", (Expression)Expression.Convert(Of(path), typeof(object)))),
         ];
     }
 
     /// <summary>Grouped as C# has to: a <c>+</c> has a string on one side, so the first string takes in what stands in front of it.</summary>
-    private static Expression? Joined(params (string Name, Expression Operand)[] parts)
+    internal static Expression? Joined(params (string Name, Expression Operand)[] parts)
     {
         var at = Array.FindIndex(parts, part => part.Operand.Type == typeof(string));
         if (at < 0) return null;
@@ -138,18 +139,11 @@ public sealed class ArrayKeyGridLiveTests
     }
 
     /// <summary>
-    /// What the server rejects for its types (42883, 22P02) though EF Core's query runs, by name. None was taken without the rule of #727 either: a
-    /// number behind an array that stands behind a text, which the query casts to one; what the lambda casts to <c>object</c> by hand beside a
-    /// <c>jsonb</c> or a literal, where the package leaves the cast out (#757); and a member stated <c>json</c> beside a number (#747).
+    /// What the server rejects for its types (42883) though EF Core's query runs, by name: a number behind an array that stands behind a text, which
+    /// the query casts to one. None was taken without the rule of #727 either.
     /// </summary>
     private static bool IsRejectedAsBefore(List<string> names)
-    {
-        return names is ["T" or "NT" or "Ci" or "Plain", "Tags", var behind] && IsCastByTheQuery(behind)
-               || names is ["(object)B", "B" or "(object)B" or "a", ..] or ["B" or "Jd" or "a", "(object)B", ..]
-               || names is ["Json", var second, ..] && IsCastByTheQuery(second) || names is [var first, "Json", ..] && IsCastByTheQuery(first);
-
-        static bool IsCastByTheQuery(string name) => name is "I" or "M" or "G" or "O" or "Je" or "El" or "7" or "(object)B" or "(object)X";
-    }
+        => names is ["T" or "NT" or "Ci" or "Plain", "Tags", "I" or "M" or "G" or "O" or "Je" or "El" or "7"];
 
     [TestMethod]
     public void A_key_over_an_array_is_what_EF_Cores_query_has_or_no_cast_made_the_server_take_it()
@@ -194,7 +188,7 @@ public sealed class ArrayKeyGridLiveTests
                          .Concat(from a in operands from b in operands from c in behind select new[] { a, b, c, tags });
 
             List<string> wrong = [];
-            var (asked, asTheQuery, withoutACast, rejected, textOfAnArray) = (0, 0, 0, 0, 0);
+            var (asked, asTheQuery, withoutACast, rejected, textOfAnArray, otherNull) = (0, 0, 0, 0, 0, 0);
             Dictionary<string, string> asBefore = [];
             foreach (var parts in chains)
             {
@@ -220,13 +214,16 @@ public sealed class ArrayKeyGridLiveTests
                 else if (Holds(Written(joined, uncast), out _) is not null) withoutACast++;
                 // A JsonElement is cast beside a literal as the query casts it beside a column (#705).
                 else if (parts.Any(part => part.Name is "a") && parts.Any(part => part.Name is "Je" or "El")) asTheQuery++;
+                // The query has the empty bytes for a null, \x, and the key the empty text C# has, in front of an ltree the lambda casts as of any text (#706).
+                else if (parts[0].Name is "NData" && parts[1].Name is "(object)L" && inTheQuery is not null) otherNull++;
                 else wrong.Add($"{joined}: {key} is {holds} by a cast alone, and the query is {(query is null ? "none" : $"{query}, {inTheQuery ?? "rejected"}")}");
             }
 
             Assert.IsEmpty(wrong, $"{wrong.Count} of {asked}:\n{string.Join("\n", wrong.Take(60))}");
             // Each is on the list for a reason of its own, and goes off it when the server takes it.
-            Assert.HasCount(86, asBefore, string.Join("; ", asBefore.Select(chain => $"{chain.Key} {chain.Value}")));
-            Assert.IsGreaterThan(9000, asked);
+            Assert.HasCount(28, asBefore, string.Join("; ", asBefore.Select(chain => $"{chain.Key} {chain.Value}")));
+            Assert.AreEqual(2, otherNull);
+            Assert.IsGreaterThan(14000, asked);
             Assert.IsGreaterThan(1000, asTheQuery);
             Console.WriteLine($"{asked} asked, {asTheQuery} as the query, {withoutACast} taken without a cast too, {rejected} rejected, {textOfAnArray} of them an array's text");
         }

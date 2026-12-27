@@ -164,7 +164,9 @@ public sealed class VectorKeyTests
                  {
                      (x => x.Embedding + (x.Number + x.Title) + x.Tags, null), (x => x.Number + (x.Embedding + x.Title) + x.Tags, null),
                      // A vector without a size, which the query casts the number to, and two the server merges.
-                     (x => x.Number + (x.Any + x.Title) + x.Tags, "42883"), (x => x.Any + (x.Number + x.Title) + x.Tags, null), (x => x.Embedding + x.Stored + x.Tags, "42883"), (x => x.Stored + x.Tags, "42883"),
+                     (x => x.Number + (x.Any + x.Title) + x.Tags, "42883"), (x => x.Any + (x.Number + x.Title) + x.Tags, null), (x => x.Embedding + x.Stored + x.Tags, "42883"),
+                     // A string stored as a vector beside a number (#747).
+                     (x => x.Stored + x.Number + x.Tags, null), (x => x.Number + x.Stored + x.Tags, null), (x => x.Stored + x.Tags, "42883"),
                  })
         {
             using var database = new LiveDatabase();
@@ -186,6 +188,48 @@ public sealed class VectorKeyTests
                 Assert.AreEqual(code, Assert.ThrowsExactly<Npgsql.PostgresException>(() => connection.Execute(statement), statement).SqlState, statement);
                 Assert.ThrowsExactly<Npgsql.PostgresException>(() => connection.Execute(query), query);
             }
+        }
+    }
+
+    /// <summary>
+    /// A number beside a string that is stored as a vector (issue 747), which PostgreSQL rejected, and such a string the lambda casts to
+    /// <c>object</c> (issue 757), which it merged: each has the cast of EF Core's query. With the text each had before.
+    /// </summary>
+    private static readonly (Expression<Func<Rack, string>> Key, string Written, string Before)[] CastInTheQuery =
+    [
+        (x => x.Stored + x.Number, "\"Stored\" || \"Number\"::text", "\"Stored\" || \"Number\""), (x => x.Number + (x.Stored + x.Title), "(\"Number\"::text || \"Stored\") || \"Title\"", "(\"Number\" || \"Stored\") || \"Title\""),
+        (x => x.Stored + (object)x.Stored, "\"Stored\" || \"Stored\"::text", "\"Stored\" || \"Stored\""), (x => (object)x.Stored + "[7]", "\"Stored\"::text || '[7]'", "\"Stored\" || '[7]'"),
+        (x => x.Stored + (object)x.Embedding, "\"Stored\" || \"Embedding\"::text", "\"Stored\" || \"Embedding\""),
+    ];
+
+    [TestMethod]
+    public void A_string_stored_as_a_vector_is_joined_as_the_query_joins_it()
+    {
+        foreach (var (key, written, _) in CastInTheQuery.Append((x => x.Title + (object)x.Stored, "\"Title\" || \"Stored\"", "")))
+        {
+            using var context = new RackContext(key, "Host=localhost;Database=schemakit_tests");
+            StringAssert.EndsWith(context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal)).TrimEnd(), $" ON racks ((({written})));", key.ToString());
+        }
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void The_index_over_it_serves_the_query_EF_Core_writes()
+    {
+        foreach (var (key, _, before) in CastInTheQuery)
+        {
+            using var database = new LiveDatabase();
+            using var context = new RackContext(key, database.ConnectionString);
+            context.Database.EnsureCreated();
+            using var connection = database.Open();
+            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', 'z', 5, '{p}'); SET enable_seqscan = off; SET enable_bitmapscan = off");
+            var query = context.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
+            StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), " using ix_key ", query);
+
+            connection.Execute("DROP INDEX ix_key");
+            try { connection.Execute($"CREATE INDEX ix_key ON racks (({before}))"); }
+            catch (Npgsql.PostgresException rejected) { Assert.AreEqual("42883", rejected.SqlState, before); continue; }
+            Assert.DoesNotContain(" using ix_key ", string.Join("\n", connection.Column("EXPLAIN " + query)), before);
         }
     }
 }

@@ -1,0 +1,239 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
+
+/// <summary>
+/// What EF Core's query casts to a text in a concatenation and a key left without one: a number beside a <c>string</c> member that is
+/// stated <c>json</c>, which PostgreSQL rejected (issue 747), and what the lambda casts to <c>object</c> itself, which it joined by an operator
+/// of the type's own (issue 757). The key has the cast where the server makes something else without it, and nowhere else.
+/// <c>ArrayKeyGridLiveTests</c> and <c>CastInTheQueryKeyLiveTests</c> ask the server.
+/// </summary>
+[TestClass]
+public sealed class CastInTheQueryKeyTests
+{
+    private static string Key(Expression<Func<Satchel, string>> key)
+    {
+        using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix")]);
+        return context.Key("ix")[2..^2];
+    }
+
+    private static void Hold(params (Expression<Func<Satchel, string>> Key, string Written)[] rows)
+    {
+        foreach (var (key, written) in rows) Assert.AreEqual(written, Key(key), key.ToString());
+    }
+
+    /// <summary>The key's text beside the one the query orders by, whose every operand has its table's alias and which has no parentheses around two joined.</summary>
+    private static void HoldAsTheQuery(params (Expression<Func<Satchel, string>> Key, string Written, string Query)[] rows)
+    {
+        using var context = new SatchelContext(_ => []);
+        foreach (var (key, written, query) in rows)
+        {
+            Assert.AreEqual(written, Key(key), key.ToString());
+            StringAssert.EndsWith(context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString().Replace("s.\"", "\"", StringComparison.Ordinal), "ORDER BY " + query, key.ToString());
+        }
+    }
+
+    private const string J = "(\"Papers\" -> 'J')", K = "(\"Papers\" -> 'K')";
+
+    [TestMethod]
+    public void A_number_beside_a_member_read_as_JSON_has_the_cast_of_the_query()
+    {
+        const char letter = '9';
+        HoldAsTheQuery(
+            (x => x.Total + x.Papers.J, $"\"Total\"::text || {J}", $"\"Total\"::text || {J}"),
+            (x => x.Papers.J + x.Total, $"{J} || \"Total\"::text", $"{J} || \"Total\"::text"),
+            (x => x.Papers.J + x.Total + x.Code, $"({J} || \"Total\"::text) || \"Code\"", $"{J} || \"Total\"::text || \"Code\""),
+            (x => x.Total + (x.Papers.K + x.Code), $"(\"Total\"::text || {K}) || \"Code\"", $"\"Total\"::text || {K} || \"Code\""),
+            (x => x.Total + x.Papers.Slip.J, "\"Total\"::text || (\"Papers\" #> '{Slip,J}')", "\"Total\"::text || (\"Papers\" #> '{Slip,J}')"),
+            (x => x.Papers.J + 7, $"{J} || 7::text", $"{J} || 7::text"),
+            (x => x.Papers.J + letter, $"{J} || '9'::text", $"{J} || '9'::text"),
+            // Two of them, and one and a literal, are merged ahead of the number.
+            (x => x.Papers.J + x.Papers.K + x.Total, $"({J} || {K}) || \"Total\"::text", $"{J} || {K} || \"Total\"::text"),
+            (x => "1" + (x.Papers.J + x.Total), $"('1' || {J}) || \"Total\"::text", $"'1' || {J} || \"Total\"::text"),
+            // The query has the text as an element of the array too (#727), and in front of an ltree with a dot.
+            (x => x.Total + x.Papers.J + x.Tags, $"(\"Total\"::text || {J}) || \"Tags\"", $"\"Total\"::text || {J} || \"Tags\""),
+            (x => x.Papers.J + x.Total + x.Path, $"({J} || \"Total\"::text) || \"Path\"", $"{J} || \"Total\"::text || \"Path\""));
+    }
+
+    /// <summary>
+    /// Beside a text the server makes one of the number by itself. A member that can be null is rejected, in the query too, and one
+    /// that states another type is read as a text.
+    /// </summary>
+    [TestMethod]
+    public void A_number_beside_anything_else_is_written_as_it_was()
+        => Hold(
+            (x => x.Code + x.Papers.J + x.Total, $"(\"Code\" || {J}) || \"Total\""),
+            (x => x.Papers.J + (x.Code + x.Total), $"({J} || \"Code\") || \"Total\""),
+            (x => x.Total + x.Papers.Plain, "\"Total\" || (\"Papers\" ->> 'Plain')"),
+            (x => x.Total + x.Papers.Xml, "\"Total\" || (\"Papers\" ->> 'Xml')"),
+            (x => x.Count + x.Papers.J, $"coalesce(\"Count\"::text, '') || {J}"),
+            (x => x.Total + x.Papers.Nj, "\"Total\" || coalesce((\"Papers\" -> 'Nj'), '')"),
+            (x => x.Papers.Nj + x.Total, "coalesce((\"Papers\" -> 'Nj'), '') || \"Total\""),
+            (x => x.Total + x.Doc, "\"Total\"::text || \"Doc\""),
+            (x => x.Doc + x.Total, "\"Doc\"::text || \"Total\""));
+
+    /// <summary>A string in a <c>jsonb</c>, wherever it stands in the chain, and beside a literal, which took its type.</summary>
+    [TestMethod]
+    public void A_string_the_lambda_casts_to_object_is_the_text_the_query_joins()
+        => HoldAsTheQuery(
+            (x => x.Doc + (object)x.Doc, "\"Doc\" || \"Doc\"::text", "\"Doc\" || \"Doc\"::text"),
+            (x => (object)x.Doc + x.Doc, "\"Doc\"::text || \"Doc\"", "\"Doc\"::text || \"Doc\""),
+            (x => (object)x.Doc + "1", "\"Doc\"::text || '1'", "\"Doc\"::text || '1'"),
+            (x => "1" + (object)x.Doc, "'1' || \"Doc\"::text", "'1' || \"Doc\"::text"),
+            (x => "1" + (object)x.Doc + x.Code, "('1' || \"Doc\"::text) || \"Code\"", "'1' || \"Doc\"::text || \"Code\""),
+            (x => x.Doc + x.Doc + (object)x.Doc, "(\"Doc\" || \"Doc\") || \"Doc\"::text", "\"Doc\" || \"Doc\" || \"Doc\"::text"),
+            (x => x.Doc + "1" + (object)x.Doc + x.Code, "((\"Doc\" || '1') || \"Doc\"::text) || \"Code\"", "\"Doc\" || '1' || \"Doc\"::text || \"Code\""),
+            // A member read as JSON, and one beside a string in another type.
+            (x => (object)x.Papers.J + "1", $"{J}::text || '1'", "CAST(\"Papers\" -> 'J' AS text) || '1'"),
+            (x => x.Papers.J + (object)x.Papers.K, $"{J} || {K}::text", $"{J} || CAST(\"Papers\" -> 'K' AS text)"),
+            (x => x.Papers.J + (object)x.Page, $"{J} || \"Page\"::text", $"{J} || \"Page\"::text"),
+            (x => (object)x.Page + x.Papers.J, $"\"Page\"::text || {J}", $"\"Page\"::text || {J}"),
+            // Of a ??, the whole.
+            (x => (object)(x.MaybeDoc ?? x.Doc) + "1", "coalesce(\"MaybeDoc\", \"Doc\")::text || '1'", "COALESCE(\"MaybeDoc\", \"Doc\")::text || '1'"));
+
+    /// <summary>
+    /// The compiler writes no conversion of a class that the lambda does not state, so <c>x.Doc + x.Sheet</c> is merged in the query (#688)
+    /// and <c>x.Doc + (object)x.Sheet</c> is not.
+    /// </summary>
+    [TestMethod]
+    public void A_class_the_lambda_casts_to_object_is_the_text_the_query_joins()
+        => HoldAsTheQuery(
+            (x => x.Doc + (object)x.Sheet, "\"Doc\" || \"Sheet\"::text", "\"Doc\" || \"Sheet\"::text"),
+            (x => (object)x.Sheet + x.Doc, "\"Sheet\"::text || \"Doc\"", "\"Sheet\"::text || \"Doc\""),
+            (x => x.Doc + x.Sheet, "\"Doc\" || \"Sheet\"", "\"Doc\" || \"Sheet\""),
+            (x => x.Papers.J + (object)x.Data, $"{J} || \"Data\"::text", $"{J} || \"Data\"::text"),
+            (x => x.Papers.J + (object)x.Pairs, $"{J} || \"Pairs\"::text", $"{J} || \"Pairs\"::text"),
+            (x => (object)x.Data + x.Doc + x.Tags, "(\"Data\"::text || \"Doc\") || \"Tags\"", "\"Data\"::text || \"Doc\" || \"Tags\""));
+
+    /// <summary>A text beside an <c>ltree</c> is joined with a dot, so the cast is there beside a text too, and what stands beside it is cast as beside any text.</summary>
+    [TestMethod]
+    public void An_ltree_the_lambda_casts_to_object_is_the_text_the_query_joins()
+        => HoldAsTheQuery(
+            (x => x.Code + (object)x.Path, "\"Code\" || \"Path\"::text", "\"Code\" || \"Path\"::text"),
+            (x => (object)x.Path + x.Code, "\"Path\"::text || \"Code\"", "\"Path\"::text || \"Code\""),
+            (x => (object)x.Path + "1", "\"Path\"::text || '1'", "\"Path\"::text || '1'"),
+            (x => x.Path + (object)x.Path, "\"Path\" || \"Path\"::text", "\"Path\" || \"Path\"::text"),
+            (x => x.Path + x.Code + (object)x.Doc, "(\"Path\" || \"Code\") || \"Doc\"::text", "\"Path\" || \"Code\" || \"Doc\"::text"),
+            (x => x.Total + ((object)x.Path + x.Code), "(\"Total\" || \"Path\"::text) || \"Code\"", "\"Total\"::text || \"Path\"::text || \"Code\""),
+            (x => x.Page + x.Total + (object)x.Path, "(\"Page\"::text || \"Total\") || \"Path\"::text", "\"Page\" || \"Total\"::text || \"Path\"::text"));
+
+    /// <summary>
+    /// A key that moves for what the lambda casts has every cast it needs to be the query's: of a <c>JsonElement</c> or a number behind two that are merged,
+    /// and of a domain, whose type is not known. Without one of the two they are written as they were, and so is a domain by itself.
+    /// </summary>
+    [TestMethod]
+    public void A_key_that_moves_has_every_cast_of_the_query()
+    {
+        const char letter = '9';
+        HoldAsTheQuery(
+            (x => x.Doc + x.Doc + x.Body + (object)x.Doc, "((\"Doc\" || \"Doc\") || \"Body\"::text) || \"Doc\"", "\"Doc\" || \"Doc\" || \"Body\"::text || \"Doc\"::text"),
+            (x => x.Doc + x.Doc + x.Total + (object)x.Path, "((\"Doc\" || \"Doc\") || \"Total\"::text) || \"Path\"::text", "\"Doc\" || \"Doc\" || \"Total\"::text || \"Path\"::text"));
+        Hold(
+            (x => x.Doc + x.Doc + x.Body, "(\"Doc\" || \"Doc\") || \"Body\""),
+            (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\""),
+            (x => x.Doc + letter, "\"Doc\" || '9'"));
+
+        foreach (var (key, written) in new (Expression<Func<Paper, string>>, string)[]
+                 {
+                     (x => x.Code + (object)x.Other, "({Code} || {Other})"), (x => (object)x.Other + x.Code, "({Other} || {Code})"), (x => x.Code + (object)x.Other + (object)x.Doc, "(({Code} || {Other}) || {Doc})"),
+                     (x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), (x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other} || {Doc}) || {Doc})"),
+                     (x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other} || '1') || {Doc}) || {Code})"), (x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                 })
+        {
+            using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), m => m.Entity<Paper>(paper =>
+            {
+                paper.Property(x => x.Doc).HasColumnType("jsonb");
+                paper.Property(x => x.Other).HasColumnType("ext.path");
+                paper.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
+            }));
+            Assert.AreEqual(written, ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString(), key.ToString());
+        }
+    }
+
+    /// <summary>
+    /// PostgreSQL's planner takes these for the query's expression, so none is written otherwise than it was: beside a text, beside what has
+    /// a cast itself, and an <c>xml</c> beside a literal, which has no <c>||</c> of its own.
+    /// </summary>
+    [TestMethod]
+    public void Where_the_server_makes_the_same_of_it_there_is_no_cast()
+        => Hold(
+            (x => x.Code + (object)x.Doc, "\"Code\" || \"Doc\""),
+            (x => (object)x.Doc + x.Code, "\"Doc\" || \"Code\""),
+            (x => (object)x.Doc + ((object)x.Doc + x.Code), "(\"Doc\"::text || \"Doc\") || \"Code\""),
+            (x => (object)x.Doc + x.MaybeDoc, "\"Doc\" || coalesce(\"MaybeDoc\"::text, '')"),
+            (x => x.Data + ((object)x.Doc + x.Code), "(\"Data\"::text || \"Doc\") || \"Code\""),
+            (x => (object)x.Doc + (x.Total + x.Code), "(\"Doc\"::text || \"Total\") || \"Code\""),
+            (x => (object)x.Page + "1", "\"Page\" || '1'"),
+            (x => "1" + (object)x.Page + (object)x.Doc, "('1' || \"Page\") || \"Doc\""),
+            (x => (object)x.Data + x.Code, "\"Data\" || \"Code\""),
+            // One read as a text is the element of an array, and is joined with a dot, as it is.
+            (x => x.Code + x.Tags + (object)x.Papers.Xml, "(\"Code\" || \"Tags\") || (\"Papers\" ->> 'Xml')"),
+            (x => (object)x.Papers.Xml + x.Path, "(\"Papers\" ->> 'Xml') || \"Path\""));
+
+    /// <summary>
+    /// Behind an array the query has the text as one element more. The text of an array itself is no key (42P17), so one the lambda casts
+    /// leaves the whole as it was: with a cast behind it the server took an array the query does not have.
+    /// </summary>
+    [TestMethod]
+    public void An_array_the_lambda_casts_to_object_leaves_the_key_as_it_was()
+        => Hold(
+            (x => x.Code + x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\"::text"),
+            (x => x.Code + (object)x.Tags, "\"Code\" || \"Tags\""),
+            (x => x.Code + (object)x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\""),
+            (x => x.Code + (object)x.Path + (object)x.Tags, "(\"Code\" || \"Path\") || \"Tags\""));
+
+    /// <summary>A condition is refused or cast by rules of its own, and no text of one moved (#688).</summary>
+    [TestMethod]
+    public void A_condition_is_written_as_it_was()
+    {
+        foreach (var (where, written) in new (Expression<Func<Satchel, bool>>, string)[]
+                 {
+                     (x => x.Total + ((object)x.Path + x.Code) == "a", "((\"Total\" || \"Path\") || \"Code\") = 'a'"),
+                     (x => x.Code + (object)x.Doc == "a", "(\"Code\" || \"Doc\") = 'a'"),
+                     (x => (object)x.Page + x.Page + x.Code == "a", "((\"Page\"::text || \"Page\") || \"Code\") = 'a'"),
+                 })
+        {
+            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where, name: "ix")]);
+            StringAssert.EndsWith(context.Statements().Single(sql => sql.Contains("INDEX ix ", StringComparison.Ordinal)), $" WHERE {written};", where.ToString());
+        }
+
+        foreach (var where in new Expression<Func<Satchel, bool>>[] { x => (object)x.Doc + "1" == "a", x => x.Doc + (object)x.Doc == "a", x => x.Total + x.Papers.J == "a", x => x.Code + (object)x.Path == "a" })
+        {
+            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where, name: "ix")]);
+            Assert.ThrowsExactly<NotSupportedException>(() => _ = context.Model, where.ToString());
+        }
+    }
+
+    /// <summary>
+    /// A snapshot holds the text of a former version. It is read, and the next migration drops the index and creates it, once; the way
+    /// back creates what was there.
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_with_the_text_as_it_was_is_rebuilt_once()
+    {
+        static PgIndex As(PgIndex.BTree index, string stored) => index with { Keys = [new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders(stored)))] };
+
+        using var before = new SatchelContext(pg => [pg.Unique(x => x.Id, name: "ix_doc").Map(index => (PgIndex.BTree)As(index, "({Doc} || {Doc})")), pg.BTree(x => x.Id, name: "ix_sum").Map(index => (PgIndex.BTree)As(index, "({Total} || {Papers.J})"))]);
+        using var now = new SatchelContext(pg => [pg.Unique(x => x.Doc + (object)x.Doc, name: "ix_doc"), pg.BTree(x => x.Total + x.Papers.J, name: "ix_sum")]);
+
+        static IRelationalModel Snapshot(DbContext context)
+            => context.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(context).Model, designTime: true, validationLogger: null).GetRelationalModel();
+
+        var differ = now.GetService<IMigrationsModelDiffer>();
+        CollectionAssert.AreEquivalent(
+            new[] { "DROP INDEX ix_doc;", "DROP INDEX ix_sum;", "CREATE UNIQUE INDEX ix_doc ON satchels (((\"Doc\" || \"Doc\"::text)));", $"CREATE INDEX ix_sum ON satchels (((\"Total\"::text || {J})));" },
+            differ.GetDifferences(Snapshot(before), now.Relational()).Sql());
+        CollectionAssert.AreEquivalent(
+            new[] { "DROP INDEX ix_doc;", "DROP INDEX ix_sum;", "CREATE UNIQUE INDEX ix_doc ON satchels (((\"Doc\" || \"Doc\")));", $"CREATE INDEX ix_sum ON satchels (((\"Total\" || {J})));" },
+            differ.GetDifferences(now.Relational(), Snapshot(before)).Sql());
+
+        Assert.IsEmpty(differ.GetDifferences(Snapshot(now), now.Relational()));
+        Assert.IsEmpty(differ.GetDifferences(now.Relational(), Snapshot(now)));
+    }
+}

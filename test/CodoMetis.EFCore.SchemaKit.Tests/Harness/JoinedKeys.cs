@@ -35,4 +35,19 @@ internal static class JoinedKeys
         public override string Condition(string value, bool negated) => PgSchema.Spelling.Condition(value, negated);
         public override string UnlessTrue(string comparison) => PgSchema.Spelling.UnlessTrue(comparison);
     }
+
+    /// <summary>PostgreSQL's spelling as one that is not told what EF Core's query casts: what every key was written as before (issues 747 and 757).</summary>
+    internal sealed class WithoutTheCastOfTheQuery() : SqlSpelling("PostgreSQL")
+    {
+        public override IReadOnlyDictionary<MethodInfo, SpelledCall> Methods => PgSchema.Spelling.Methods;
+        public override IReadOnlyDictionary<MemberInfo, Func<string, string>> Members => PgSchema.Spelling.Members;
+        public override IReadOnlySet<Type> LiteralTypes => PgSchema.Spelling.LiteralTypes;
+        public override string Literal(object value) => PgSchema.Spelling.Literal(value);
+        public override string ConcatenationOperand(SpelledOperand operand) => PgSchema.Spelling.ConcatenationOperand(operand);
+        public override string Concatenation(string left, string right) => PgSchema.Spelling.Concatenation(left, right);
+        public override string Concatenation(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Concatenation([.. operands.Select(operand => operand with { IsCastInTheQuery = false })]);
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Coalesce(operands);
+        public override string Condition(string value, bool negated) => PgSchema.Spelling.Condition(value, negated);
+        public override string UnlessTrue(string comparison) => PgSchema.Spelling.UnlessTrue(comparison);
+    }
 }

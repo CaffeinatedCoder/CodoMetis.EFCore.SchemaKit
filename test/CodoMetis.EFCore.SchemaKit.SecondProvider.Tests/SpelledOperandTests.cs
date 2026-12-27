@@ -103,6 +103,85 @@ public sealed class SpelledOperandTests
             Assert.AreEqual(told, Told(condition), condition.ToString());
     }
 
+    public sealed class Note
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "json")]
+        public string Doc { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "varchar(20)")]
+        public string Short { get; set; } = "";
+        public byte[] Blob { get; set; } = [];
+
+        [System.ComponentModel.DataAnnotations.Schema.Column(TypeName = "varbinary(4)")]
+        public byte[] Four { get; set; } = [];
+        public int Total { get; set; }
+        public int? Count { get; set; }
+        public char Letter { get; set; }
+    }
+
+    /// <summary>
+    /// Of a key, which operands EF Core's query casts to a text (issue 757): what C# boxes and what the lambda converts to <c>object</c> itself. A class
+    /// in front gives what is joined to it its own type, in the lambda's groups, and a condition is told of none.
+    /// </summary>
+    [TestMethod]
+    public void An_operand_of_a_key_says_whether_the_query_casts_it_to_a_text()
+    {
+        static string Cast(Expression<Func<Note, string>> key)
+        {
+            var spelling = new Listening();
+            _ = Bound.Key(key, spelling);
+            return string.Join(" ", spelling.Told.Select(operand => operand.IsCastInTheQuery ? "cast" : "-"));
+        }
+
+        (Expression<Func<Note, string>> Key, string Told)[] rows =
+        [
+            (x => x.Code + x.Total, "- cast"),
+            (x => x.Count + x.Doc + x.Letter, "cast - cast"),
+            (x => x.Code + 5, "- cast"),
+            (x => x.Code + "a" + x.Doc, "- - -"),
+            // Converted by hand: a string but for one stored as the provider stores one, and a class.
+            (x => x.Code + (object)x.Doc, "- cast"),
+            (x => (object)x.Short + x.Code, "cast -"),
+            (x => x.Code + (object)x.Code, "- -"),
+            (x => x.Code + (object)x.Blob, "- cast"),
+            (x => x.Code + x.Blob, "- -"),
+            (x => (object)x.Doc + "1", "cast -"),
+            (x => "1" + (object)x.Doc + x.Total, "- cast cast"),
+            // Behind a class, and in the group of a string.
+            (x => x.Blob + x.Code + (object)x.Doc, "- - -"),
+            (x => x.Blob + x.Code + x.Total, "- - -"),
+            (x => x.Blob + ((object)x.Doc + x.Code), "- cast -"),
+            (x => (object)x.Doc + (x.Blob + x.Code), "- - -"),
+            (x => "1" + (object)x.Doc + x.Blob, "- - -"),
+            (x => x.Blob + ((object)x.Doc + "1"), "- - -"),
+            // A string and a literal are a text, which two strings are not behind a class.
+            (x => x.Blob + ("1" + x.Code) + (object)x.Doc, "- - - cast"),
+            (x => x.Blob + (x.Total + x.Code) + (object)x.Doc, "- cast - cast"),
+            (x => x.Blob + (x.Code + x.Code) + (object)x.Doc, "- - - -"),
+            // A string in front, but for one of a stated length and what is made of it.
+            (x => x.Code + x.Blob + (object)x.Doc, "- - cast"),
+            (x => x.Doc + x.Blob + (object)x.Doc, "- - cast"),
+            (x => x.Short + x.Blob + (object)x.Doc, "- - -"),
+            (x => x.Short.ToLower() + x.Blob + (object)x.Doc, "- - -"),
+            (x => x.Short + (object)x.Doc + x.Blob, "- cast -"),
+            // A class of a stated length has the type of the string beside it, but for one that has a length too.
+            (x => (object)x.Doc + (x.Four + x.Code), "cast - -"),
+            (x => x.Four + x.Code + (object)x.Doc, "- - cast"),
+            (x => x.Four + x.Short + (object)x.Doc, "- - -"),
+            (x => x.Short + x.Four + (object)x.Doc, "- - cast"),
+        ];
+
+        foreach (var (key, told) in rows)
+            Assert.AreEqual(told, Cast(key), key.ToString());
+
+        var inACondition = new Listening();
+        _ = Bound.Where<Paper>(x => x.Code + (object)x.Doc + x.Total == "a", Configure, inACondition);
+        Assert.IsFalse(inACondition.Told.Any(operand => operand.IsCastInTheQuery));
+    }
+
     /// <summary>A spelling that says nothing of a member refuses none in a condition, whatever type it states: both of these write what they wrote (#693).</summary>
     [TestMethod]
     public void A_spelling_that_says_nothing_of_a_member_refuses_none()
@@ -134,7 +213,7 @@ public sealed class SpelledOperandTests
     /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
     [TestMethod]
     public void An_operand_made_without_a_store_type_says_none()
-        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null, IsCastInTheQuery: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
 
     /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
     private sealed class Listening() : SqlSpelling("SQL Server")
