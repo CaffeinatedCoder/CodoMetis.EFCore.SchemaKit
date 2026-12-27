@@ -270,9 +270,9 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
         // One that can be null is the text it is cast to.
         static bool MayBeJsonb(SpelledOperand operand) => operand.StoreType is { } storeType ? !operand.CanBeNull && PgKeyTypes.NameOf(storeType) is "jsonb" : IsAStringToCSharp(operand);
-
-        static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
     }
+
+    private static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
 
     // With an array behind, the text a cast makes of the first operand is no part of a text but one more element of the array:
     // ("Data"::text || "Doc") || "Tags" is {"\x01{}",a,b}, and the server took it where it had rejected the two (42883, #727).
@@ -378,13 +378,17 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // What C# boxes is cast beside a string whose type the rules above are not told of, a member read as JSON and one stored as a
     // vector: the server rejects "Total" || ("Papers" -> 'J'), and the query has "Total"::text (#747).
     // One of those that can be null is rejected whatever stands beside it, coalesce("Papers" -> 'J', ''), and in the query too.
+    // So it is beside a jsonb column where no older rule has cast one of the two: a character took the column's type, "Doc" || '9', and a value
+    // behind two that are merged was merged with them or rejected (#768). Not with an ltree, a type nobody knows or an array in the key,
+    // which take a text in: the server's rejection stays there (#673), and an array is #756's.
     //
-    // A key that moves for one of the two has every cast it needs to be the query's: of whatever C# boxes, and of a string in a type the
+    // A key that moves for one of these has every cast it needs to be the query's: of whatever C# boxes, and of a string in a type the
     // package does not know, a domain over an ltree or over a text, of which nobody can say whether the server makes the same without it.
     // One that has nothing else to move for is written as it was, the domain with it.
     private static void CastWhatTheQueryCasts(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         var before = written.ToList();
+        var isAJsonColumnMerged = !operands.Any(operand => MayJoinATextAsItself(operand) || TypeWithItsOwn(operand) is AnArray);
         Cast(everything: false);
         // An ltree is cast already.
         if (written.SequenceEqual(before) && !operands.Any(operand => operand.IsCastInTheQuery && operand.Type == typeof(string)))
@@ -409,7 +413,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
         bool IsLeftOut(int i, bool everything)
             => operands[i] is { IsCastInTheQuery: true } operand && As(i) is not Joined.Text
-               && (everything || !(operand.Type.IsValueType || operand.IsValue) || (i == 0 ? IsJoinedUntold(operands[1]) : operands.Take(i).Any(IsJoinedUntold)));
+               && (everything || !(operand.Type.IsValueType || operand.IsValue) || (i == 0 ? IsMerged(operands[1]) : operands.Take(i).Any(IsMerged)));
 
         Joined As(int i)
             => written[i] == Text(operands[i])                                  ? Joined.Text
@@ -417,6 +421,8 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
              : TypeWithItsOwn(operands[i]) is { } type                          ? type is AnArray or "ltree" ? Joined.TakesATextIn : Joined.ByItsOwn
              : IsText(operands[i])                                              ? Joined.Text
              :                                                                    Joined.AsAnything;
+
+        bool IsMerged(SpelledOperand operand) => IsJoinedUntold(operand) || isAJsonColumnMerged && !operand.CanBeNull && IsAStringToCSharp(operand) && TypeWithItsOwn(operand) is "jsonb";
 
         static bool IsJoinedUntold(SpelledOperand operand)
             => !operand.CanBeNull && IsAStringToCSharp(operand) && (IsReadAsJson(operand) || TypeWithItsOwn(operand) is "vector" or "halfvec");

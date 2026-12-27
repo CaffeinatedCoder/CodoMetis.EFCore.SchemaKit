@@ -12,7 +12,7 @@ using Npgsql;
 namespace CodoMetis.EFCore.SchemaKit.Tests.Integration;
 
 /// <summary>
-/// A key that joins what the lambda casts to <c>object</c> itself (issue 757) or a member read as JSON (issue 747), beside every other operand, two and
+/// A key that joins what the lambda casts to <c>object</c> itself (issue 757) or a member read as JSON (issue 747), and a character or a value beside a merged <c>jsonb</c> (issue 768), beside every other operand, two and
 /// three in a row, over the table of <see cref="ArrayKeyGridLiveTests" />. It is written otherwise than before only where the server rejected it or its
 /// index served no query, and what it holds then is what EF Core's query has or the text of each operand.
 /// </summary>
@@ -40,11 +40,11 @@ public sealed class CastInTheQueryKeyGridLiveTests
 
     /// <summary>
     /// What the server rejects though the query runs, by a reason of its own for each, and rejected before: an <c>ltree</c> or a domain over one with a
-    /// number beside it, a number behind two merged <c>jsonb</c>, a character beside one, what stands behind an <c>hstore</c>, whose type EF Core casts nothing to, and a <c>jsonb</c>
+    /// number beside it, what stands behind an <c>hstore</c>, whose type EF Core casts nothing to, and a <c>jsonb</c>
     /// that can be null behind a class, which the query does not coalesce. A key that joins an array is <see cref="ArrayKeyGridLiveTests" />'.
     /// </summary>
     private static bool IsRejectedThoughTheQueryRuns(List<string> names)
-        => names.Contains("L") || names.Contains("(object)Q") || names is ["B" or "1", "B" or "1", "I" or "M" or "7"] or ["B", "c", ..] or ["c", "B", ..] or ["B" or "1", "B" or "1", "c"] || names[0] is "Pairs" || names is [_, "Jd", "NB"] or ["Jd", _, "NB"];
+        => names.Contains("L") || names.Contains("(object)Q") || names[0] is "Pairs" || names is [_, "Jd", "NB"] or ["Jd", _, "NB"];
 
     [TestMethod]
     public void A_key_moved_only_where_it_served_no_query_and_is_what_the_query_has()
@@ -95,7 +95,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
 
             foreach (var parts in (from a in operands from b in operands select new[] { a, b }).Concat(from a in operands from b in operands from c in operands select new[] { a, b, c }))
             {
-                if (!parts.Any(part => part.Name is "Json" || part.Name[0] == '(') || ArrayKeyGridLiveTests.Joined([.. parts.Select(part => (part.Name, part.Operand))]) is not { } joined) continue;
+                if (!parts.Any(part => part.Name is "Json" or "c" || part.Name[0] == '(') && parts.Count(part => part.Name is "B") < 2 || ArrayKeyGridLiveTests.Joined([.. parts.Select(part => (part.Name, part.Operand))]) is not { } joined) continue;
 
                 asked++;
                 var key    = Expression.Lambda<Func<ArrayKeyGridLiveTests.Crate, string>>(joined, ArrayKeyGridLiveTests.X);

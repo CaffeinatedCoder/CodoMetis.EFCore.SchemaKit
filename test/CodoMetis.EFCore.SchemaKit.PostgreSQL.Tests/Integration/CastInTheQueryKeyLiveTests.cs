@@ -8,7 +8,7 @@ using Npgsql;
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 
 /// <summary>
-/// The keys that have a cast of EF Core's query (issues 747 and 757), created by the statement of a migration: PostgreSQL uses the index for
+/// The keys that have a cast of EF Core's query (issues 747, 757 and 768), created by the statement of a migration: PostgreSQL uses the index for
 /// the query, and a unique one is about the values C# has. <c>ArrayKeyGridLiveTests</c> of the kernel's tests has every operand beside every other.
 /// </summary>
 [TestClass]
@@ -37,6 +37,7 @@ public sealed class CastInTheQueryKeyLiveTests
     [TestMethod]
     public void The_index_serves_the_query_EF_Core_writes_and_the_key_as_it_was_did_not()
     {
+        const char letter = '9';
         const string j = "(\"Papers\" -> 'J')";
         (Expression<Func<Satchel, string>> Key, string Before, string Said, string Holds)[] keys =
         [
@@ -53,6 +54,10 @@ public sealed class CastInTheQueryKeyLiveTests
             (x => x.Papers.J + (object)x.Page, $"{j} || \"Page\"", "42883", "text \"w\"<p/>"),
             (x => x.Code + (object)x.Path, "\"Code\" || \"Path\"", "ltree z.a.b", "text za.b"),
             (x => (object)x.Path + x.Code, "\"Path\" || \"Code\"", "ltree a.b.z", "text a.bz"),
+            (x => x.Doc + letter, "\"Doc\" || '9'", "jsonb [1, 9]", "text [1]9"),
+            (x => letter + x.Doc, "'9' || \"Doc\"", "jsonb [9, 1]", "text 9[1]"),
+            (x => x.Doc + x.Doc + x.Body, "(\"Doc\" || \"Doc\") || \"Body\"", "jsonb [1, 1, 3]", "text [1, 1][3]"),
+            (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\"", "42883", "text [1, 1]5"),
             (x => x.Total + ((object)x.Path + x.Code), "(\"Total\" || \"Path\") || \"Code\"", "42883", "text 5a.bz"),
         ];
 
@@ -90,9 +95,11 @@ public sealed class CastInTheQueryKeyLiveTests
     [TestMethod]
     public void A_unique_index_lets_through_and_refuses_what_CSharp_says()
     {
+        const char letter = '9';
         foreach (var (key, value, before) in new (Expression<Func<Satchel, string>> Key, string Value, string Before)[]
                  {
                      (x => x.Doc + (object)x.Doc, "[1][1]", "\"Doc\" || \"Doc\""), (x => (object)x.Doc + "1", "[1]1", "\"Doc\" || '1'"), (x => "1" + (object)x.Doc, "1[1]", "'1' || \"Doc\""),
+                     (x => x.Doc + letter, "[1]9", "\"Doc\" || '9'"), (x => letter + x.Doc, "9[1]", "'9' || \"Doc\""),
                  })
         {
             Satchel[] rows = [Row(1, "1"), Row(2, "[1]")];

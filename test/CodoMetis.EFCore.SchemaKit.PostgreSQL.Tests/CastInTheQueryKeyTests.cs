@@ -124,20 +124,42 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Page + x.Total + (object)x.Path, "(\"Page\"::text || \"Total\") || \"Path\"::text", "\"Page\" || \"Total\"::text || \"Path\"::text"));
 
     /// <summary>
-    /// A key that moves for what the lambda casts has every cast it needs to be the query's: of a <c>JsonElement</c> or a number behind two that are merged,
-    /// and of a domain, whose type is not known. Without one of the two they are written as they were, and so is a domain by itself.
+    /// A character beside a string in a <c>jsonb</c> took the column's type, and a value behind two that are merged was merged with them or rejected (issue 768).
+    /// </summary>
+    [TestMethod]
+    public void A_value_beside_merged_jsonb_has_the_cast_of_the_query()
+    {
+        const char letter = '9';
+        HoldAsTheQuery(
+            (x => x.Doc + letter, "\"Doc\" || '9'::text", "\"Doc\" || '9'::text"),
+            (x => letter + x.Doc, "'9'::text || \"Doc\"", "'9'::text || \"Doc\""),
+            (x => x.Doc + letter + x.Code, "(\"Doc\" || '9'::text) || \"Code\"", "\"Doc\" || '9'::text || \"Code\""),
+            (x => (x.MaybeDoc ?? x.Doc) + letter, "coalesce(\"MaybeDoc\", \"Doc\") || '9'::text", "COALESCE(\"MaybeDoc\", \"Doc\") || '9'::text"),
+            (x => x.Doc + x.Doc + x.Body, "(\"Doc\" || \"Doc\") || \"Body\"::text", "\"Doc\" || \"Doc\" || \"Body\"::text"),
+            (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\"::text", "\"Doc\" || \"Doc\" || \"Total\"::text"),
+            (x => "1" + x.Doc + x.Total, "('1' || \"Doc\") || \"Total\"::text", "'1' || \"Doc\" || \"Total\"::text"));
+
+        // Beside a text, and where an older rule has cast one of the two. With an ltree or an array in the key it is left as it was.
+        Hold(
+            (x => x.Code + letter + x.Doc, "(\"Code\" || '9') || \"Doc\""),
+            (x => x.Code + x.Doc + letter, "(\"Code\" || \"Doc\") || '9'"),
+            (x => x.Doc + (x.Total + x.Code), "(\"Doc\"::text || \"Total\") || \"Code\""),
+            (x => x.Page + letter, "\"Page\" || '9'"),
+            (x => x.Doc + x.Doc + x.Total + x.Path, "((\"Doc\" || \"Doc\") || \"Total\") || \"Path\""),
+            (x => x.Doc + letter + x.Tags, "(\"Doc\" || '9') || \"Tags\""),
+            (x => x.Code + x.Path + x.Total, "(\"Code\" || \"Path\") || \"Total\""));
+    }
+
+    /// <summary>
+    /// A key that moves for one of these has every cast it needs to be the query's, with an <c>ltree</c> in it too, and of a domain, whose type is not
+    /// known. A domain by itself is written as it was (issue 769).
     /// </summary>
     [TestMethod]
     public void A_key_that_moves_has_every_cast_of_the_query()
     {
-        const char letter = '9';
         HoldAsTheQuery(
             (x => x.Doc + x.Doc + x.Body + (object)x.Doc, "((\"Doc\" || \"Doc\") || \"Body\"::text) || \"Doc\"", "\"Doc\" || \"Doc\" || \"Body\"::text || \"Doc\"::text"),
-            (x => x.Doc + x.Doc + x.Total + (object)x.Path, "((\"Doc\" || \"Doc\") || \"Total\"::text) || \"Path\"::text", "\"Doc\" || \"Doc\" || \"Total\"::text || \"Path\"::text"));
-        Hold(
-            (x => x.Doc + x.Doc + x.Body, "(\"Doc\" || \"Doc\") || \"Body\""),
-            (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\""),
-            (x => x.Doc + letter, "\"Doc\" || '9'"));
+            (x => x.Path + (object)x.Path + x.Total, "(\"Path\" || \"Path\"::text) || \"Total\"::text", "\"Path\" || \"Path\"::text || \"Total\"::text"));
 
         foreach (var (doc, key, written) in new (string, Expression<Func<Paper, string>>, string)[]
                  {

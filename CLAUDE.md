@@ -1958,8 +1958,8 @@ what is still missing: `[SchemaFunction]`).
   not convert, `"Total"::bytea`, or no cast where the two are stored alike, `x.Sheet + x.Doc + (object)x.Doc`; a type of a stated length, a `varchar(20)` or a `bit(4)`, gives way to
   the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
   `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
-  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows; alone a domain over an `ltree` that the lambda converts is written as it was (#769), and so is a character or a
-  number beside merged `jsonb` columns without either (#768; `A_key_that_moves_has_every_cast_of_the_query`).
+  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows; alone a domain over an `ltree` that the lambda converts is written as it was (#769, `A_key_that_moves_has_every_cast_of_the_query`). A `jsonb` column
+  is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree`, a type nobody knows or an array.
   In front of an array the rule of #727 decides, and an array converted by hand leaves the key as it was, both #756's. `CastInTheQueryKeyGridLiveTests` holds it for
   every operand beside every other, two and three in a row: a key moved only where the server rejected it or its index served no query, by the planner's word, and holds what the query has, or C#'s text where that is what #706 keeps.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
