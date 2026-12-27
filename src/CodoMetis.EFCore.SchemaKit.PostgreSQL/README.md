@@ -91,6 +91,14 @@ and a text PostgreSQL puts a dot. To compare the texts, write
 `pg.Unique(x => Sql.Raw<string>("{Doc}::text || {Other}::text"))`. In a condition such a `+` is
 rejected when your model is built, and the message says what to write.
 
+A key that joins an array is an array. For `x.Title + x.Tags` with a `string[]`, PostgreSQL puts the
+title in front as one more element, `{title,first,second}`. EF Core's query for the same lambda has that
+array too, so PostgreSQL uses the index for it. The same goes for `x.Number + x.Doc + x.Tags` with a `string`
+stored as `jsonb`: the number and the document become one element. EF Core has no working query for
+some keys of this kind, such as `x.Data + x.Doc + x.Tags` with a `byte[]`, or `x.Doc + x.Tags`. The migration
+fails for those (42883, or 22P02 for a document that can be null). Write such a key as SQL:
+`pg.BTree(x => Sql.Raw<string>("{Data}::text || {Doc}::text || {Tags}"))`.
+
 A text with a line break is fine in a condition or a key. The migration has it on one line, as
 `E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does
 not change it. SQL of your own is written the same way, except in a few forms such as `N'…'`, for

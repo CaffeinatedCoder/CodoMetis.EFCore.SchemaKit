@@ -1868,10 +1868,21 @@ what is still missing: `[SchemaFunction]`).
   `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
   right, and where a query runs it serves it; the value grid's `bit(4)` found the first on the server alone); and what stands in
   front of an array or a string in an `ltree`, where the server rejected the operand and would take a text as an element or with a dot
-  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast). An array is cast beside a literal and
+  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast; #727 below for the older rules). An array is cast beside a literal and
   behind a number, and rejected then (42P17); beside a text it stays the array the query has. `OwnOperatorKeyGridLiveTests` holds
   it for every operand beside every other, two and three in a row, and asks what each key was without the rule's casts: it is the text
-  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **A `string` member stated `json` or `jsonb` is read
+  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **No cast of
+  the three rules makes an element of an array that EF Core's query does not have** (#727, `IsCastInFrontOfAnArrayAlone`; chosen by the
+  coordinating session on 2026-12-27, sort (c) of #715, and the maintainer's to overturn): a text beside an array is one element more of it, so
+  `("Data"::text || "Doc") || "Tags"` was taken where the server had rejected the two. The first operand is cast there only where the query
+  joins the first two, and the query casts what C# boxes, a struct, and nothing that is a class: `"Data" || "Number"::text` runs, `"Data" || "Doc"` does
+  not, and in front of a class the number is cast to that one's type, `"Number"::hstore` (42846), but for a `bit(n)`. An `ltree` and an `hstore` in front
+  run in no query, and no `string` that can be null is cast with an array anywhere beside it (22P02). Several of one type with a text behind them were an array before
+  the cast, which keeps them apart, and stay. Asked by the C# type of the first alone it was wrong both ways: `x.Doc + x.Number + x.Tags` is what
+  the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and of four where C# needs a
+  string behind the first two: a key is what the query has, or the server took it without a cast too, or rejects it, and nothing the query has is
+  rejected. Its records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), 334 chains the server takes
+  without a cast are what no query has (#746), and a member stated `json` beside a number is rejected with an array or without one (#747). **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first

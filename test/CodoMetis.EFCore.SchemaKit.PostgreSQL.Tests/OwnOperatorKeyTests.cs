@@ -1,6 +1,10 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -133,6 +137,79 @@ public sealed class OwnOperatorKeyTests
             (x => x.Papers.Data + "a" + x.Tags, "((decode(\"Papers\" ->> 'Data', 'base64')) || 'a') || \"Tags\""),
             (x => x.Body + "1" + x.Tags, "(\"Body\"::text || '1') || \"Tags\""),
             (x => x.Tags + "a" + x.Tags, "(\"Tags\"::text || 'a') || \"Tags\""));
+
+    /// <summary>
+    /// Two that the server has no operator for, or a <c>coalesce</c> it rejects, stay so with an array beside them (issue 727): a cast
+    /// makes a text of the first that is one element more. EF Core has no query for these that runs.
+    /// </summary>
+    [TestMethod]
+    public void Nothing_is_cast_in_front_of_an_array_that_the_query_does_not_have()
+        => Hold(
+            (x => x.Data + x.Doc + x.Tags, "(\"Data\" || \"Doc\") || \"Tags\""),
+            (x => x.Bits + x.Doc + x.Tags, "(\"Bits\" || \"Doc\") || \"Tags\""),
+            (x => x.Words + x.Doc + x.Tags, "(\"Words\" || \"Doc\") || \"Tags\""),
+            (x => x.Asked + x.Doc + x.Tags, "(\"Asked\" || \"Doc\") || \"Tags\""),
+            (x => x.Pairs + x.Doc + x.Tags, "(\"Pairs\" || \"Doc\") || \"Tags\""),
+            (x => x.Doc + x.Data + x.Tags, "(\"Doc\" || \"Data\") || \"Tags\""),
+            (x => x.Papers.Data + x.Doc + x.Tags, "((decode(\"Papers\" ->> 'Data', 'base64')) || \"Doc\") || \"Tags\""),
+            (x => x.Data + x.Doc + x.Code + x.Tags, "((\"Data\" || \"Doc\") || \"Code\") || \"Tags\""),
+            // Two operands, a number in front of what the query makes its type of, and one that can be null.
+            (x => x.Doc + x.Tags, "\"Doc\" || \"Tags\""),
+            (x => x.Path + x.Total + x.Tags, "(\"Path\" || \"Total\") || \"Tags\""),
+            (x => x.Pairs + (x.Total + x.Code) + x.Tags, "((\"Pairs\" || \"Total\") || \"Code\") || \"Tags\""),
+            (x => x.Total + (x.Pairs + x.Code) + x.Tags, "((\"Total\" || \"Pairs\") || \"Code\") || \"Tags\""),
+            (x => x.Code + x.MaybeDoc + x.Tags, "(\"Code\" || coalesce(\"MaybeDoc\", '')) || \"Tags\""),
+            (x => x.Code + x.Tags + x.MaybeDoc, "(\"Code\" || \"Tags\") || coalesce(\"MaybeDoc\", '')"));
+
+    /// <summary>
+    /// EF Core's query casts what C# boxes, so it runs over these, and has the text as an element of the array too. The key has it
+    /// as before. Two of one type the server joined by itself in front of a text, and the cast keeps them apart.
+    /// </summary>
+    [TestMethod]
+    public void What_the_query_casts_is_cast_in_front_of_an_array()
+    {
+        Hold(
+            (x => x.Total + x.Doc + x.Tags, "(\"Total\"::text || \"Doc\") || \"Tags\""),
+            (x => x.Doc + x.Total + x.Tags, "(\"Doc\"::text || \"Total\") || \"Tags\""),
+            (x => x.Data + (x.Total + x.Code) + x.Tags, "((\"Data\"::text || \"Total\") || \"Code\") || \"Tags\""),
+            (x => x.Body + x.Doc + x.Tags, "(\"Body\"::text || \"Doc\") || \"Tags\""),
+            (x => x.Data + (x.Data + x.Code) + x.Tags, "((\"Data\"::text || \"Data\") || \"Code\") || \"Tags\""),
+            (x => x.Code + x.Tags, "\"Code\" || \"Tags\""));
+
+        using var context = new SatchelContext(_ => []);
+        foreach (var (key, query) in new (Expression<Func<Satchel, string>>, string)[]
+                 {
+                     (x => x.Total + x.Doc + x.Tags, "s.\"Total\"::text || s.\"Doc\" || s.\"Tags\""), (x => x.Doc + x.Total + x.Tags, "s.\"Doc\" || s.\"Total\"::text || s.\"Tags\""),
+                     (x => x.Data + (x.Total + x.Code) + x.Tags, "s.\"Data\" || s.\"Total\"::text || s.\"Code\" || s.\"Tags\""), (x => x.Code + x.Tags, "s.\"Code\" || s.\"Tags\""),
+                 })
+            StringAssert.EndsWith(context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString(), "ORDER BY " + query);
+    }
+
+    /// <summary>
+    /// A snapshot that holds such a key with the cast is read (#727). The next migration drops the index and creates the one the server
+    /// rejects, and SQL that says what it was is no migration.
+    /// </summary>
+    [TestMethod]
+    public void A_snapshot_with_the_cast_is_read_and_SQL_by_hand_keeps_its_index()
+    {
+        const string before = "(({Data}::text || {Doc}) || {Tags})";
+        using var stored = new SatchelContext(pg => [pg.BTree(x => x.Id, name: "ix").Map(index => index with { Keys = [new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders(before)))] })]);
+        using var lambda = new SatchelContext(pg => [pg.BTree(x => x.Data + x.Doc + x.Tags, name: "ix")]);
+        using var byHand = new SatchelContext(pg => [pg.BTree(x => Sql.Raw<string>("(({Data}::text || {Doc}) || {Tags})"), name: "ix")]);
+        var snapshot = stored.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(stored).Model, designTime: true, validationLogger: null).GetRelationalModel();
+
+        var differ = lambda.GetService<IMigrationsModelDiffer>();
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ix;", "CREATE INDEX ix ON satchels ((((\"Data\" || \"Doc\") || \"Tags\")));" },
+            differ.GetDifferences(snapshot, lambda.Relational()).Sql());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ix;", "CREATE INDEX ix ON satchels ((((\"Data\"::text || \"Doc\") || \"Tags\")));" },
+            differ.GetDifferences(lambda.Relational(), snapshot).Sql());
+
+        var keeps = byHand.GetService<IMigrationsModelDiffer>();
+        Assert.IsEmpty(keeps.GetDifferences(snapshot, byHand.Relational()));
+        Assert.IsEmpty(keeps.GetDifferences(byHand.Relational(), snapshot));
+    }
 
     /// <summary>The four over a <c>byte[]</c> beside a text column serve EF Core's query, and what they are written as is what a snapshot has.</summary>
     [TestMethod]

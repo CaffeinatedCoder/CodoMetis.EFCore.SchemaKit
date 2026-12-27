@@ -175,7 +175,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         var written = operands.Select(ConcatenationOperand).ToList();
 
         CastWhatIsNoTextInItsColumn(operands, written);
-        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]))
+        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]) && !IsCastInFrontOfAnArrayAlone(operands))
             written[0] = Text(operands[0]);
         CastWhatIsJoinedByItsOwn(operands, written);
 
@@ -202,19 +202,47 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
         // A text in front of an ltree is joined to it with a dot: "Total"::text || "Path" is the ltree 5.a.b. So is a cast in
         // front of one. What a type the package does not know does with a text nobody knows: ext.ltree does the same, and a
-        // domain may be over one.
-        if (!operands.Any(MayJoinATextAsItself))
+        // domain may be over one. And an array takes a text beside it as an element, on either side (#727).
+        if (!operands.Any(operand => MayJoinATextAsItself(operand) || OwnTypeOf(operand) is AnArray))
             for (var i = 0; i < operands.Count; i++)
                 if (operands[i].CanBeNull && IsNoText(operands[i]) && !PgKeyTypes.HasAnEmptyText(operands[i].StoreType!))
                     written[i] = Text(operands[i]);
 
-        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself))
+        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself) && !IsCastInFrontOfAnArrayAlone(operands))
             written[0] = Text(first);
 
         // One that can be null is the text it is cast to.
         static bool MayBeJsonb(SpelledOperand operand) => operand.StoreType is { } storeType ? !operand.CanBeNull && PgKeyTypes.NameOf(storeType) is "jsonb" : IsAStringToCSharp(operand);
 
         static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
+    }
+
+    // With an array behind, the text a cast makes of the first operand is no part of a text but one more element of the array:
+    // ("Data"::text || "Doc") || "Tags" is {"\x01{}",a,b}, and the server took it where it had rejected the two (42883, #727).
+    // So the first is cast there only where EF Core's query joins the two and has that element too. The query casts what
+    // C# boxes, a number, a Guid or a JsonElement, and nothing that is a class: "Data" || "Number"::text runs, and "Data" || "Doc"
+    // does not. In front of a class it casts the number to that one's type, "Number"::hstore (42846), but for a bit(n).
+    private static bool IsCastInFrontOfAnArrayAlone(IReadOnlyList<SpelledOperand> operands)
+    {
+        var (first, second) = (operands[0], operands[1]);
+        // One right behind what is no string is a text itself (#705), and rejected.
+        return operands.Skip(IsAStringToCSharp(first) ? 1 : 2).Any(operand => OwnTypeOf(operand) is AnArray)
+               && !(IsCastByTheQuery(second) && !IsAnLtree(first) && OwnTypeOf(first) is not (AnArray or "hstore")
+                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) && !IsAnLtree(second) || OwnTypeOf(second) is "bit")
+                    || IsJoinedByTheServer());
+
+        static bool IsCastByTheQuery(SpelledOperand operand) => !IsAStringToCSharp(operand) && operand.Type.IsValueType;
+
+        static bool IsAnLtree(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree");
+
+        // Several of one type with a text behind them were an array before the cast too: it keeps them apart.
+        bool IsJoinedByTheServer()
+        {
+            var alike = FamilyOf(first) is { } family ? operands.TakeWhile(operand => FamilyOf(operand) == family).Count() : 0;
+            return alike >= 2 && alike < operands.Count && IsText(operands[alike]);
+        }
+
+        static string? FamilyOf(SpelledOperand operand) => OwnTypeOf(operand) switch { "bit varying" => "bit", "halfvec" => "vector", var type => type };
     }
 
     // What is no string to C# and has a || of its own is a text by a cast, as it is where it can be null (#705). A literal beside
