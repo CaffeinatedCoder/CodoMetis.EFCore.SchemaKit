@@ -55,7 +55,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
         var resolver = context.GetService<SchemaResolverFactory>().Create(entity, new TestGuard.Trigger("Id"));
 
         string Written(Expression<Func<ArrayKeyGridLiveTests.Crate, string>> key, SqlSpelling spelling)
-            => resolver.Template(RawSql.Template(UnboundLambda.Of(key, spelling, isPredicate: false).Translate(facts))).ToString();
+            => resolver.Template(RawSql.Template(UnboundLambda.Of(key.InMarker(), spelling, isPredicate: false).Translate(facts))).ToString();
 
         var name = $"sk_{Guid.NewGuid():N}";
         using var server = PostgresServer.Open();

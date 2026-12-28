@@ -154,7 +154,7 @@ public sealed class ConcatenationGridLiveTests
         var resolver = context.GetService<SchemaResolverFactory>().Create(entity, new TestGuard.Trigger("Id"));
 
         string Written(Expression<Func<Sheet, string>> key, SqlSpelling spelling)
-            => resolver.Template(RawSql.Template(UnboundLambda.Of(key, spelling, isPredicate: false).Translate(facts))).ToString();
+            => resolver.Template(RawSql.Template(UnboundLambda.Of(key.InMarker(), spelling, isPredicate: false).Translate(facts))).ToString();
 
         var operands = Operands();
         var before   = new WithoutTheStoreType();

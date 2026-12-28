@@ -136,7 +136,7 @@ public sealed class SqlServerColumnRuleTests
     }
 
     /// <summary>What the diff passes, and the server refuses: <c>WaysOutLiveTests.A_large_column_the_model_does_not_show_is_the_servers_to_refuse</c>.</summary>
-    [TestMethod, DataRow("[nvarchar](max)"), DataRow("sys.geography"), DataRow("Long")]
+    [TestMethod, DataRow("Long"), DataRow("dbo.Long")]
     public void A_type_that_does_not_show_what_it_is_is_left_to_the_server(string type)
         => Taken(tickets => Typed(tickets, type), ss => ss.Clustered(x => x.Rank, online: true, name: "CX_rank"));
 

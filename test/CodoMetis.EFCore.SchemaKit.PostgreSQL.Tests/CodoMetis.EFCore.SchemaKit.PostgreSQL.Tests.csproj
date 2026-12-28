@@ -25,6 +25,8 @@
         <!-- The packages' floor. The two providers would come through the projects above as well,
              and stay there when test/Directory.Build.targets raises what a test project references. -->
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+        <!-- Types no grid has measured (#715), for UncheckedPairsLiveTests. -->
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime" Version="11.0.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
         <PackageReference Include="MSTest" Version="4.5.3" />
@@ -36,6 +38,7 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/HostileGrid.cs" Link="Harness/HostileGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Leaving.cs" Link="Harness/Leaving.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Markers.cs" Link="Harness/Markers.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ConfirmedDrops.cs" Link="Harness/ConfirmedDrops.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/LegacyDropGrid.cs" Link="Harness/LegacyDropGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Migrations/OneShortNameModels.cs" Link="Harness/OneShortNameModels.cs" />
@@ -48,6 +51,7 @@
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/WaysOut.cs" Link="Harness/WaysOut.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ValueGrid.cs" Link="Harness/ValueGrid.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/JoinedKeys.cs" Link="Harness/JoinedKeys.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/MappedByDefault.cs" Link="Harness/MappedByDefault.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/RepositoryLayout.cs" Link="Harness/RepositoryLayout.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/ReleaseVersion.cs" Link="Harness/ReleaseVersion.cs" />
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Integration/PostgresServer.cs" Link="Integration/PostgresServer.cs" />

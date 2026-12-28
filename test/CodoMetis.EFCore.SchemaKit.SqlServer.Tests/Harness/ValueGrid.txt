@@ -1732,3 +1732,1464 @@ time(0) TimeSpan
   member > 14: refused SqlServerStrings.ColumnCuts/SchemaKitStrings.LiteralRefusedByMapping
   (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
   (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+smallint Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(5 AS smallint)
+  C == 3: [C] = CAST(255 AS smallint)
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(5 AS smallint)
+  N != 3: [N] <> CAST(255 AS smallint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+int Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = 5
+  C == 3: [C] = 255
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> 5
+  N != 3: [N] <> 255
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+int SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = -128
+  C == 3: [C] = 127
+  member == 1: [M] = 0
+  member == 2: [M] = -128
+  member == 3: [M] = 127
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> -128
+  N != 3: [N] <> 127
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+int Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = -5
+  C == 3: [C] = -32768
+  C == 4: [C] = 32767
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-5 AS smallint)
+  member == 3: [M] = CAST(-32768 AS smallint)
+  member == 4: [M] = CAST(32767 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> -5
+  N != 3: [N] <> -32768
+  N != 4: [N] <> 32767
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+bigint Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(5 AS bigint)
+  C == 3: [C] = CAST(255 AS bigint)
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(5 AS bigint)
+  N != 3: [N] <> CAST(255 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+bigint SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(-128 AS bigint)
+  C == 3: [C] = CAST(127 AS bigint)
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(-128 AS bigint)
+  member == 3: [M] = CAST(127 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(-128 AS bigint)
+  N != 3: [N] <> CAST(127 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+bigint Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(-5 AS bigint)
+  C == 3: [C] = CAST(-32768 AS bigint)
+  C == 4: [C] = CAST(32767 AS bigint)
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-5 AS smallint)
+  member == 3: [M] = CAST(-32768 AS smallint)
+  member == 4: [M] = CAST(32767 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(-5 AS bigint)
+  N != 3: [N] <> CAST(-32768 AS bigint)
+  N != 4: [N] <> CAST(32767 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+bigint UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(5 AS bigint)
+  C == 3: [C] = CAST(65535 AS bigint)
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(5 AS bigint)
+  member == 3: [M] = CAST(65535 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(5 AS bigint)
+  N != 3: [N] <> CAST(65535 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+bigint Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(-5 AS bigint)
+  C == 3: [C] = CAST(-2147483648 AS bigint)
+  C == 4: [C] = CAST(2147483647 AS bigint)
+  member == 1: [M] = 0
+  member == 2: [M] = -5
+  member == 3: [M] = -2147483648
+  member == 4: [M] = 2147483647
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(-5 AS bigint)
+  N != 3: [N] <> CAST(-2147483648 AS bigint)
+  N != 4: [N] <> CAST(2147483647 AS bigint)
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,2) Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 255.0
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 255.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,0) Byte
+  values: 1 = 0 | 2 = 5 | 3 = 255
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 255.0
+  member == 1: [M] = CAST(0 AS tinyint)
+  member == 2: [M] = CAST(5 AS tinyint)
+  member == 3: [M] = CAST(255 AS tinyint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 255.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,2) SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -128.0
+  C == 3: [C] = 127.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = -128.0
+  member == 3: [M] = 127.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -128.0
+  N != 3: [N] <> 127.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,0) SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -128.0
+  C == 3: [C] = 127.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = -128.0
+  member == 3: [M] = 127.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -128.0
+  N != 3: [N] <> 127.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,2) Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -32768.0
+  C == 4: [C] = 32767.0
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-5 AS smallint)
+  member == 3: [M] = CAST(-32768 AS smallint)
+  member == 4: [M] = CAST(32767 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -32768.0
+  N != 4: [N] <> 32767.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,0) Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -32768.0
+  C == 4: [C] = 32767.0
+  member == 1: [M] = CAST(0 AS smallint)
+  member == 2: [M] = CAST(-5 AS smallint)
+  member == 3: [M] = CAST(-32768 AS smallint)
+  member == 4: [M] = CAST(32767 AS smallint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -32768.0
+  N != 4: [N] <> 32767.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,2) UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 65535.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = 5.0
+  member == 3: [M] = 65535.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 65535.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,0) UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 65535.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = 5.0
+  member == 3: [M] = 65535.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 65535.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,2) Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -2147483648.0
+  C == 4: [C] = 2147483647.0
+  member == 1: [M] = 0
+  member == 2: [M] = -5
+  member == 3: [M] = -2147483648
+  member == 4: [M] = 2147483647
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -2147483648.0
+  N != 4: [N] <> 2147483647.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,0) Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -2147483648.0
+  C == 4: [C] = 2147483647.0
+  member == 1: [M] = 0
+  member == 2: [M] = -5
+  member == 3: [M] = -2147483648
+  member == 4: [M] = 2147483647
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -2147483648.0
+  N != 4: [N] <> 2147483647.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,2) UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 4294967295.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = 5.0
+  member == 3: [M] = 4294967295.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 4294967295.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,0) UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = 5.0
+  C == 3: [C] = 4294967295.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = 5.0
+  member == 3: [M] = 4294967295.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> 5.0
+  N != 3: [N] <> 4294967295.0
+  member != *: refused SK3002
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+decimal(18,2) Int64
+  values: 1 = 0 | 2 = -5 | 3 = -9223372036854775808 | 4 = 9223372036854775807
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -9223372036854775808.0
+  C == 4: [C] = 9223372036854775807.0
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(-5 AS bigint)
+  member == 3: [M] = CAST(-9223372036854775808 AS bigint)
+  member == 4: [M] = CAST(9223372036854775807 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -9223372036854775808.0
+  N != 4: [N] <> 9223372036854775807.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,0) Int64
+  values: 1 = 0 | 2 = -5 | 3 = -9223372036854775808 | 4 = 9223372036854775807
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.0
+  C == 3: [C] = -9223372036854775808.0
+  C == 4: [C] = 9223372036854775807.0
+  member == 1: [M] = CAST(0 AS bigint)
+  member == 2: [M] = CAST(-5 AS bigint)
+  member == 3: [M] = CAST(-9223372036854775808 AS bigint)
+  member == 4: [M] = CAST(9223372036854775807 AS bigint)
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.0
+  N != 3: [N] <> -9223372036854775808.0
+  N != 4: [N] <> 9223372036854775807.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+decimal(18,0) Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 9999999999999999.99
+  C == 8: [C] = -9999999999999999.99
+  C == 9: [C] = 10000000000000000.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 9999999999999999.99
+  member == 8: [M] = -9999999999999999.99
+  member == 9: [M] = 10000000000000000.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 9999999999999999.99
+  N != 8: [N] <> -9999999999999999.99
+  N != 9: [N] <> 10000000000000000.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+tinyint SByte
+  values: 1 = 0 | 2 = -128 | 3 = 127
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS tinyint)
+  C == 2: [C] = CAST(128 AS tinyint)
+  C == 3: [C] = CAST(127 AS tinyint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS tinyint)
+  N != 2: [N] <> CAST(128 AS tinyint)
+  N != 3: [N] <> CAST(127 AS tinyint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+smallint UInt16
+  values: 1 = 0 | 2 = 5 | 3 = 65535
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(5 AS smallint)
+  C == 3: [C] = CAST(-1 AS smallint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(5 AS smallint)
+  N != 3: [N] <> CAST(-1 AS smallint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+int UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = 5
+  C == 3: [C] = -1
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> 5
+  N != 3: [N] <> -1
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+bigint UInt64
+  values: 1 = 0 | 2 = 5 | 3 = 18446744073709551615
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(5 AS bigint)
+  C == 3: [C] = CAST(-1 AS bigint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(5 AS bigint)
+  N != 3: [N] <> CAST(-1 AS bigint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+float Single
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -3.4028235E+38 | 5 = 3.4028235E+38 | 6 = 1E-45 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0E0
+  C == 2: [C] = -5.5E0
+  C == 3: [C] = 0.10000000149011612E0
+  C == 4: [C] = -3.4028234663852886E+38
+  C == 5: [C] = 3.4028234663852886E+38
+  C == 6: [C] = 1.4012984643248171E-45
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> 0.0E0
+  N != 2: [N] <> -5.5E0
+  N != 3: [N] <> 0.10000000149011612E0
+  N != 4: [N] <> -3.4028234663852886E+38
+  N != 5: [N] <> 3.4028234663852886E+38
+  N != 6: [N] <> 1.4012984643248171E-45
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 7: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 8: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 9: refused SqlServerStrings.NotFinite
+tinyint Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(1 AS tinyint)
+  C == 2: [C] = CAST(0 AS tinyint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(1 AS tinyint)
+  N != 2: [N] <> CAST(0 AS tinyint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+smallint Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(1 AS smallint)
+  C == 2: [C] = CAST(0 AS smallint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(1 AS smallint)
+  N != 2: [N] <> CAST(0 AS smallint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+int Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 1
+  C == 2: [C] = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> 1
+  N != 2: [N] <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+char(1) Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '1'
+  C == 2: [C] = '0'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> '1'
+  N != 2: [N] <> '0'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+varchar(10) Boolean
+  values: 1 = True | 2 = False
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = '1'
+  C == 2: [C] = '0'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> '1'
+  N != 2: [N] <> '0'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+char(36) Guid
+  values: 1 = 00000000-0000-0000-0000-000000000000 | 2 = 0a0b0c0d-0102-0304-0506-0708090a0bff | 3 = 00000001-0000-0000-0000-000000000000 | 4 = 00000000-0000-0000-0000-000000000001
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = '00000000-0000-0000-0000-000000000000'
+  C == 2: [C] = '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  C == 3: [C] = '00000001-0000-0000-0000-000000000000'
+  C == 4: [C] = '00000000-0000-0000-0000-000000000001'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> '00000000-0000-0000-0000-000000000000'
+  N != 2: [N] <> '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  N != 3: [N] <> '00000001-0000-0000-0000-000000000000'
+  N != 4: [N] <> '00000000-0000-0000-0000-000000000001'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+varchar(50) Guid
+  values: 1 = 00000000-0000-0000-0000-000000000000 | 2 = 0a0b0c0d-0102-0304-0506-0708090a0bff | 3 = 00000001-0000-0000-0000-000000000000 | 4 = 00000000-0000-0000-0000-000000000001
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = '00000000-0000-0000-0000-000000000000'
+  C == 2: [C] = '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  C == 3: [C] = '00000001-0000-0000-0000-000000000000'
+  C == 4: [C] = '00000000-0000-0000-0000-000000000001'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> '00000000-0000-0000-0000-000000000000'
+  N != 2: [N] <> '0a0b0c0d-0102-0304-0506-0708090a0bff'
+  N != 3: [N] <> '00000001-0000-0000-0000-000000000000'
+  N != 4: [N] <> '00000000-0000-0000-0000-000000000001'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+nvarchar(50) Guid
+  values: 1 = 00000000-0000-0000-0000-000000000000 | 2 = 0a0b0c0d-0102-0304-0506-0708090a0bff | 3 = 00000001-0000-0000-0000-000000000000 | 4 = 00000000-0000-0000-0000-000000000001
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N'00000000-0000-0000-0000-000000000000'
+  C == 2: [C] = N'0a0b0c0d-0102-0304-0506-0708090a0bff'
+  C == 3: [C] = N'00000001-0000-0000-0000-000000000000'
+  C == 4: [C] = N'00000000-0000-0000-0000-000000000001'
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> N'00000000-0000-0000-0000-000000000000'
+  N != 2: [N] <> N'0a0b0c0d-0102-0304-0506-0708090a0bff'
+  N != 3: [N] <> N'00000001-0000-0000-0000-000000000000'
+  N != 4: [N] <> N'00000000-0000-0000-0000-000000000001'
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+tinyint Int16
+  values: 1 = 0 | 2 = -5 | 3 = -32768 | 4 = 32767 | 5 = 256
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS tinyint)
+  C == 2: [C] = CAST(251 AS tinyint)
+  C == 3: [C] = CAST(0 AS tinyint)
+  C == 4: [C] = CAST(255 AS tinyint)
+  C == 5: [C] = CAST(0 AS tinyint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS tinyint)
+  N != 2: [N] <> CAST(251 AS tinyint)
+  N != 3: [N] <> CAST(0 AS tinyint)
+  N != 4: [N] <> CAST(255 AS tinyint)
+  N != 5: [N] <> CAST(0 AS tinyint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+tinyint Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647 | 5 = 256
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS tinyint)
+  C == 2: [C] = CAST(251 AS tinyint)
+  C == 3: [C] = CAST(0 AS tinyint)
+  C == 4: [C] = CAST(255 AS tinyint)
+  C == 5: [C] = CAST(0 AS tinyint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS tinyint)
+  N != 2: [N] <> CAST(251 AS tinyint)
+  N != 3: [N] <> CAST(0 AS tinyint)
+  N != 4: [N] <> CAST(255 AS tinyint)
+  N != 5: [N] <> CAST(0 AS tinyint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+smallint Int32
+  values: 1 = 0 | 2 = -5 | 3 = -2147483648 | 4 = 2147483647 | 5 = 65536
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(-5 AS smallint)
+  C == 3: [C] = CAST(0 AS smallint)
+  C == 4: [C] = CAST(-1 AS smallint)
+  C == 5: [C] = CAST(0 AS smallint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(-5 AS smallint)
+  N != 3: [N] <> CAST(0 AS smallint)
+  N != 4: [N] <> CAST(-1 AS smallint)
+  N != 5: [N] <> CAST(0 AS smallint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+smallint UInt32
+  values: 1 = 0 | 2 = 5 | 3 = 4294967295 | 4 = 65536
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = CAST(0 AS smallint)
+  C == 2: [C] = CAST(5 AS smallint)
+  C == 3: [C] = CAST(-1 AS smallint)
+  C == 4: [C] = CAST(0 AS smallint)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS smallint)
+  N != 2: [N] <> CAST(5 AS smallint)
+  N != 3: [N] <> CAST(-1 AS smallint)
+  N != 4: [N] <> CAST(0 AS smallint)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SchemaKitStrings.LiteralNotTranslated
+  (C ?? P).Value == *: refused SchemaKitStrings.LiteralNotTranslated
+int Int64
+  values: 1 = 0 | 2 = -5 | 3 = -9223372036854775808 | 4 = 9223372036854775807 | 5 = 4294967296
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = 0
+  C == 2: [C] = -5
+  C == 3: [C] = 0
+  C == 4: [C] = -1
+  C == 5: [C] = 0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> 0
+  N != 2: [N] <> -5
+  N != 3: [N] <> 0
+  N != 4: [N] <> -1
+  N != 5: [N] <> 0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+int Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0
+  C == 2: [C] = -5
+  C == 3: [C] = 5
+  C == 4: [C] = 1
+  C == 5: [C] = 1
+  C == 6: [C] = 1
+  C == 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 1: [N] <> 0
+  N != 2: [N] <> -5
+  N != 3: [N] <> 5
+  N != 4: [N] <> 1
+  N != 5: [N] <> 1
+  N != 6: [N] <> 1
+  N != 7: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 8: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 9: refused SchemaKitStrings.LiteralRefusedByMapping
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+float Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0E0
+  C == 2: [C] = -5.5E0
+  C == 3: [C] = 5.5E0
+  C == 4: [C] = 1.234567E0
+  C == 5: [C] = 1.23E0
+  C == 6: [C] = 1.2345999999999999E0
+  C == 7: [C] = 10000000000000000.0E0
+  C == 8: [C] = -10000000000000000.0E0
+  C == 9: [C] = 10000000000000000.0E0
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0E0
+  N != 2: [N] <> -5.5E0
+  N != 3: [N] <> 5.5E0
+  N != 4: [N] <> 1.234567E0
+  N != 5: [N] <> 1.23E0
+  N != 6: [N] <> 1.2345999999999999E0
+  N != 7: [N] <> 10000000000000000.0E0
+  N != 8: [N] <> -10000000000000000.0E0
+  N != 9: [N] <> 10000000000000000.0E0
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+real Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(0 AS real)
+  C == 2: [C] = CAST(-5.5 AS real)
+  C == 3: [C] = CAST(5.5 AS real)
+  C == 4: [C] = CAST(1.234567 AS real)
+  C == 5: [C] = CAST(1.23 AS real)
+  C == 6: [C] = CAST(1.2346 AS real)
+  C == 7: [C] = CAST(1E+16 AS real)
+  C == 8: [C] = CAST(-1E+16 AS real)
+  C == 9: [C] = CAST(1E+16 AS real)
+  member == *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C != *: refused SK3002
+  N != 1: [N] <> CAST(0 AS real)
+  N != 2: [N] <> CAST(-5.5 AS real)
+  N != 3: [N] <> CAST(5.5 AS real)
+  N != 4: [N] <> CAST(1.234567 AS real)
+  N != 5: [N] <> CAST(1.23 AS real)
+  N != 6: [N] <> CAST(1.2346 AS real)
+  N != 7: [N] <> CAST(1E+16 AS real)
+  N != 8: [N] <> CAST(-1E+16 AS real)
+  N != 9: [N] <> CAST(1E+16 AS real)
+  member != *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C < *: refused SchemaKitStrings.OrderOfConverted
+  member < *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  C > *: refused SchemaKitStrings.OrderOfConverted
+  member > *: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+real Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(0 AS real)
+  C == 2: [C] = CAST(-5.5 AS real)
+  C == 3: [C] = CAST(0.1 AS real)
+  C == 4: refused SK3002
+  C == 5: refused SK3002
+  C == 6: [C] = CAST(0 AS real)
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> CAST(0 AS real)
+  N != 2: [N] <> CAST(-5.5 AS real)
+  N != 3: [N] <> CAST(0.1 AS real)
+  N != 4: refused SK3002
+  N != 5: refused SK3002
+  N != 6: [N] <> CAST(0 AS real)
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 1: refused SchemaKitStrings.OrderOfConverted
+  C < 2: refused SchemaKitStrings.OrderOfConverted
+  C < 3: refused SchemaKitStrings.OrderOfConverted
+  C < 4: refused SchemaKitStrings.OrderOfConverted
+  C < 5: refused SchemaKitStrings.OrderOfConverted
+  C < 6: refused SchemaKitStrings.OrderOfConverted
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 1: refused SchemaKitStrings.OrderOfConverted
+  C > 2: refused SchemaKitStrings.OrderOfConverted
+  C > 3: refused SchemaKitStrings.OrderOfConverted
+  C > 4: refused SchemaKitStrings.OrderOfConverted
+  C > 5: refused SchemaKitStrings.OrderOfConverted
+  C > 6: refused SchemaKitStrings.OrderOfConverted
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 7: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 8: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 9: refused SqlServerStrings.NotFinite
+bigint Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = CAST(0 AS bigint)
+  C == 2: [C] = CAST(-5 AS bigint)
+  C == 3: [C] = CAST(0 AS bigint)
+  C == 4: [C] = CAST(-9223372036854775808 AS bigint)
+  C == 5: [C] = CAST(9223372036854775807 AS bigint)
+  C == 6: [C] = CAST(0 AS bigint)
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SK3002
+  C != 5: refused SK3002
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> CAST(0 AS bigint)
+  N != 2: [N] <> CAST(-5 AS bigint)
+  N != 3: [N] <> CAST(0 AS bigint)
+  N != 4: [N] <> CAST(-9223372036854775808 AS bigint)
+  N != 5: [N] <> CAST(9223372036854775807 AS bigint)
+  N != 6: [N] <> CAST(0 AS bigint)
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 1: refused SchemaKitStrings.OrderOfConverted
+  C < 2: refused SchemaKitStrings.OrderOfConverted
+  C < 3: refused SchemaKitStrings.OrderOfConverted
+  C < 4: refused SchemaKitStrings.OrderOfConverted
+  C < 5: refused SchemaKitStrings.OrderOfConverted
+  C < 6: refused SchemaKitStrings.OrderOfConverted
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 1: refused SchemaKitStrings.OrderOfConverted
+  C > 2: refused SchemaKitStrings.OrderOfConverted
+  C > 3: refused SchemaKitStrings.OrderOfConverted
+  C > 4: refused SchemaKitStrings.OrderOfConverted
+  C > 5: refused SchemaKitStrings.OrderOfConverted
+  C > 6: refused SchemaKitStrings.OrderOfConverted
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 7: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 8: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 9: refused SqlServerStrings.NotFinite
+money Double
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -1.7976931348623157E+308 | 5 = 1.7976931348623157E+308 | 6 = 5E-324 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 0.1000000000000000055511151231
+  C == 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: [C] = 0.0
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 0.1000000000000000055511151231
+  N != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: [N] <> 0.0
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 1: refused SchemaKitStrings.OrderOfConverted
+  C < 2: refused SchemaKitStrings.OrderOfConverted
+  C < 3: refused SchemaKitStrings.OrderOfConverted
+  C < 4: refused SchemaKitStrings.OrderOfConverted
+  C < 5: refused SchemaKitStrings.OrderOfConverted
+  C < 6: refused SchemaKitStrings.OrderOfConverted
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 1: refused SchemaKitStrings.OrderOfConverted
+  C > 2: refused SchemaKitStrings.OrderOfConverted
+  C > 3: refused SchemaKitStrings.OrderOfConverted
+  C > 4: refused SchemaKitStrings.OrderOfConverted
+  C > 5: refused SchemaKitStrings.OrderOfConverted
+  C > 6: refused SchemaKitStrings.OrderOfConverted
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 7: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 8: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 9: refused SqlServerStrings.NotFinite
+money Single
+  values: 1 = 0 | 2 = -5.5 | 3 = 0.1 | 4 = -3.4028235E+38 | 5 = 3.4028235E+38 | 6 = 1E-45 | 7 = NaN | 8 = Infinity | 9 = -Infinity
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 0.100000001490116119384765625
+  C == 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C == 6: [C] = 0.0
+  C == 7: refused SqlServerStrings.NotFinite
+  C == 8: refused SqlServerStrings.NotFinite
+  C == 9: refused SqlServerStrings.NotFinite
+  member == 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member == 7: refused SqlServerStrings.NotFinite
+  member == 8: refused SqlServerStrings.NotFinite
+  member == 9: refused SqlServerStrings.NotFinite
+  C != 1: refused SK3002
+  C != 2: refused SK3002
+  C != 3: refused SK3002
+  C != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  C != 6: refused SK3002
+  C != 7: refused SqlServerStrings.NotFinite
+  C != 8: refused SqlServerStrings.NotFinite
+  C != 9: refused SqlServerStrings.NotFinite
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 0.100000001490116119384765625
+  N != 4: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 5: refused SchemaKitStrings.LiteralRefusedByMapping
+  N != 6: [N] <> 0.0
+  N != 7: refused SqlServerStrings.NotFinite
+  N != 8: refused SqlServerStrings.NotFinite
+  N != 9: refused SqlServerStrings.NotFinite
+  member != 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member != 7: refused SqlServerStrings.NotFinite
+  member != 8: refused SqlServerStrings.NotFinite
+  member != 9: refused SqlServerStrings.NotFinite
+  C < 1: refused SchemaKitStrings.OrderOfConverted
+  C < 2: refused SchemaKitStrings.OrderOfConverted
+  C < 3: refused SchemaKitStrings.OrderOfConverted
+  C < 4: refused SchemaKitStrings.OrderOfConverted
+  C < 5: refused SchemaKitStrings.OrderOfConverted
+  C < 6: refused SchemaKitStrings.OrderOfConverted
+  C < 7: refused SqlServerStrings.NotFinite
+  C < 8: refused SqlServerStrings.NotFinite
+  C < 9: refused SqlServerStrings.NotFinite
+  member < 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member < 7: refused SqlServerStrings.NotFinite
+  member < 8: refused SqlServerStrings.NotFinite
+  member < 9: refused SqlServerStrings.NotFinite
+  C > 1: refused SchemaKitStrings.OrderOfConverted
+  C > 2: refused SchemaKitStrings.OrderOfConverted
+  C > 3: refused SchemaKitStrings.OrderOfConverted
+  C > 4: refused SchemaKitStrings.OrderOfConverted
+  C > 5: refused SchemaKitStrings.OrderOfConverted
+  C > 6: refused SchemaKitStrings.OrderOfConverted
+  C > 7: refused SqlServerStrings.NotFinite
+  C > 8: refused SqlServerStrings.NotFinite
+  C > 9: refused SqlServerStrings.NotFinite
+  member > 1: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 2: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 3: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 4: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 5: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 6: refused SchemaKitStrings.PathPastConverterWithoutMember/SchemaKitStrings.PathPastConvertedMember
+  member > 7: refused SqlServerStrings.NotFinite
+  member > 8: refused SqlServerStrings.NotFinite
+  member > 9: refused SqlServerStrings.NotFinite
+  (C ??) == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ??) == 7: refused SqlServerStrings.NotFinite
+  (C ??) == 8: refused SqlServerStrings.NotFinite
+  (C ??) == 9: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 1: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 2: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 3: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 4: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 5: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 6: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == 7: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 8: refused SqlServerStrings.NotFinite
+  (C ?? P).Value == 9: refused SqlServerStrings.NotFinite
+[varchar](10) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxx" | 9 = "xxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = ''
+  C == 2: [C] = 'abc'
+  C == 3: [C] = 'ABC'
+  C == 4: [C] = 'it''s'
+  C == 5: [C] = 'abc '
+  C == 6: [C] = '\\'
+  C == 7: [C] = 'ł'
+  C == 8: [C] = 'xxxxxxxxxx'
+  C == 9: [C] = 'xxxxxxxxxxx'
+  member == 1: [M] = ''
+  member == 2: [M] = 'abc'
+  member == 3: [M] = 'ABC'
+  member == 4: [M] = 'it''s'
+  member == 5: [M] = 'abc '
+  member == 6: [M] = '\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = 'xxxxxxxxxx'
+  member == 9: [M] = 'xxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> ''
+  N != 2: [N] <> 'abc'
+  N != 3: [N] <> 'ABC'
+  N != 4: [N] <> 'it''s'
+  N != 5: [N] <> 'abc '
+  N != 6: [N] <> '\\'
+  N != 7: [N] <> 'ł'
+  N != 8: [N] <> 'xxxxxxxxxx'
+  N != 9: [N] <> 'xxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+sys.nvarchar(50) String
+  values: 1 = "" | 2 = "abc" | 3 = "ABC" | 4 = "it's" | 5 = "abc " | 6 = "\\" | 7 = "ł" | 8 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" | 9 = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  every condition of a text: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  C == 1: [C] = N''
+  C == 2: [C] = N'abc'
+  C == 3: [C] = N'ABC'
+  C == 4: [C] = N'it''s'
+  C == 5: [C] = N'abc '
+  C == 6: [C] = N'\\'
+  C == 7: [C] = N'ł'
+  C == 8: [C] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C == 9: [C] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 1: [M] = N''
+  member == 2: [M] = N'abc'
+  member == 3: [M] = N'ABC'
+  member == 4: [M] = N'it''s'
+  member == 5: [M] = N'abc '
+  member == 6: [M] = N'\\'
+  member == 7: [M] = N'ł'
+  member == 8: [M] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member == 9: [M] = N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  C != *: refused SK3002
+  N != 1: [N] <> N''
+  N != 2: [N] <> N'abc'
+  N != 3: [N] <> N'ABC'
+  N != 4: [N] <> N'it''s'
+  N != 5: [N] <> N'abc '
+  N != 6: [N] <> N'\\'
+  N != 7: [N] <> N'ł'
+  N != 8: [N] <> N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  N != 9: [N] <> N'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+[sys].[money] Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 922337203685477.5807 | 8 = -922337203685477.5808 | 9 = 922337203685477.5808
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 922337203685477.5807
+  C == 8: [C] = -922337203685477.5808
+  C == 9: [C] = 922337203685477.5808
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 922337203685477.5807
+  member == 8: [M] = -922337203685477.5808
+  member == 9: [M] = 922337203685477.5808
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 922337203685477.5807
+  N != 8: [N] <> -922337203685477.5808
+  N != 9: [N] <> 922337203685477.5808
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+"decimal"(18,2) Decimal
+  values: 1 = 0 | 2 = -5.5 | 3 = 5.5 | 4 = 1.234567 | 5 = 1.23 | 6 = 1.2346 | 7 = 9999999999999999.99 | 8 = -9999999999999999.99 | 9 = 10000000000000000
+  every condition of a text: refused SchemaKitStrings.TextOfAValue
+  C == 1: [C] = 0.0
+  C == 2: [C] = -5.5
+  C == 3: [C] = 5.5
+  C == 4: [C] = 1.234567
+  C == 5: [C] = 1.23
+  C == 6: [C] = 1.2346
+  C == 7: [C] = 9999999999999999.99
+  C == 8: [C] = -9999999999999999.99
+  C == 9: [C] = 10000000000000000.0
+  member == 1: [M] = 0.0
+  member == 2: [M] = -5.5
+  member == 3: [M] = 5.5
+  member == 4: [M] = 1.234567
+  member == 5: [M] = 1.23
+  member == 6: [M] = 1.2346
+  member == 7: [M] = 9999999999999999.99
+  member == 8: [M] = -9999999999999999.99
+  member == 9: [M] = 10000000000000000.0
+  C != *: refused SK3002
+  N != 1: [N] <> 0.0
+  N != 2: [N] <> -5.5
+  N != 3: [N] <> 5.5
+  N != 4: [N] <> 1.234567
+  N != 5: [N] <> 1.23
+  N != 6: [N] <> 1.2346
+  N != 7: [N] <> 9999999999999999.99
+  N != 8: [N] <> -9999999999999999.99
+  N != 9: [N] <> 10000000000000000.0
+  member != *: refused SK3002
+  (C ??) == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes
+  (C ?? P).Value == *: refused SqlServerStrings.FilterComparesAColumn/SqlServerStrings.WhatAFilterTakes

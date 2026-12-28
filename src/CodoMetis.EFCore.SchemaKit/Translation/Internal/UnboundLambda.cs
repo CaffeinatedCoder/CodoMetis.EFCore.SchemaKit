@@ -76,7 +76,8 @@ internal sealed class UnboundLambda : IEquatable<UnboundLambda>
                 || new Parameters().Reads(node))
                 return base.Visit(node);
 
-            return Expression.Constant(AsItIsNow(Expression.Lambda(node).Compile().DynamicInvoke()), node.Type);
+            // Around a value alone Sql.Unchecked says nothing, and as a call it throws.
+            return Expression.Constant(AsItIsNow(Expression.Lambda(UncheckedParts.Without(node, out _)).Compile().DynamicInvoke()), node.Type);
         }
 
         // The new of an initializer that reads the entity is no value by itself, and no constant can

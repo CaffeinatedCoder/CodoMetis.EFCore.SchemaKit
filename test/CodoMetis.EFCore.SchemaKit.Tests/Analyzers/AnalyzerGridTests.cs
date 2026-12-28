@@ -301,6 +301,28 @@ public sealed class AnalyzerGridTests
     private static IEnumerable<Row> ChoiceRows()
         => ShapeRows.Select(row => row with { Lambda = "x => " + Regex.Replace(row.Lambda["x => ".Length..], @"(?<![\w.""{])x(?![\w""])", "(true ? x : null!)") });
 
+    // Every shape inside Sql.Unchecked: as a whole, and each property it reads by itself. And a value inside it, in each form the code
+    // decides or a variable has, in every place a value stands: the translator takes the marker out before it reads anything (#715).
+    private static IEnumerable<Row> UncheckedRows()
+        => ShapeRows.SelectMany(row => new[]
+           {
+               row with { Lambda = $"x => Sql.Unchecked({row.Lambda["x => ".Length..]})" },
+               row with { Lambda = "x => " + Regex.Replace(row.Lambda["x => ".Length..], @"(?<![\w.""{])x\.\w+(?![\w""(])", "Sql.Unchecked($0)") },
+           });
+
+    private static IEnumerable<Row> UncheckedValueRows()
+    {
+        foreach (var (text, captured, held) in DecidedForms.Select(form => (form.Text, form.Captured, (string?)null))
+                     .Concat(ValueTypes.SelectMany(value => new (string, string?, string?)[] { (value.Literal, null, null), ("v", value.Type, null), ("v", value.Type + "?", null), ("v", value.Type, value.Literal), ($"default({value.Type}?)", null, null) })))
+        {
+            foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", $"Sql.Unchecked({text})"), captured, held);
+            foreach (var slot in KeySlots.Where(slot => !text.StartsWith("(IFormattable)$", StringComparison.Ordinal) || !slot.Contains("??", StringComparison.Ordinal)))
+                yield return new Row(false, "x => " + slot.Replace("V", $"Sql.Unchecked({text})"), captured, held);
+        }
+    }
+
+    private static readonly Lazy<List<Row>> CompiledUnchecked = new(() => AnalyzerGrid.Compiling(UncheckedRows(), "Doc", ShapesModel));
+    private static readonly Lazy<List<Row>> CompiledUncheckedValues = new(() => AnalyzerGrid.Compiling(UncheckedValueRows(), "Doc", ValuesModel));
     private static readonly Lazy<List<Row>> CompiledChoices = new(() => AnalyzerGrid.Compiling(ChoiceRows(), "Doc", ShapesModel));
     private static readonly Lazy<List<Row>> CompiledShapes = new(() => AnalyzerGrid.Compiling(ShapeRows, "Doc", ShapesModel));
     private static readonly Lazy<List<Row>> CompiledDepthTwo = new(() => AnalyzerGrid.Compiling(DepthTwoRows(), nameof(ParityRow), ""));
@@ -476,6 +498,23 @@ public sealed class AnalyzerGridTests
     [DataRow(true, DisplayName = "The entity behind a choice, with overflow checks")]
     public Task The_entity_behind_a_constant_choice_is_the_entity(bool overflowChecks)
         => Hold(CompiledChoices.Value, "Doc", ShapesModel, overflowChecks, atLeast: 220, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
+
+    /// <summary>
+    /// <c>Sql.Unchecked</c> changes no verdict: what is refused without it is refused and reported inside it, and what is taken is
+    /// neither, under every marker and role (#715).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Shapes in the marker, without overflow checks")]
+    [DataRow(true, DisplayName = "Shapes in the marker, with overflow checks")]
+    public Task A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+        => Hold(CompiledUnchecked.Value, "Doc", ShapesModel, overflowChecks, atLeast: 380, refused: 40, taken: 20, AnalyzerGrid.WithoutATable);
+
+    /// <summary>And of a value in it.</summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Values in the marker, without overflow checks")]
+    [DataRow(true, DisplayName = "Values in the marker, with overflow checks")]
+    public Task A_value_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+        => Hold(CompiledUncheckedValues.Value, "Doc", ValuesModel, overflowChecks, atLeast: 2500);
 
     /// <summary>
     /// A property of every type by itself, under a plus, in a text, compared with a value, and under

@@ -175,13 +175,24 @@ public sealed class CastInTheQueryKeyTests
             using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), m => m.Entity<Paper>(paper =>
             {
                 paper.Property(x => x.Doc).HasColumnType(doc);
-                paper.Property(x => x.Other).HasColumnType("ext.path");
+                paper.Property(x => x.Other).HasColumnType("ext.branch");
                 paper.Property(x => x.Maybe).HasColumnType("ltree");
-                paper.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
+                paper.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix")]);
             }));
             Assert.AreEqual(written, ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString(), key.ToString());
         }
     }
+
+    /// <summary><c>Sql.Unchecked</c> is taken out of a lambda ahead of every rule, so a key has the casts it has without it, wherever it stands (#715).</summary>
+    [TestMethod]
+    public void Inside_the_marker_a_key_has_the_casts_it_has_without_it()
+        => Hold(
+            (x => Sql.Unchecked(x.Doc + (object)x.Doc), "\"Doc\" || \"Doc\"::text"),
+            (x => Sql.Unchecked(x.Doc) + (object)Sql.Unchecked(x.Doc), "\"Doc\" || \"Doc\"::text"),
+            (x => x.Doc + Sql.Unchecked((object)x.Doc), "\"Doc\" || \"Doc\"::text"),
+            (x => Sql.Unchecked(x.Total) + x.Papers.J, $"\"Total\"::text || {J}"),
+            (x => x.Doc + x.Sheet, "\"Doc\" || \"Sheet\""),
+            (x => Sql.Unchecked(x.Doc) + Sql.Unchecked(x.Sheet), "\"Doc\" || \"Sheet\""));
 
     /// <summary>
     /// PostgreSQL's planner takes these for the query's expression, so none is written otherwise than it was: beside a text, beside what has

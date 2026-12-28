@@ -290,6 +290,18 @@ public sealed class SqlServerIndexDeclarationTests
             Assert.AreEqual(1, context.DesignTimeModel().FindEntityType(typeof(Invoice))!.GetDeclarations<SqlServerIndex>().Count);
     }
 
+    /// <summary><c>Sql.Unchecked</c> lifts no question of whose member is read (#715): around the entity it hid the member from the check, and the filter read the other property's column.</summary>
+    [TestMethod]
+    public void The_marker_does_not_hide_a_member_implemented_explicitly()
+    {
+        foreach (var where in new System.Linq.Expressions.Expression<Func<INoted, bool>>[] { x => x.Note == "a", x => Sql.Unchecked(x).Note == "a", x => Sql.Unchecked(x.Note) == "a" })
+        {
+            DeclaredWith.Declaration = Ss.Nonclustered(x => x.Id).AndWhere(SqlServerSchema.Where(where));
+            using var context = Contexts.Uncached<DeclaredWith>();
+            StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.DesignTimeModel(), where.ToString()).Message, "reads INoted.Note, which Invoice implements otherwise");
+        }
+    }
+
     /// <summary>
     /// A declaration of a kind this package does not know, as an index of another package
     /// beside <see cref="SqlServerIndex" /> is: it keeps a path, and nothing here knows where.

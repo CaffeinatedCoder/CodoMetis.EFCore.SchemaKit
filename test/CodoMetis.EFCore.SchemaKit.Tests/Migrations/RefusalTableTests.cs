@@ -7,9 +7,11 @@ using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Migrations;
 
+/// <summary>Whose names are in another order than its values once <c>MapEnum</c> has sorted them (#720).</summary>
 public enum Mood
 {
     Calm,
+    Angry,
 }
 
 public readonly record struct Code(string Value)
@@ -414,12 +416,12 @@ public sealed class RefusalTableTests
         [
             "DeclaredTwice(declaring, first, second)", "AlreadyDeclared", "RedeclaredOntoOneKey", "AmendReturnedNull", "NameIsAmbiguous", "ModelNameIsAmbiguous",
             "DeclaredOnAnEntityType", "LambdaOnTheModel", "ColumnOnTheModel", "TableOwnerOnTheModel", "ModelOwnerOnAnEntityType", "SegmentNotAPropertyPath",
-            "TemplateWithoutSegments", "RawIsAMarker",
+            "TemplateWithoutSegments", "RawIsAMarker", "UncheckedIsAMarker",
         ]),
         ("A lambda, refused where it is written or when its model is finalized: what is stored is SQL.",
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
-            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnOperatorBesideAnotherType", "ColumnsNotCompared", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
+            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnOperatorBesideAnotherType", "ColumnsNotCompared", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "PairNotMeasured", "OrderOfAnEnum", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "CharacterComparedWithANumber", "CodeOfAChar", "TwoKindsUnderObject", "TextBesideAnotherType", "NumberMadeAnother", "NotFiniteBesideAnInteger",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "MembersJoinedAsJson", "LiteralNotTranslated",

@@ -121,6 +121,8 @@ public sealed class NormalizingTests
         using var context = new Parcels(new DbContextOptionsBuilder<Parcels>().UseProvider(provider).UseSchemaKit().Options);
         var facts = new ModelFacts(
             context.GetService<IDesignTimeModel>().Model.FindEntityType(lambda.Parameters[0].Type)!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        // PostgreSQL's spelling has measured none of another provider's columns.
+        if (provider != Provider.Npgsql) lambda = lambda.InMarker();
         return condition ? LambdaTranslator.Predicate(lambda, Shipped.Spelling, facts) : LambdaTranslator.Expression(lambda, Shipped.Spelling, facts);
     }
 

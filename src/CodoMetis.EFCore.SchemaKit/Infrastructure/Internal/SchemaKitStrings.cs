@@ -556,6 +556,21 @@ internal static class SchemaKitStrings
         = "Sql.Raw<T> stands for SQL written by hand in the lambda of a declaration, such as x => Sql.Raw<bool>(\"{DeletedOn} IS NULL\"). " +
           "It is read from the lambda and cannot be called.";
 
+    public const string UncheckedIsAMarker
+        = "Sql.Unchecked stands around a part of the lambda of a declaration whose column has a type nobody has measured, such as " +
+          "x => Sql.Unchecked(x.Zone == home). It is read from the lambda and cannot be called.";
+
+    public static string PairNotMeasured(object node, string entityType, string path, string storeType, Type type, string provider)
+        => $"'{node}' on {entityType} puts something beside '{path}', which is stored as '{storeType}' and is {Article(TypeName(type))} {TypeName(type)} in C#. SchemaKit's package for {provider} has not " +
+           "measured whether the database makes of the two what C# does. Put Sql.Unchecked(…) around that part of the lambda: the declaration then means what the " +
+           $"same lambda means in an EF Core query on the database. Or write that part as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
+
+    private static string Article(string word) => !word.StartsWith("UInt", StringComparison.Ordinal) && !word.StartsWith("Uri", StringComparison.Ordinal) && word[0] is 'A' or 'E' or 'I' or 'O' or 'U' or 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
+
+    public static string OrderOfAnEnum(object node, string entityType, string path, string reason)
+        => $"'{node}' on {entityType} orders by '{path}'. {reason} Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same " +
+           "lambda means in an EF Core query on the database, which orders as the database does.";
+
     public static string RawFromTheEntity(System.Linq.Expressions.Expression marker)
         => $"The SQL of '{marker}' is read from the entity. Sql.Raw<T> takes text: a column is written into it as its property path " +
            "in braces, {Name}.";
@@ -652,7 +667,10 @@ internal static class SchemaKitStrings
            $"column's type and refuses it. Give the ?? a number (x.Count ?? 0.5); where the value is what is meant: {WriteItAsSql}";
 
     private static string TypeName(Type type)
-        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
+        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?"
+         : type.IsArray ? TypeName(type.GetElementType()!) + "[]"
+         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>"
+         : type.Name;
 
     public static string MemberOfScalarNotTranslated(System.Linq.Expressions.Expression member, string name, Type owner)
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +

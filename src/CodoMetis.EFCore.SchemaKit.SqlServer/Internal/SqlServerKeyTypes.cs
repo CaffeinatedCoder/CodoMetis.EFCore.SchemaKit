@@ -13,8 +13,8 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// the types it took are held beside them
 /// (<c>What_the_server_takes_for_a_key_is_what_the_package_does_not_refuse</c>). A type that is
 /// not here is the server's to judge, one nobody asked about among them: an alias type
-/// (<c>CREATE TYPE</c>), whose base type no model says, <c>json</c> and <c>vector</c>, which SQL
-/// Server 2022 does not have, and a name written in brackets or with its schema.
+/// (<c>CREATE TYPE</c>), whose base type no model says, and <c>json</c> and <c>vector</c>, which SQL
+/// Server 2022 does not have.
 /// </para>
 /// <para>
 /// How wide the keys of an index are together is another rule (Msg 1944, Msg 1946), and none of
@@ -27,34 +27,22 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 /// </remarks>
 internal static class SqlServerKeyTypes
 {
-    // With the names SQL Server has beside its own for the same types, without blanks and in any
-    // case: "national character varying (MAX)" is nvarchar(max).
+    // By the server's own names; SqlServerStoreTypes reads the others.
     private static readonly FrozenDictionary<string, string> WayOuts = new Dictionary<string, string>
     {
         ["varchar(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
-        ["charvarying(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
-        ["charactervarying(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
         ["nvarchar(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
-        ["nationalcharvarying(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
-        ["nationalcharactervarying(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
         ["varbinary(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
-        ["binaryvarying(max)"] = SqlServerStrings.WayOutOfAKeyWithoutALength,
         ["text"] = SqlServerStrings.WayOutOfAKeyNoIndexCarries,
         ["ntext"] = SqlServerStrings.WayOutOfAKeyNoIndexCarries,
-        ["nationaltext"] = SqlServerStrings.WayOutOfAKeyNoIndexCarries,
         ["image"] = SqlServerStrings.WayOutOfAKeyNoIndexCarries,
         ["xml"] = SqlServerStrings.WayOutOfAnXmlKey,
         ["geography"] = SqlServerStrings.WayOutOfASpatialKey,
         ["geometry"] = SqlServerStrings.WayOutOfASpatialKey,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    // The three types no index carries (Msg 1999), under each name SQL Server has for them.
-    private static readonly FrozenSet<string> LargeObjects =
-        new[] { "text", "ntext", "nationaltext", "image" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
-
-    private static string WithoutBlanks(string storeType) => string.Concat(storeType.Where(character => !char.IsWhiteSpace(character)));
-
-    private static bool IsLargeObject(IColumn column) => column.ComputedColumnSql is null && LargeObjects.Contains(WithoutBlanks(column.StoreType));
+    // The three types no index carries (Msg 1999).
+    private static bool IsLargeObject(IColumn column) => column.ComputedColumnSql is null && SqlServerStoreTypes.Read(column.StoreType) is ("text" or "ntext" or "image", _);
 
     // The types no key has are the ones that rule out ONLINE = ON for a clustered index of their
     // table, each asked of the server in a transaction that had written something (Msg 10635, #585,
@@ -66,7 +54,7 @@ internal static class SqlServerKeyTypes
     /// to be one of those.
     /// </summary>
     public static string? WayOut(string storeType)
-        => WayOuts.GetValueOrDefault(WithoutBlanks(storeType));
+        => SqlServerStoreTypes.NameWithMax(storeType) is { } name ? WayOuts.GetValueOrDefault(name) : null;
 
     /// <summary>
     /// The keys of a declared index that SQL Server does not take, as the context's own model maps

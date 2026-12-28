@@ -105,7 +105,7 @@ public sealed class JoinedAsNoTextTests
 
         var keys = Integration.ConcatenationStoreTypeLiveTests.JoinedAsTheQueryHas(storeType).ToList();
         Assert.IsGreaterThan(20, keys.Count);
-        using var context = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key, name: $"ix_{i}"))]);
+        using var context = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(key.InMarker(), name: $"ix_{i}"))]);
 
         foreach (var (key, i) in keys.Select((key, i) => (key, i)))
         {

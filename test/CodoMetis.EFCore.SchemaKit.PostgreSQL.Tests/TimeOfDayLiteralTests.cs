@@ -61,7 +61,7 @@ public sealed class TimeOfDayLiteralTests
     private static string Create(Expression<Func<Shutter, bool>> condition, string kind)
     {
         using var context = Context(modelBuilder => modelBuilder.Entity<Shutter>().DeclarePostgres(pg =>
-            [kind == "INDEX" ? pg.BTree(x => x.Id, where: condition, name: "probe") : pg.DeleteGuard("probe", when: condition)]));
+            [kind == "INDEX" ? pg.BTree(x => x.Id, where: condition.InMarker(), name: "probe") : pg.DeleteGuard("probe", when: condition.InMarker())]));
         return context.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context)).Sql().Single(sql => sql.StartsWith("CREATE " + kind, StringComparison.Ordinal));
     }
 

@@ -19,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal;
+using Npgsql;
 using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
@@ -40,18 +41,69 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
 
     private static string PathOf(string file) => Path.Combine(RepositoryLayout.Root, "test", "CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests", "Harness", file);
 
+    private static readonly Type[] NarrowerThanAnInt = [typeof(byte), typeof(sbyte), typeof(short)];
+    private static readonly Type[] NarrowerThanALong = [.. NarrowerThanAnInt, typeof(ushort), typeof(int), typeof(uint)];
+
     /// <summary>
-    /// The store types a C# type has by default and <see cref="TakenGrid" /> has no line for, since they are none
-    /// of Npgsql's names: a <c>ulong</c>'s and a <c>char</c>'s. And three that hold no fraction of a second, whose literal has it.
+    /// The arrays a type has by itself, where a model states no store type (#715): one whose elements can be null, one whose elements Npgsql
+    /// converts, one of an enum in a type of its own and in its number, and the lists that stand for every collection, which are the array to Npgsql.
+    /// </summary>
+    private static readonly (string Store, Type Clr)[] ArraysByThemselves =
+        [("smallint[]", typeof(short?[])), ("integer[]", typeof(int?[])), ("bigint[]", typeof(long?[])), ("numeric[]", typeof(decimal?[])), ("boolean[]", typeof(bool?[])), ("real[]", typeof(float?[])), ("double precision[]", typeof(double?[])),
+         ("uuid[]", typeof(Guid?[])), ("date[]", typeof(DateOnly?[])), ("time without time zone[]", typeof(TimeOnly?[])), ("interval[]", typeof(TimeSpan?[])),
+         ("timestamp without time zone[]", typeof(DateTime?[])), ("timestamp with time zone[]", typeof(DateTime?[])), ("timestamp with time zone[]", typeof(DateTimeOffset?[])),
+         ("smallint[]", typeof(List<byte>)), ("smallint[]", typeof(byte?[])), ("smallint[]", typeof(sbyte[])), ("smallint[]", typeof(sbyte?[])), ("integer[]", typeof(ushort[])), ("integer[]", typeof(ushort?[])), ("bigint[]", typeof(uint[])), ("bigint[]", typeof(uint?[])),
+         ("numeric(20,0)[]", typeof(ulong[])), ("numeric(20,0)[]", typeof(ulong?[])), ("character(1)[]", typeof(char[])), ("character(1)[]", typeof(char?[])), ("numeric[]", typeof(BigInteger[])), ("numeric[]", typeof(BigInteger?[])),
+         ("text[]", typeof(Uri[])), ("inet[]", typeof(IPAddress[])), ("bytea[]", typeof(byte[][])), ("tstzmultirange", typeof(NpgsqlRange<DateTimeOffset>[])),
+         ("priority[]", typeof(ValueGrid.Priority[])), ("integer[]", typeof(ValueGrid.Level[])), ("text[]", typeof(List<string>)), ("integer[]", typeof(List<int>))];
+
+    /// <summary>
+    /// Pairs Npgsql converts and the package refuses by default, since the column does not hold every value of the C# type (#715): 65536
+    /// is 0 in a <c>smallint</c>, and a condition on it is true of the rows that hold 0. They are here to show it, and are the pairs of the grid that are on no list.
+    /// </summary>
+    private static readonly (string Store, Type Clr)[] Cut =
+        [("smallint", typeof(int)), ("smallint", typeof(uint)), ("integer", typeof(long)), ("integer", typeof(decimal)), ("double precision", typeof(decimal)), ("real", typeof(decimal)), ("real", typeof(double)), ("bigint", typeof(double)), ("money", typeof(double)), ("money", typeof(float))];
+
+    public static bool IsCut(ValueGrid.Column column) => Cut.Contains((column.Store, column.Clr));
+
+    /// <summary>
+    /// The columns <see cref="TakenGrid" /> has no line for. The store types a C# type has by default that are none of Npgsql's
+    /// names, a <c>ulong</c>'s and a <c>char</c>'s; those with a precision; those Npgsql has a converter for that keeps every value,
+    /// where a model states the store type alone (#715), an <c>int</c> in a <c>bigint</c>; the arrays; and
+    /// two enum types, which a model names.
     /// </summary>
     private static readonly (string Store, Type Clr)[] OfTheirOwn =
         [("smallint", typeof(sbyte)), ("integer", typeof(ushort)), ("numeric(20,0)", typeof(ulong)), ("character(1)", typeof(char)),
-         ("timestamp(0) without time zone", typeof(DateTime)), ("time(0) without time zone", typeof(TimeOnly)), ("interval(0)", typeof(TimeSpan))];
+         ("timestamp(0) without time zone", typeof(DateTime)), ("time(0) without time zone", typeof(TimeOnly)), ("interval(0)", typeof(TimeSpan)),
+         ("timestamp(3) with time zone", typeof(DateTime)), ("timestamp(3) with time zone", typeof(DateTimeOffset)), ("time(3) with time zone", typeof(DateTimeOffset)), ("bit varying(6)", typeof(BitArray)),
+         .. NarrowerThanAnInt.Select(clr => ("integer", clr)),
+         .. NarrowerThanALong.Select(clr => ("bigint", clr)),
+         .. NarrowerThanALong.Append(typeof(long)).SelectMany(clr => new[] { ("numeric", clr), ("numeric(10,2)", clr) }),
+         // As many numbers as the column has, the upper half of them below zero there: each is one, and no order is taken.
+         ("smallint", typeof(ushort)), ("integer", typeof(uint)), ("bigint", typeof(ulong)),
+         ("double precision", typeof(float)),
+         ("smallint", typeof(bool)), ("integer", typeof(bool)), ("text", typeof(bool)), ("character varying(50)", typeof(bool)),
+         ("text", typeof(Guid)), ("character varying(50)", typeof(Guid)),
+         ("smallint[]", typeof(short[])), ("numeric[]", typeof(decimal[])), ("boolean[]", typeof(bool[])), ("real[]", typeof(float[])), ("double precision[]", typeof(double[])), ("character varying[]", typeof(string[])),
+         ("date[]", typeof(DateOnly[])), ("time without time zone[]", typeof(TimeOnly[])), ("interval[]", typeof(TimeSpan[])),
+         ("timestamp without time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTime[])), ("timestamp with time zone[]", typeof(DateTimeOffset[])),
+         ("priority", typeof(ValueGrid.Priority)), ("grade", typeof(ValueGrid.Grade)), .. ArraysByThemselves, .. Cut];
+
+    /// <summary>
+    /// Columns under another name of their type (#715), each of which the servers have to say the very same of as of the column under its own name:
+    /// an extension in a schema of its own, <c>pg_catalog</c>, and a name in quotes.
+    /// </summary>
+    private static readonly (string Store, string Own, Type Clr)[] UnderAnotherName =
+        [("ext.ltree", "ltree", typeof(string)), ("ext.ltree", "ltree", typeof(LTree)), ("public.citext", "citext", typeof(string)), ("pg_catalog.jsonb", "jsonb", typeof(string)), ("\"jsonb\"", "jsonb", typeof(string)),
+         ("pg_catalog.interval", "interval", typeof(TimeSpan)), ("pg_catalog.money", "money", typeof(decimal)), ("pg_catalog.varchar(50)", "character varying(50)", typeof(string))];
+
+    /// <summary>The types of the grid's own making: a consumer's type of the same name is another.</summary>
+    public static bool IsOfItsOwn(ValueGrid.Column column) => column.Store is "mood" or "note" or "pair" || column.Clr.IsEnum || column.Clr.GetElementType() is { IsEnum: true };
 
     /// <summary>What Npgsql maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
     [
-        ("hstore", typeof(ImmutableDictionary<string, string>), "The mapping is the Dictionary's, with another class around the pairs."),
+        ("hstore", typeof(ImmutableDictionary<string, string>), "It hands out its pairs in another order in each process, so a condition with one would be another text at each build."),
         ("cidr", typeof(NpgsqlCidr), "Obsolete in Npgsql, for IPNetwork."),
         ("lo", null, "A name of an extension the server's own image does not bring, for an oid."),
         ("regtype", null, "The number of an entry of the catalog, as an oid is, and another for each database."),
@@ -79,23 +131,57 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     });
 
     public static readonly Lazy<IReadOnlyList<ValueGrid.Column>> Columns = new(() =>
+    {
+        var own = OfTheirOwnName();
+        return [.. own, .. UnderAnotherName.Select(other => own.Single(column => column.Store == other.Own && column.Clr == other.Clr).Named(other.Store))];
+    });
+
+    private static List<ValueGrid.Column> OfTheirOwnName() =>
         [.. TakenGrid.Types.SelectMany(type => (Mapped.Value.GetValueOrDefault(Unfaceted(type.Type)) ?? []).Prepend(type.Clr).Distinct()
                 .Where(clr => !LeftOut.Any(left => left.Store == Unfaceted(type.Type) && left.Clr == clr))
                 .Select(clr => (type.Type, clr)))
             .Concat(OfTheirOwn)
-            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))]);
+            .Select(pair => ValueGrid.Column.Of(pair.Item1, pair.Item2, [.. ValuesOf(pair.Item1, pair.Item2)]))];
+
+    // The names of the catalog, where it has another than PostgreSQL's own word for the type.
+    private static readonly Dictionary<string, string> InTheCatalog = new()
+    {
+        ["smallint"] = "int2", ["integer"] = "int4", ["bigint"] = "int8", ["real"] = "float4", ["double precision"] = "float8", ["boolean"] = "bool", ["character varying"] = "varchar", ["character"] = "bpchar",
+        ["bit varying"] = "varbit", ["time without time zone"] = "time", ["time with time zone"] = "timetz", ["timestamp without time zone"] = "timestamp", ["timestamp with time zone"] = "timestamptz",
+    };
+
+    /// <summary>
+    /// A column's store type by its other names (#715): the catalog's, that one in quotes, and with its schema, <c>pg_catalog</c> or, for a type an
+    /// extension brings, one of its own. None for a type of the grid's own making.
+    /// </summary>
+    public static IEnumerable<string> OtherNames(ValueGrid.Column column)
+    {
+        if (IsOfItsOwn(column)) yield break;
+
+        var isArray = column.Store.EndsWith("[]", StringComparison.Ordinal);
+        var name = Unfaceted(isArray ? column.Store[..^2] : column.Store).Replace("  ", " ", StringComparison.Ordinal);
+        var behind = Regex.Match(column.Store, @"\(.*\)").Value + (isArray ? "[]" : "");
+        if (InTheCatalog.TryGetValue(name, out var another)) yield return (name = another) + behind;
+
+        // In capitals it is the type to the server, and to a mapping that asks by the text of the name maybe not.
+        yield return name.ToUpperInvariant() + behind;
+
+        // Npgsql knows neither, so the one stands for the other.
+        if (column.Name.Length % 2 == 0) yield return $"\"{name}\"{behind}";
+        else yield return $"{(name is "citext" or "hstore" or "ltree" or "lquery" or "ltxtquery" or "cube" or "seg" ? "ext" : "pg_catalog")}.{name}{behind}";
+    }
 
     /// <summary>numeric for numeric(10,2).</summary>
     public static string Unfaceted(string store) => Regex.Replace(store, @"\(.*\)", "");
 
     // ── The values ──
 
-    private static IEnumerable<object> ValuesOf(string store, Type clr)
+    public static IEnumerable<object> ValuesOf(string store, Type clr)
     {
         if (clr == typeof(string)) return TextsOf(store);
         if (clr == typeof(DateTime))
-            return ValueGrid.ValuesOf(clr).Cast<DateTime>().Select(moment => (object)DateTime.SpecifyKind(moment, store is "timestamp with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified));
-        if (store is "time with time zone")
+            return ValueGrid.ValuesOf(clr).Cast<DateTime>().Select(moment => (object)DateTime.SpecifyKind(moment, store is "timestamp with time zone" or "timestamp(3) with time zone" ? DateTimeKind.Utc : DateTimeKind.Unspecified));
+        if (store is "time with time zone" or "time(3) with time zone")
             return [.. new[] { TimeSpan.Zero, new TimeSpan(2, 3, 4), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234567), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234560), new TimeSpan(2, 3, 4) + TimeSpan.FromTicks(1234570) }
                 .SelectMany(time => new[] { TimeSpan.Zero, TimeSpan.FromHours(2) }.Select(offset => (object)new DateTimeOffset(new DateTime(1, 1, 2) + time, offset))), new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero), new DateTimeOffset(1, 1, 2, 0, 3, 4, TimeSpan.Zero)];
         if (clr == typeof(decimal))
@@ -103,6 +189,8 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
             {
                 "money"         => new object[] { 92233720368547758.07m, -92233720368547758.08m, 92233720368547758.08m },
                 "numeric(10,2)" => [99999999.99m, -99999999.99m, 100000000m],
+                // A float has no 16777217, and saves the number beside it.
+                "real"          => [decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m, 16777217m],
                 _               => [decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m],
             }];
         if (clr == typeof(BigInteger)) return [BigInteger.Zero, new BigInteger(-5), BigInteger.Pow(10, 30)];
@@ -143,8 +231,22 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         }
 
         // A list of each: none, one and two.
-        if (clr.IsArray && clr != typeof(byte[]))
+        if (clr.IsGenericType && clr.GetGenericTypeDefinition() == typeof(List<>))
+            return ValuesOf(store, clr.GetGenericArguments()[0].MakeArrayType()).Select(array => Activator.CreateInstance(clr, array)!);
+        if (clr == typeof(Uri)) return [new Uri("https://a.example/"), new Uri("https://a.example/it's?b=\\"), new Uri("relative", UriKind.Relative)];
+        if (clr.IsArray && (clr != typeof(byte[]) || store is "smallint[]"))
         {
+            // One whose elements can be null has a null between the two.
+            if (Nullable.GetUnderlyingType(clr.GetElementType()!) is { } underlying)
+                return ValuesOf(store, underlying.MakeArrayType()).Cast<Array>().Select(array =>
+                {
+                    var some = array.Cast<object?>().ToList();
+                    if (some.Count == 2) some.Insert(1, null);
+                    var held = Array.CreateInstance(clr.GetElementType()!, some.Count);
+                    for (var i = 0; i < some.Count; i++) held.SetValue(some[i], i);
+                    return (object)held;
+                });
+
             var element = clr.GetElementType()!;
             var many = ValuesOf(store.EndsWith("[]", StringComparison.Ordinal) ? store[..^2] : store.Replace("multirange", "range", StringComparison.Ordinal), element).ToList();
             return new[] { many[..0], many[..1], [many[0], many[^1]] }.Select(some =>
@@ -155,6 +257,10 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
             });
         }
 
+        // The first number a narrower column has another for, 0.
+        if (store is "smallint" && clr == typeof(int)) return [.. ValueGrid.ValuesOf(clr), 65536];
+        if (store is "smallint" && clr == typeof(uint)) return [.. ValueGrid.ValuesOf(clr), 65536u];
+        if (store is "integer" && clr == typeof(long)) return [.. ValueGrid.ValuesOf(clr), 4294967296L];
         return ValueGrid.ValuesOf(clr);
     }
 
@@ -188,16 +294,16 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     public IReadOnlyList<string> KeysOf => ["index"];
     public IReadOnlyList<Type> Strings => [typeof(PgStrings), typeof(KeyTarget).Assembly.GetType("CodoMetis.EFCore.SchemaKit.Infrastructure.Internal.SchemaKitStrings", throwOnError: true)!];
 
-    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, string kind, string name)
+    public Action<EntityTypeBuilder> Declare(ValueGrid.Column column, ValueGrid.Cell cell, LambdaExpression lambda, string kind, string name)
     {
         IPostgresObject declared;
         if (cell.IsKey)
         {
-            declared = new PgIndex.BTree([new BTreeKey(KeyTarget.Of(cell.Declared, PgSchema.Spelling))]) { Name = name };
+            declared = new PgIndex.BTree([new BTreeKey(KeyTarget.Of(lambda, PgSchema.Spelling))]) { Name = name };
         }
         else
         {
-            var where = column.Where(cell, new Factory());
+            var where = column.Where(lambda, new Factory());
             declared = kind switch
             {
                 "index"     => new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Where = where, Name = name },
@@ -223,7 +329,12 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
         return row;
     }
 
-    public DbContext Context(Action<ModelBuilder> build) => Of(build, null);
+    /// <summary>The same with the types of the NodaTime plugin, for what is on no list (#715).</summary>
+    public static PgValueGrid WithNodaTime { get; } = new() { _withNodaTime = true };
+
+    private bool _withNodaTime;
+
+    public DbContext Context(Action<ModelBuilder> build) => Of(build, null, _withNodaTime);
 
     public string? NameIn(string statement) => Regex.Match(statement, @"(?:INDEX|CONSTRAINT|TRIGGER) (o\d+) ") is { Success: true } match ? match.Groups[1].Value : null;
 
@@ -247,18 +358,34 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     }
 
     /// <summary>A context wired as a consumer wires one, on the connection where there is one.</summary>
-    public static DbContext Of(Action<ModelBuilder> build, DbConnection? connection)
+    public static DbContext Of(Action<ModelBuilder> build, DbConnection? connection, bool withNodaTime = false)
     {
         var options = new DbContextOptionsBuilder<Rows>()
             .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning))
             .ReplaceService<IModelCacheKeyFactory, PerContext>();
-        options = connection is null ? options.UseNpgsql("Host=nowhere", o => o.UseSchemaKit()) : options.UseNpgsql(connection, o => o.UseSchemaKit());
+        options = connection is null ? options.UseNpgsql("Host=nowhere", Wired) : options.UseNpgsql(connection, Wired);
         return new Rows(options.Options, build);
+
+        void Wired(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder o)
+        {
+            if (withNodaTime) o.UseNodaTime();
+            o.MapEnum<ValueGrid.Priority>("priority").MapEnum<ValueGrid.Grade>("grade").UseSchemaKit();
+        }
     }
 
     private sealed class Rows(DbContextOptions<Rows> options, Action<ModelBuilder> build) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder) => build(modelBuilder);
+    }
+
+    /// <summary>The driver has to know an enum type as well, to read and to write its values.</summary>
+    public static NpgsqlDataSource WithEnums(string connectionString, bool withNodaTime = false)
+    {
+        var source = new NpgsqlDataSourceBuilder(connectionString);
+        if (withNodaTime) source.UseNodaTime();
+        source.MapEnum<ValueGrid.Priority>("priority");
+        source.MapEnum<ValueGrid.Grade>("grade");
+        return source.Build();
     }
 
     /// <summary>Each context has a model of its own.</summary>

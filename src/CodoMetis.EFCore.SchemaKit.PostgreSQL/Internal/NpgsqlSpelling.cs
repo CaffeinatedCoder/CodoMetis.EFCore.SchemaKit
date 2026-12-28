@@ -478,7 +478,8 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     private static readonly string[] HasItsOwnToCSharp = ["bytea", "jsonb", "bit", "bit varying", "tsvector", "tsquery", "hstore", "vector", "halfvec"];
 
     // A string member of a document stated json is read as a jsonb, with its quotes: "w" for w (#693). One stated JSONB is
-    // read as a text that is cast to one.
+    // read as a text that is cast to one. By another name, "jsonb" or pg_catalog.jsonb, it is a plain text: how a member is read
+    // goes by the name the provider knows the type by.
     private static bool IsReadAsJson(SpelledOperand operand)
         => IsAStringToCSharp(operand) && (NpgsqlSchemaDialect.IsReadAsJson(operand.MemberStoreType) || string.Equals(operand.MemberStoreType, "jsonb", StringComparison.OrdinalIgnoreCase));
 

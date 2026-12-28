@@ -72,6 +72,21 @@ Where no lambda says what you need, write the SQL into the lambda:
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#sql-you-write-yourself)
 says what to know about it.
 
+A condition means what C# says about your lambda, for the column types we checked with their C# types on
+PostgreSQL 16 and 18. For any other pair your model fails to build when you put a value beside the
+column: a domain, a type of NodaTime or PostGIS, an array of JSON, or a `double` with
+`HasColumnType("real")`. Put `Sql.Unchecked(…)` around
+that part, `where: x => Sql.Unchecked(x.Zone == "north") && x.Open`. It then means what the same lambda
+means in an EF Core query on your database. The
+[README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)
+says more.
+
+A column type is known by its bare name: `ext.ltree` and `"ltree"` are `ltree`. So a type of your own that has
+the name of a built-in type or an extension's, in a schema of its own, is read as that type.
+
+An enum mapped with `MapEnum` works by `==` and `!=`. By `<` or `>` your model fails to build, since PostgreSQL
+has an order of its own for it. Put the comparison into `Sql.Unchecked(…)` if that order is the one you want.
+
 For a few values PostgreSQL answers otherwise than C#: `Trim()` removes four characters and not every
 white space, and `NaN` is above every number. The
 [page on such values](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/where-the-database-answers-otherwise.md#on-postgresql)

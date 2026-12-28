@@ -413,12 +413,12 @@ public sealed class ConcatenationStoreTypeLiveTests
         Expression<Func<Paper, string>>[] keys = [.. Joined(vectors ? "[7]" : "1")];
 
         var asACondition = new JoinedKeys.WithoutTheCastOfTheQuery();
-        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(x => x.Id, name: $"ix_{i}").Map(index => index with { Keys = [new BTreeKey(KeyTarget.Of(key, asACondition))] }))]);
+        using var written = new PaperContext(storeType, pg => [.. keys.Select((key, i) => pg.BTree(x => x.Id, name: $"ix_{i}").Map(index => index with { Keys = [new BTreeKey(KeyTarget.Of(key.InMarker(), asACondition))] }))]);
         List<string> wrong = [];
         var refusals = 0;
 
         // Loud, and as before: a number in front of an ltree, and what a type by another name gets no cast for (#673).
-        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "pg_catalog.jsonb" or "vector" or "public.halfvec(2)" => ["42883", "22P02"], _ => [] };
+        string[] rejectedAsBefore = storeType switch { "ltree" or "public.ltree" => ["42883"], "vector" or "public.halfvec(2)" => ["42883", "22P02"], _ => [] };
 
         for (var i = 0; i < keys.Length; i++)
         {
@@ -443,8 +443,8 @@ public sealed class ConcatenationStoreTypeLiveTests
     }
 
     /// <summary>
-    /// A record: a domain over such a type is joined as the type is, and its store type does not say what it is over, so the
-    /// condition is taken. It goes when the model can say so.
+    /// A record: a domain over such a type is joined as the type is, and its store type does not say what it is over. The condition is refused for a type nobody
+    /// has measured (#715), and inside <c>Sql.Unchecked</c>, where these are, it is taken. It goes when the model can say so.
     /// </summary>
     [TestMethod]
     public void A_domain_over_such_a_type_is_joined_as_the_type_is_and_no_model_says_so()
