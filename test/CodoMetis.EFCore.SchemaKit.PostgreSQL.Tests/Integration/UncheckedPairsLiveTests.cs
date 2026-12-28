@@ -46,6 +46,12 @@ public sealed class UncheckedPairsLiveTests
         // A converter the provider chose for the store type, which cuts, and an integer whose text is an amount's.
         .. Grid<int>("money", "smallint", "real"), .. Grid<long>("money", "integer", "smallint", "real"), .. Grid<double>("real", "bigint", "money"), .. Grid<decimal>("real", "double precision", "integer"),
 
+        // The same columns by a converter of EF Core's, and one the column has more room than (#766). And an enum with a value the column cuts.
+        By<int, short>("smallint"), By<int, ushort>("integer"), By<int, float>("real"), By<long, int>("integer"), By<long, uint>("bigint"), By<short, byte>("smallint"),
+        By<double, float>("real"), By<double, decimal>("numeric"), By<double, long>("bigint"), By<float, decimal>("numeric"),
+        By<decimal, double>("double precision"), By<decimal, float>("real"), By<decimal, int>("integer"), By<decimal, ulong>("numeric(20,0)"),
+        .. Grid<ValueGrid.Reach>("smallint"),
+
         // A domain and a composite type, an enum as a text, a type by another name, and arrays with facets.
         .. Grid<string>("note", "mood", "pair", "refcursor"), .. Grid<TimeSpan>("lasting", "opening"), .. Grid<decimal>("cash"), .. Grid<double>("weight"),
         // Types the provider maps in another way under this name: the literal is of the C# type's own store type.
@@ -60,6 +66,8 @@ public sealed class UncheckedPairsLiveTests
     private static ValueGrid.Column Of<T>(string store, IReadOnlyList<T> values) where T : notnull => ValueGrid.Column.Of(store, typeof(T), [.. values.Select(value => (object)value)]);
 
     private static IEnumerable<ValueGrid.Column> Grid<T>(params string[] stores) => stores.Select(store => ValueGrid.Column.Of(store, typeof(T), [.. PgValueGrid.ValuesOf(Unqualified(store), typeof(T))]));
+
+    private static ValueGrid.Column By<T, TStated>(string store) => ValueGrid.Column.Of(store, typeof(T), [.. PgValueGrid.ValuesOf(store, typeof(T))], through: typeof(TStated));
 
     private static string Unqualified(string store) => store.Replace("pg_catalog.", "", StringComparison.Ordinal).Replace("public.", "", StringComparison.Ordinal).Trim('"') is var name && name is "lasting" or "opening" ? "interval" : name;
 

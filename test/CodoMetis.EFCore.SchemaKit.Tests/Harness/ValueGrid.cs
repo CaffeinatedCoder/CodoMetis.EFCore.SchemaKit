@@ -77,8 +77,11 @@ internal static class ValueGrid
     }
 
     /// <summary>A column: a store type and the C# type of its property, with the values beside it.</summary>
-    public abstract class Column(string store, Type clr, IReadOnlyList<object> values, string? twin)
+    public abstract class Column(string store, Type clr, IReadOnlyList<object> values, string? twin, Type? through)
     {
+        /// <summary>The type of a <c>HasConversion&lt;T&gt;()</c> on the property, where the model comes to the column by one (#766).</summary>
+        public Type? Through { get; } = through;
+
         public string Store { get; } = store;
 
         /// <summary>The column this one is under another name of its store type, <c>ltree</c> for <c>ext.ltree</c>: what is said of the one has to be said of the other (#715).</summary>
@@ -89,7 +92,7 @@ internal static class ValueGrid
         /// <summary>The values, numbered from one. A row holds each that the column takes, under its number.</summary>
         public IReadOnlyList<object> Values { get; } = values;
 
-        public string Name => $"{Store} {Short(Clr)}";
+        public string Name => $"{Store} {Short(Clr)}{(Through is null ? "" : $" by {Short(Through)}")}";
 
         public abstract IReadOnlyList<Cell> Cells { get; }
 
@@ -128,9 +131,9 @@ internal static class ValueGrid
         /// <summary>The column under another name of its store type.</summary>
         public Column Named(string store) => Of(store, Clr, Values, Name);
 
-        public static Column Of(string store, Type clr, IReadOnlyList<object> values, string? twin = null)
+        public static Column Of(string store, Type clr, IReadOnlyList<object> values, string? twin = null, Type? through = null)
             => (Column)Activator.CreateInstance(
-                typeof(Column<,>).MakeGenericType(clr.IsValueType ? typeof(Nullable<>).MakeGenericType(clr) : clr, clr), store, clr, values, twin)!;
+                typeof(Column<,>).MakeGenericType(clr.IsValueType ? typeof(Nullable<>).MakeGenericType(clr) : clr, clr), store, clr, values, twin, through)!;
     }
 
     public interface IFactory
@@ -138,7 +141,7 @@ internal static class ValueGrid
         Predicate Where<TRow>(Expression<Func<TRow, bool>> condition) where TRow : class;
     }
 
-    private sealed class Column<T, TValue>(string store, Type clr, IReadOnlyList<object> values, string? twin) : Column(store, clr, values, twin)
+    private sealed class Column<T, TValue>(string store, Type clr, IReadOnlyList<object> values, string? twin, Type? through) : Column(store, clr, values, twin, through)
         where TValue : notnull
     {
         private readonly Lazy<IReadOnlyList<Cell>> _cells = new(() => [.. Invariant(() => Places(values).ToList())]);
@@ -152,6 +155,9 @@ internal static class ValueGrid
             row.Property(x => x.C).HasColumnType(Store).IsRequired(false);
             row.Property(x => x.P).HasColumnType(Store).IsRequired(false);
             row.Property(x => x.N).HasColumnType(Store).IsRequired();
+            if (Through is not null)
+                foreach (var stated in new[] { nameof(ValueRow<,>.C), nameof(ValueRow<,>.P), nameof(ValueRow<,>.N) })
+                    row.Property(stated).HasConversion(Through);
             row.Property(x => x.M).HasColumnType(Store).HasConversion(v => v!.Value, v => new HeldValue<TValue>(v));
             return row;
         }
@@ -426,6 +432,9 @@ internal static class ValueGrid
 
     /// <summary>One whose names are in the order of its values.</summary>
     public enum Grade { Best, Middle, Worst }
+
+    /// <summary>One with a value a <c>smallint</c> has no room for (#766).</summary>
+    public enum Reach { None, Near, Far = 65536 }
 
     /// <summary>One no context maps to a type of the database's: its number is stored.</summary>
     public enum Level { None, Some = 5, Below = -1 }

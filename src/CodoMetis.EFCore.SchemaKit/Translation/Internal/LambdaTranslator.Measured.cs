@@ -26,9 +26,15 @@ internal static partial class LambdaTranslator
     {
         foreach (var (column, path) in OutsideTheMarker(operands, root))
         {
-            if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type
-                && !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType)))
-                throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, root.Spelling.Provider));
+            if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type && root.Facts.CutOnTheWay(path) is var cut
+                && (cut is not null || !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType))))
+                throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(
+                    node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, cut ?? (root.Facts.StatesAConverter(path) ? type : null), root.Spelling.Provider));
+
+            // A member of a JSON document has no column, and is not under this rule (#726).
+            if (node is BinaryExpression comparison && ValueComparison(comparison, root) is var (_, compared, value) && compared == path
+                && root.Facts.StoreType(path) is { } cuts && root.Facts.ReadBackAsAnother(path, value) is { } back)
+                throw new NotSupportedException(SchemaKitStrings.EnumReadBackAsAnother(node, root.Facts.EntityType, path, cuts, back));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)

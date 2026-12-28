@@ -24,10 +24,18 @@ public sealed class UncheckedPairsLiveTests
     [
         .. Grid<int>("tinyint", "smallint", "money", "smallmoney", "real"), .. Grid<long>("tinyint", "smallint", "int", "money"), .. Grid<double>("real", "money", "decimal(18,2)", "bigint"), .. Grid<float>("money", "decimal(18,2)"),
         .. Grid<decimal>("real", "float", "int", "bigint"), .. Grid<Guid>("binary(16)"), .. Grid<TimeSpan>("bigint"), .. Grid<DateTime>("nvarchar(50)"),
+        // The same columns by a converter of EF Core's, and one the column has more room than (#766). And an enum with a value the column cuts.
+        By<int, short>("smallint"), By<int, byte>("tinyint"), By<int, ushort>("int"), By<int, float>("real"), By<long, int>("int"), By<long, uint>("bigint"),
+        By<double, float>("real"), By<double, decimal>("decimal(18,2)"), By<double, long>("bigint"), By<float, decimal>("decimal(18,2)"),
+        By<decimal, double>("float"), By<decimal, float>("real"), By<decimal, int>("int"), By<decimal, ulong>("decimal(20,0)"),
+        .. Grid<ValueGrid.Reach>("smallint", "tinyint"),
+
         .. Grid<string>("dbo.Code", "[varchar](10)"), .. Grid<int>("dbo.Number"), .. Grid<double>("float(24)"),
     ];
 
     private static IEnumerable<ValueGrid.Column> Grid<T>(params string[] stores) => stores.Select(store => ValueGrid.Column.Of(store, typeof(T), [.. SqlServerValueGrid.ValuesOf(store, typeof(T))]));
+
+    private static ValueGrid.Column By<T, TStated>(string store) => ValueGrid.Column.Of(store, typeof(T), [.. SqlServerValueGrid.ValuesOf(store, typeof(T))], through: typeof(TStated));
 
     /// <summary>The differences there are, by the column and the place: each is a literal that is another value than the query's, and has its issue.</summary>
     private static readonly (string Cell, string Tracked)[] Known = [];

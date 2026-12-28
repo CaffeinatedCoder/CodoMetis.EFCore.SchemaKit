@@ -12,6 +12,9 @@ public enum Mood
 {
     Calm,
     Angry,
+
+    /// <summary>A value a <c>smallint</c> has no room for (#766).</summary>
+    Wild = 65536,
 }
 
 public readonly record struct Code(string Value)
@@ -421,7 +424,7 @@ public sealed class RefusalTableTests
         ("A lambda, refused where it is written or when its model is finalized: what is stored is SQL.",
         [
             "NoMappingForLiteral", "LiteralRefusedByMapping", "ReadThroughAnotherMember", "LambdaForAnotherType", "NeedsTheModel", "OrderOfConverted",
-            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnOperatorBesideAnotherType", "ColumnsNotCompared", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "PairNotMeasured", "OrderOfAnEnum", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
+            "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnOperatorBesideAnotherType", "ColumnsNotCompared", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "PairNotMeasured", "EnumReadBackAsAnother", "OrderOfAnEnum", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "CharacterComparedWithANumber", "CodeOfAChar", "TwoKindsUnderObject", "TextBesideAnotherType", "NumberMadeAnother", "NotFiniteBesideAnInteger",
             "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "MembersJoinedAsJson", "LiteralNotTranslated",

@@ -289,7 +289,7 @@ public sealed class FloatLiteralTests
                 using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
                 {
                     Scales(modelBuilder);
-                    modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: at < 2 ? condition.InMarker() : condition, name: "ix_scale")]);
+                    modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: at is < 6 or 10 or 11 ? condition.InMarker() : condition, name: "ix_scale")]);
                 });
                 var where = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Scale))!.FindDeclaration<PgIndex>("ix_scale")!.Where!.Template.ToString();
                 using var connection = new NpgsqlConnection(database.ConnectionString);
@@ -326,7 +326,7 @@ public sealed class FloatLiteralTests
     [DoNotParallelize]
     public void A_value_a_converter_rounds_finds_the_row_as_EF_Cores_query_does()
     {
-        Expression<Func<Scale, bool>> condition = x => x.Stated == 16777217;
+        Expression<Func<Scale, bool>> condition = x => Sql.Unchecked(x.Stated == 16777217), asked = x => x.Stated == 16777217;
         using var database = new LiveDatabase();
         using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
         {
@@ -338,8 +338,8 @@ public sealed class FloatLiteralTests
         context.SaveChanges();
         context.ChangeTracker.Clear();
 
-        Assert.AreEqual(1, context.Set<Scale>().Count(condition));
-        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(condition.Compile()));
+        Assert.AreEqual(1, context.Set<Scale>().Count(asked));
+        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(asked.Compile()));
         context.Add(new Scale { Id = 2, Stated = 16777217 });
         Assert.AreEqual("ux_scale", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
     }

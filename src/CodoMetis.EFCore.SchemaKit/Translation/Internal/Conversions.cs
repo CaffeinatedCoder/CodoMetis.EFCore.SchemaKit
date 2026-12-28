@@ -305,6 +305,36 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// Whether a conversion between two number types, a <c>char</c> among them, makes one value of two: 65536 is 0 to a <c>short</c>, 2.5 is
+    /// 2 to an <c>int</c>. One integer type to another that has as many bits does not, though the number is another one: the
+    /// <c>uint</c> 4294967295 is -1 to an <c>int</c> and comes back. False where one of the two is no number.
+    /// </summary>
+    internal static bool Cuts(Type from, Type to)
+    {
+        var (source, target) = (Bits(from), Bits(to));
+        if (source is null || target is null || from == to) return false;
+
+        return (source, target) switch
+        {
+            ( > 0, > 0) => target < source,
+            ( > 0, _)   => to != typeof(decimal) && !ExactWidenings.Contains((from == typeof(char) ? typeof(ushort) : from, to)),
+            (_, > 0)    => true,
+            _           => !(from == typeof(float) && to == typeof(double)),
+        };
+
+        // Of an integer; 0 for a number that is none, and null for what is no number.
+        static int? Bits(Type type) => type.IsEnum ? null : Type.GetTypeCode(type) switch
+        {
+            TypeCode.SByte or TypeCode.Byte                         => 8,
+            TypeCode.Int16 or TypeCode.UInt16 or TypeCode.Char      => 16,
+            TypeCode.Int32 or TypeCode.UInt32                       => 32,
+            TypeCode.Int64 or TypeCode.UInt64                       => 64,
+            TypeCode.Single or TypeCode.Double or TypeCode.Decimal  => 0,
+            _                                                       => null,
+        };
+    }
+
+    /// <summary>
     /// Whether a converter's expression is the member it stores, as it is: no conversion around
     /// it but to and from <c>Nullable&lt;T&gt;</c>, so that the column holds the member's own type
     /// and orders as the member does, whatever that type is (#294). A conversion to another type,
