@@ -2070,15 +2070,17 @@ what is still missing: `[SchemaFunction]`).
   (`A_spelling_is_asked_about_each_column_that_stands_beside_something`). The provider's spelling holds the list,
   `SqlSpelling.IsMeasured`, which says "taken" by default (`A_spelling_that_says_nothing_takes_every_column`). It is handed the
   type of what the column holds, `ModelFacts.StoredAs`: a stated converter's, an enum's and one the type has wherever it stands are
-  looked through, the first as far as nothing of EF Core's cuts behind it (below), and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
+  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
   `numeric(20,0)[]`, where a `decimal[]` is cut.
-- **A cut behind a converter is the same cut** (#766, the maintainer's go-ahead on 2026-12-28, `HasConversion<double>()` on a `decimal` among it). `Conversions.Cuts` says of two number types
-  whether one conversion makes one value of two, with EF Core's own converter as its judge. Asked is what goes into the last conversion EF Core or the provider makes: the
-  property's type under `HasConversion<T>()`, and what a converter somebody wrote makes of it, whose own arithmetic is its author's word, a cast included. A conversion that cuts is
-  refused whatever the column is: an `int` with `HasConversion<ushort>()` is in an `integer`, and a `short` with `HasConversion<byte>()` in a `smallint`, both of
-  which the list has (`CutTo`; `A_cut_behind_a_converter_is_refused_for_every_pair_of_number_types`). A spelling without a list takes it
-  (`A_spelling_that_says_nothing_takes_what_a_converter_cuts`). Of an
-  enum a value is asked and no pair, on every way to it (`ReadBackAsAnother`). A value object over what is no number is taken, a record.
+- **A value that does not come back through its property's converter is refused, and no pair of types for being one** (#766, decided by the maintainer on 2026-12-28 in place of
+  a refusal of the pair, `ModelFacts.CutOf`). With `HasConversion<short>()` 70000 is 4464, and the condition was true of the rows that hold that. Asked are EF Core's converters and the
+  provider's between two numbers, behind a value object too, and any cast of an enum to a number; both ways are the converter's own, and what the consumer's code throws on
+  the way back is the reason. What a converter somebody wrote makes of a number is its author's word, and a `char`, a moment and a `Guid` are no numbers. **A decimal in a column of
+  floats is asked by its digits:** .NET 11 reads 0.1m back from a `double` as 0.1000000000000000055511151231, where .NET 10 read 0.1, and by the conversion back 96 of 100 amounts of
+  money were refused. The database and EF Core's query find that row and C# does not, which is a point of the page. No spelling is asked, `Sql.Unchecked` lifts it, and older rules come
+  first: an order, a `??` and an expression over such a property are refused by #315, #338 and #549, so all that is left are `==` and `!=` with a value, and an order over an enum that is a
+  value object's member. `Every_value_is_refused_exactly_where_it_does_not_come_back` has every pair of number types with arithmetic as its judge, and `UncheckedPairsLiveTests` the rows:
+  what is taken is true of C#'s, but for the page's points and #749. The analyzer has no rule, since only the model knows a converter.
 - **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
   `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
   type of the base library, which reflection finds and nobody has written down: a list of six was `ArrayOf`'s own held to itself, and an
@@ -2107,7 +2109,7 @@ what is still missing: `[SchemaFunction]`).
   text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
   (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
-- **`Sql.Unchecked(…)` lifts that refusal, and the one of an order over an enum type (#720), and no other.** `UncheckedParts` takes it out of
+- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720) and the one of a value that does not come back (#766), and no other.** `UncheckedParts` takes it out of
   the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
   a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:

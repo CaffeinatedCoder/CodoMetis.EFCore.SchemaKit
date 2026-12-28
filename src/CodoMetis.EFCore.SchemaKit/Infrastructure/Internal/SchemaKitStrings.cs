@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
@@ -560,18 +562,20 @@ internal static class SchemaKitStrings
         = "Sql.Unchecked stands around a part of the lambda of a declaration whose column has a type nobody has measured, such as " +
           "x => Sql.Unchecked(x.Zone == home). It is read from the lambda and cannot be called.";
 
-    public static string PairNotMeasured(object node, string entityType, string path, string storeType, Type type, Type? converted, string provider)
-        => $"'{node}' on {entityType} puts something beside '{path}', which is stored as '{storeType}' and is {Article(TypeName(type))} {TypeName(type)} in C#" +
-           $"{(converted is null || converted == type ? "" : $", of which its converter makes {Article(TypeName(converted))} {TypeName(converted)}")}. SchemaKit's package for {provider} has not " +
+    public static string PairNotMeasured(object node, string entityType, string path, string storeType, Type type, string provider)
+        => $"'{node}' on {entityType} puts something beside '{path}', which is stored as '{storeType}' and is {Article(TypeName(type))} {TypeName(type)} in C#. SchemaKit's package for {provider} has not " +
            "measured whether the database makes of the two what C# does. Put Sql.Unchecked(…) around that part of the lambda: the declaration then means what the " +
            $"same lambda means in an EF Core query on the database. Or write that part as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
 
     private static string Article(string word) => !word.StartsWith("UInt", StringComparison.Ordinal) && !word.StartsWith("Uri", StringComparison.Ordinal) && word[0] is 'A' or 'E' or 'I' or 'O' or 'U' or 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
 
-    public static string EnumReadBackAsAnother(object node, string entityType, string path, string storeType, object back)
-        => $"'{node}' on {entityType} compares '{path}' with a value that its column, a '{storeType}', does not hold: a row saved with it is read back with {back}. " +
-           "Give the property a column that holds every value of the enum, with HasColumnType(…) or HasConversion<T>(). Or put Sql.Unchecked(…) around the comparison: the " +
-           "declaration then means what the same lambda means in an EF Core query on the database.";
+    public static string ValueDoesNotComeBack(object node, string entityType, string path, string storeType, TranslationFacts.Cut cut)
+        => $"'{node}' on {entityType} compares '{path}' with a value that does not come back from its column, a '{storeType}'. Its converter makes {Article(TypeName(cut.To))} {TypeName(cut.To)} of " +
+           $"{Invariant(cut.Held)}, and {(cut.Reason is null ? $"a row saved with it is read back with {Invariant(cut.Back) ?? "null"}" : $"reading that back fails: {cut.Reason.TrimEnd().TrimEnd('.')}")}. " +
+           "Store the property in a type that holds the value, with HasConversion<T>() or HasColumnType(…). Or put Sql.Unchecked(…) around the comparison: the declaration then means what the " +
+           "same lambda means in an EF Core query on the database.";
+
+    private static string? Invariant(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture);
 
     public static string OrderOfAnEnum(object node, string entityType, string path, string reason)
         => $"'{node}' on {entityType} orders by '{path}'. {reason} Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same " +

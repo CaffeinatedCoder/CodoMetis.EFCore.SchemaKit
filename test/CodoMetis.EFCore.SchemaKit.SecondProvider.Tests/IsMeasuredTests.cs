@@ -18,8 +18,6 @@ public sealed class IsMeasuredTests
 
     public enum Kind { Low, High = 7 }
 
-    public enum Reach { None, Near, Far = 65536 }
-
     public sealed class CrateDoc
     {
         public string Note { get; set; } = "";
@@ -41,7 +39,6 @@ public sealed class IsMeasuredTests
         /// <summary>In an <c>int</c>, by the converter EF Core has for it wherever it stands.</summary>
         public ushort Small { get; set; }
         public Price Price { get; set; }
-        public Reach Far { get; set; }
         public Kind Kind { get; set; }
         public Kind Named { get; set; }
 
@@ -87,26 +84,20 @@ public sealed class IsMeasuredTests
     }
 
     /// <summary>
-    /// A spelling without a list has measured nothing, and takes what a converter cuts and an enum's value the column does not hold, as it takes a column whose type cuts (#766).
-    /// One with a list has neither on it, whatever it says of the column's own pair.
+    /// What a converter of EF Core's does to a value is no word of a spelling's: one that says nothing of its columns has a value refused that does not come back (#766), and any other taken.
     /// </summary>
     [TestMethod]
-    public void A_spelling_that_says_nothing_takes_what_a_converter_cuts()
+    public void A_value_that_does_not_come_back_is_refused_whatever_the_spelling_says()
     {
         static void Cut(EntityTypeBuilder<Crate> crates)
         {
             Columns(crates);
             crates.Property(x => x.Id).HasConversion<ushort>().ValueGeneratedNever();
-            crates.Property(x => x.Far).HasColumnType("smallint");
         }
 
-        Assert.AreEqual("{Id} = 0", Bound.Where<Crate>(x => x.Id == 65536, Cut));
-        StringAssert.StartsWith(Bound.Where<Crate>(x => x.Far == Reach.Far, Cut), "{Far} = ");
-
-        var listed = new Measuring(column => column.Type == typeof(int) || column.Type == typeof(short));
-        foreach (var where in new Expression<Func<Crate, bool>>[] { x => x.Id == 5, x => x.Far == Reach.Far })
-            Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where(where, Cut, listed), where.ToString());
-        StringAssert.StartsWith(Bound.Where<Crate>(x => x.Far == Reach.Near, Cut, listed), "{Far} = ");
+        Assert.AreEqual("{Id} = 5", Bound.Where<Crate>(x => x.Id == 5, Cut));
+        Assert.AreEqual("{Id} = 0", Bound.Where<Crate>(x => Sql.Unchecked(x.Id == 65536), Cut));
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Crate>(x => x.Id == 65536, Cut)).Message, "makes a UInt16 of 65536, and a row saved with it is read back with 0.");
     }
 
     /// <summary>A spelling of another package that never heard of it takes every column, and writes what it wrote.</summary>

@@ -117,8 +117,8 @@ internal static class ValueGrid
         /// <summary>EF Core's query that orders the rows by a key, or null where it has none.</summary>
         public abstract string? QueryBy(Cell cell, DbContext context);
 
-        /// <summary>The numbers of the rows EF Core's own query returns for a condition, with its value as a constant, or why there is none.</summary>
-        public abstract (string? Rows, string? Refusal) Queried(Cell cell, DbContext context);
+        /// <summary>The numbers of the rows EF Core's own query returns for a condition, with its value as a constant or in a variable, or why there is none.</summary>
+        public abstract (string? Rows, string? Refusal) Queried(Cell cell, DbContext context, bool inAVariable = false);
 
         public abstract int IdOf(object row);
 
@@ -144,7 +144,7 @@ internal static class ValueGrid
     private sealed class Column<T, TValue>(string store, Type clr, IReadOnlyList<object> values, string? twin, Type? through) : Column(store, clr, values, twin, through)
         where TValue : notnull
     {
-        private readonly Lazy<IReadOnlyList<Cell>> _cells = new(() => [.. Invariant(() => Places(values).ToList())]);
+        private readonly Lazy<IReadOnlyList<Cell>> _cells = new(() => [.. Invariant(() => Places(values, through is not null).ToList())]);
 
         public override IReadOnlyList<Cell> Cells => _cells.Value;
 
@@ -223,11 +223,12 @@ internal static class ValueGrid
             }
         }
 
-        public override (string? Rows, string? Refusal) Queried(Cell cell, DbContext context)
+        public override (string? Rows, string? Refusal) Queried(Cell cell, DbContext context, bool inAVariable = false)
         {
             try
             {
-                return (string.Join(" ", context.Set<ValueRow<T, TValue>>().Where((Expression<Func<ValueRow<T, TValue>, bool>>)cell.Unmarked).OrderBy(x => x.Id).Select(x => x.Id).ToArray()), null);
+                var condition = (Expression<Func<ValueRow<T, TValue>, bool>>)(inAVariable ? new InAVariable().Visit(cell.Unmarked) : cell.Unmarked);
+                return (string.Join(" ", context.Set<ValueRow<T, TValue>>().Where(condition).OrderBy(x => x.Id).Select(x => x.Id).ToArray()), null);
             }
             catch (Exception refused)
             {
@@ -237,7 +238,7 @@ internal static class ValueGrid
 
         public override Predicate Where(LambdaExpression condition, IFactory factory) => factory.Where((Expression<Func<ValueRow<T, TValue>, bool>>)condition);
 
-        private static IEnumerable<Cell> Places(IReadOnlyList<object> values)
+        private static IEnumerable<Cell> Places(IReadOnlyList<object> values, bool isConverted)
         {
             var x = Expression.Parameter(typeof(ValueRow<T, TValue>), "x");
             var c = Expression.Property(x, nameof(ValueRow<,>.C));
@@ -252,6 +253,12 @@ internal static class ValueGrid
                 for (var i = 0; i < values.Count; i++)
                     if (Condition($"{place} {name}", i + 1, value => Compared(node, left, value)!, values[i]) is { } cell) yield return cell;
             }
+
+            // The value object by itself, whose converter makes the value and the provider's the column (#766).
+            if (isConverted)
+                foreach (var (name, node) in Comparisons.Where(comparison => comparison.Node is ExpressionType.Equal or ExpressionType.NotEqual))
+                    for (var i = 0; i < values.Count; i++)
+                        yield return Condition($"M {name}", i + 1, value => Expression.MakeBinary(node, Expression.Property(x, nameof(ValueRow<,>.M)), Expression.Constant(new HeldValue<TValue>((TValue)value))), values[i])!;
 
             for (var i = 0; i < values.Count; i++)
             {
@@ -368,6 +375,12 @@ internal static class ValueGrid
             Expression same = Expression.Call(((Func<object?, object?, bool>)Same).Method, Expression.Convert(node.Left, typeof(object)), Expression.Convert(node.Right, typeof(object)));
             return node.NodeType == ExpressionType.Equal ? same : Expression.Not(same);
         }
+    }
+
+    private sealed class InAVariable : ExpressionVisitor
+    {
+        protected override Expression VisitConstant(ConstantExpression node)
+            => Expression.Field(Expression.Constant(Activator.CreateInstance(typeof(System.Runtime.CompilerServices.StrongBox<>).MakeGenericType(node.Type), node.Value)), "Value");
     }
 
     /// <summary>Whether two values are one, by what they hold.</summary>
@@ -1011,6 +1024,60 @@ internal static class ValueGrid
 
         Assert.IsGreaterThan(columns.Count * 2, taken, "The premise: each column was asked at some place.");
         return string.Join("\n", wrong.Order(StringComparer.Ordinal).Take(60));
+    }
+
+    /// <summary>What the server, EF Core's query with the value as a constant and in a variable, and C# say of a condition: the numbers of the rows.</summary>
+    public sealed record Answered(Column Column, Cell Cell, string Kind, string Found, string? Queried, string? InAVariable, string Wanted)
+    {
+        public override string ToString()
+            => $"{Column.Name} | {Cell.Name} [{Kind}]: {Convert.ToString(Cell.Value > 0 ? Column.Values[Cell.Value - 1] : null, CultureInfo.InvariantCulture)}, true of {Shown(Found)}, "
+               + $"the query returns {(Queried is null ? "nothing it can run" : Shown(Queried))}, with a variable {(InAVariable is null ? "nothing it can run" : Shown(InAVariable))}, and C# says {Shown(Wanted)}";
+    }
+
+    /// <summary>
+    /// A value beside a column a converter makes narrower (#766), as a consumer declares it, without the marker. One that comes back from the column is taken and
+    /// true of C#'s rows. Any other is refused, and by its own message unless an older rule has it. The first list has what is wrong; the others what is refused where the
+    /// server and C# disagree, and where they do not, and what is taken where the two disagree and a page or an issue says it.
+    /// </summary>
+    public static (List<string> Wrong, List<string> RefusedAndWrong, List<string> RefusedAndRight, List<string> Said, int Taken) HoldComesBack(IProvider provider, IReadOnlyCollection<Answered> answers)
+    {
+        (List<string> Wrong, List<string> RefusedAndWrong, List<string> RefusedAndRight, List<string> Said) lists = ([], [], [], []);
+        var taken = 0;
+        foreach (var answered in answers)
+        {
+            string? refused = null;
+            try
+            {
+                using var context = provider.Context(modelBuilder => provider.Declare(answered.Column, answered.Cell, answered.Cell.Unmarked, answered.Kind, "o1")(provider.Configure(answered.Column, modelBuilder)));
+                _ = context.Model;
+            }
+            catch (Exception e) when (e is NotSupportedException or InvalidOperationException)
+            {
+                refused = NameOf(provider, e);
+            }
+
+            var isRight = answered.Found == answered.Wanted;
+            if (refused is null)
+            {
+                taken++;
+                if (!isRight) (WhoSays(answered) is not null ? lists.Said : lists.Wrong).Add($"taken{(WhoSays(answered) is { } where ? $", {where}" : "")}: {answered}");
+            }
+            else if (refused.Contains("SchemaKitStrings.ValueDoesNotComeBack", StringComparison.Ordinal))
+                (isRight ? lists.RefusedAndRight : lists.RefusedAndWrong).Add(answered.ToString());
+            else if (!refused.Contains("SchemaKitStrings.OrderOfConverted", StringComparison.Ordinal) && !refused.Contains("SchemaKitStrings.OrderOfAnEnum", StringComparison.Ordinal) && !refused.Contains("SchemaKitStrings.ConvertedInsideAnExpression", StringComparison.Ordinal))
+                lists.Wrong.Add($"{refused}: {answered}");
+        }
+
+        return (lists.Wrong, lists.RefusedAndWrong, lists.RefusedAndRight, lists.Said, taken);
+
+        // A decimal in a column of floats is read back with more digits since .NET 11, where the server and the query find its row; a NaN is equal to itself on
+        // PostgreSQL; and the literal of a double stored as a decimal has more digits than the column (#749). In each the query with the constant is true of the object's rows.
+        static string? WhoSays(Answered answered)
+            => answered.Found != answered.Queried                                                                                                             ? null
+             : answered.Column.Clr == typeof(decimal) && answered.Column.Through is { } to && (to == typeof(double) || to == typeof(float)) && answered.Found == answered.InAVariable ? "the page"
+             : answered.Column.Values[answered.Cell.Value - 1] is double.NaN or float.NaN                                                                    ? "the page"
+             : answered.Column.Clr != typeof(decimal) && answered.Column.Through == typeof(decimal)                                                             ? "#749"
+             :                                                                                                                                                  null;
     }
 
     /// <summary>

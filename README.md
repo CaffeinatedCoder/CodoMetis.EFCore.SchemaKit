@@ -353,8 +353,8 @@ For any other pair your model fails to build (`NotSupportedException`) when you 
 property beside the column. The message names the property and both types. A domain is such a column
 type, and so are the types of NodaTime, PostGIS and pgvector, and a few arrays, such as one of JSON or of
 points. So is a column type you state that does not hold what your property does: an `int` with
-`HasColumnType("smallint")` or `HasConversion<short>()`, where 65536 is stored as 0. Put `Sql.Unchecked(…)` around that
-part of the lambda to use it all the same:
+`HasColumnType("smallint")`, where 65536 is stored as 0. Put `Sql.Unchecked(…)` around that part of the lambda to use
+it all the same:
 
 ```csharp
 modelBuilder.Entity<Shipment>().Property(x => x.Zone).HasColumnType("zone_name");
@@ -374,14 +374,15 @@ Good to know:
   the lambda, `x.Open` above, keeps the meaning C# gives it.
 - **It changes nothing in your migrations.** The SQL is the same with it and without it, so adding it to
   a lambda you already have makes no migration.
-- **It is also for an enum in a column too small for one of its values.** With `HasColumnType("smallint")`
-  your enum works for every value the column holds. Your model fails to build for a comparison with one it
-  does not hold, such as 65536.
 - **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=`.
   PostgreSQL has an order of its own for such an enum, and inside `Sql.Unchecked` you take that order.
   [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)
   has the details.
-- **Everything else that is rejected stays rejected inside it,** such as a value your column cuts.
+- **It is also for a value your column does not give back.** With `HasConversion<short>()` on an `int`,
+  70000 is saved as 4464, and your model fails to build for `x.Rank == 70000`. The message names both
+  numbers. `x.Rank == 5` works without `Sql.Unchecked`. The same goes for an enum with a value that is too
+  large for its column. Store the property in a larger type if you need the value.
+- **Everything else that is rejected stays rejected inside it,** such as a time of day beside a `date` column.
 - **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
   `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is
   taken for that one, whatever schema it is in. The provider maps a few pairs otherwise under such a

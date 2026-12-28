@@ -73,6 +73,8 @@ public sealed class UncheckedPairsLiveTests
 
     private const string OwnTypes = "CREATE DOMAIN lasting AS interval; CREATE DOMAIN opening AS time; CREATE DOMAIN cash AS numeric(10,2); CREATE DOMAIN weight AS numeric;";
 
+    private static bool IsConverted(ValueGrid.Column column) => column.Through is not null || column.Clr == typeof(ValueGrid.Reach);
+
     /// <summary>The differences there are, by the column and the place: each is a literal that is another value than the query's, and has its issue.</summary>
     private static readonly (string Cell, string Tracked)[] Known =
     [
@@ -85,6 +87,7 @@ public sealed class UncheckedPairsLiveTests
     {
         ConcurrentQueue<ValueGrid.Column> columns = new(Columns);
         ConcurrentBag<string> differ = [];
+        ConcurrentBag<ValueGrid.Answered> converted = [];
         ConcurrentDictionary<string, string> asked = [];
         Task.WaitAll([.. Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(() => ValueGrid.Invariant(() =>
         {
@@ -95,7 +98,7 @@ public sealed class UncheckedPairsLiveTests
             connection.ReloadTypes();
             while (columns.TryDequeue(out var column))
             {
-                var (rows, compared, noQuery, rejected) = ValueGridLiveTests.Judge.AgainstTheQuery(connection, column, differ.Add);
+                var (rows, compared, noQuery, rejected) = ValueGridLiveTests.Judge.AgainstTheQuery(connection, column, differ.Add, IsConverted(column) ? converted.Add : null);
                 asked[column.Name] = $"{column.Name}: holds {rows}, {compared} compared, {noQuery} without a query, {rejected} rejected by the server";
             }
 
@@ -108,5 +111,14 @@ public sealed class UncheckedPairsLiveTests
         Assert.IsEmpty(unknown, string.Join("\n", unknown));
         var over = Known.Where(known => !differ.Any(line => line.StartsWith(known.Cell, StringComparison.Ordinal))).ToList();
         Assert.IsEmpty(over, $"Alike now, so they go: {string.Join("; ", over)}");
+
+        // Without the marker (#766): a value that comes back from its column is true of C#'s rows, and any other is refused.
+        var (wrong, refusedAndWrong, refusedAndRight, said, taken) = ValueGrid.Invariant(() => ValueGrid.HoldComesBack(PgValueGrid.WithNodaTime, converted));
+        TestContext.WriteLine($"{converted.Count} conditions over a column a converter makes narrower: {taken} taken, {refusedAndWrong.Count} refused that answer otherwise than C#, {refusedAndRight.Count} refused that answer as C# does, {said.Count} taken where a page or an issue says otherwise.");
+        foreach (var line in refusedAndWrong.Order(StringComparer.Ordinal)) TestContext.WriteLine($"refused, otherwise than C#: {line}");
+        foreach (var line in said.Order(StringComparer.Ordinal)) TestContext.WriteLine(line);
+        foreach (var line in refusedAndRight.Order(StringComparer.Ordinal)) TestContext.WriteLine($"refused, as C#: {line}");
+        Assert.IsEmpty(wrong, string.Join("\n", wrong.Order(StringComparer.Ordinal)));
+        Assert.IsTrue(taken > 50 && refusedAndWrong.Count > 20, $"The premise: {taken} taken and {refusedAndWrong.Count} refused.");
     }
 }

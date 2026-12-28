@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
@@ -69,6 +70,8 @@ public sealed class Scale
 [TestClass]
 public sealed class FloatLiteralTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     private static float Captured = 0.1f;
 
     internal sealed class Conditions : ITestModel
@@ -272,7 +275,7 @@ public sealed class FloatLiteralTests
             context.SaveChanges();
         }
 
-        var found = 0;
+        var (found, asked, refused) = (0, 0, 0);
         List<string> wrong = [];
         foreach (var value in values)
         {
@@ -284,13 +287,27 @@ public sealed class FloatLiteralTests
                 // Ten times 0.1f is 1 to a float, which is the next test's.
                 .. value == 0.1f ? Array.Empty<Expression<Func<Scale, bool>>>() : [x => x.Tens == value],
             ];
+            // By HasConversion<float>(), and by the provider behind a value object, a value that does not come back is refused (#766): what no float is, and for a decimal what no
+            // float has the digits of.
+            var isFloat = value == (float)value;
+            var hasDigits = decimal.Parse(((float)value).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) == amount;
             foreach (var (condition, at) in conditions.Select((condition, at) => (condition, at)))
             {
-                using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
+                DbContext Declared(Expression<Func<Scale, bool>> where) => Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
                 {
                     Scales(modelBuilder);
-                    modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: at is < 6 or 10 or 11 ? condition.InMarker() : condition, name: "ix_scale")]);
+                    modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: where, name: "ix_scale")]);
                 });
+
+                var isRefused = at is 2 or 3 && !isFloat || at is 4 or 5 or 10 or 11 && !hasDigits;
+                if (isRefused)
+                {
+                    StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => _ = Declared(condition).Model, $"{condition} for {value}").Message, "with a value that does not come back from its column, a 'real'");
+                    refused++;
+                }
+
+                asked++;
+                using var context = Declared(at < 2 || isRefused ? condition.InMarker() : condition);
                 var where = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Scale))!.FindDeclaration<PgIndex>("ix_scale")!.Where!.Template.ToString();
                 using var connection = new NpgsqlConnection(database.ConnectionString);
                 connection.Open();
@@ -303,6 +320,7 @@ public sealed class FloatLiteralTests
 
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
         Assert.IsGreaterThan(values.Length * 4, found, "The premise: rows are found.");
+        TestContext.WriteLine($"{refused} of {asked} conditions are refused without the marker.");
     }
 
     [TestMethod]
@@ -318,8 +336,9 @@ public sealed class FloatLiteralTests
     }
 
     /// <summary>
-    /// A record of the page (#761): a converter somebody wrote that rounds a value to one a <c>numeric</c> writes as briefly leaves nothing to tell the two
+    /// A record of the page (#761): a converter somebody wrote that rounds a value leaves nothing to tell the two
     /// apart by. 16777217 is saved as 16777216, and the condition and EF Core's query are true of the row where C# is not.
+    /// By <c>HasConversion&lt;float&gt;()</c> the same condition is refused (#766).
     /// </summary>
     [TestMethod]
     [TestCategory("Integration")]
@@ -327,22 +346,57 @@ public sealed class FloatLiteralTests
     public void A_value_a_converter_rounds_finds_the_row_as_EF_Cores_query_does()
     {
         Expression<Func<Scale, bool>> condition = x => x.Stated == 16777217;
-        using var database = new LiveDatabase();
-        using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
+        StringAssert.Contains(
+            Assert.ThrowsExactly<NotSupportedException>(() => _ = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()), Unique).Model).Message,
+            "Its converter makes a Single of 16777217, and a row saved with it is read back with 16777216.");
+
+        FindsItsRowAndCSharpDoesNot(condition, new Scale { Id = 1, Stated = 16777217 }, new Scale { Id = 2, Stated = 16777217 }, modelBuilder =>
+        {
+            Unique(modelBuilder);
+            modelBuilder.Entity<Scale>().Property(x => x.Stated).HasConversion(v => (float)v, v => v);
+        });
+
+        void Unique(ModelBuilder modelBuilder)
         {
             Scales(modelBuilder);
-            // One somebody wrote. HasConversion<float>() is refused beside a value (#766).
-            modelBuilder.Entity<Scale>().Property(x => x.Stated).HasConversion(v => (float)v, v => v);
+            modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.Unique(x => x.Tens, where: condition, name: "ux_scale")]);
+        }
+    }
+
+    /// <summary>
+    /// A record of the page (#766): a decimal by <c>HasConversion&lt;double&gt;()</c> is read back by .NET 11 with the digits the double has behind the ones that were saved, so 0.1 is
+    /// 0.1000000000000000055511151231. The condition and EF Core's query are true of the row, and C# is not. It is an everyday
+    /// mapping, and is taken.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void A_decimal_saved_as_a_double_finds_its_row_as_EF_Cores_query_does()
+    {
+        Expression<Func<Scale, bool>> condition = x => x.Amount == 0.1m;
+        var read = FindsItsRowAndCSharpDoesNot(condition, new Scale { Id = 1, Amount = 0.1m }, new Scale { Id = 2, Amount = 0.1m }, modelBuilder =>
+        {
+            Scales(modelBuilder);
+            modelBuilder.Entity<Scale>().Property(x => x.Amount).HasConversion<double>();
             modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.Unique(x => x.Tens, where: condition, name: "ux_scale")]);
         });
+        Assert.AreEqual(0.1000000000000000055511151231m, read.Amount);
+    }
+
+    private static Scale FindsItsRowAndCSharpDoesNot(Expression<Func<Scale, bool>> condition, Scale first, Scale second, Action<ModelBuilder> model)
+    {
+        using var database = new LiveDatabase();
+        using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), model);
         context.Database.EnsureCreated();
-        context.Add(new Scale { Id = 1, Stated = 16777217 });
+        context.Add(first);
         context.SaveChanges();
         context.ChangeTracker.Clear();
 
         Assert.AreEqual(1, context.Set<Scale>().Count(condition));
-        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(condition.Compile()));
-        context.Add(new Scale { Id = 2, Stated = 16777217 });
+        var read = context.Set<Scale>().AsNoTracking().Single();
+        Assert.IsFalse(condition.Compile()(read));
+        context.Add(second);
         Assert.AreEqual("ux_scale", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
+        return read;
     }
 }
