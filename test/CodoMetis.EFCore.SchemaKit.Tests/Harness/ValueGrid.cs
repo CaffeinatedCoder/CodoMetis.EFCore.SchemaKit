@@ -1071,12 +1071,12 @@ internal static class ValueGrid
         return (lists.Wrong, lists.RefusedAndWrong, lists.RefusedAndRight, lists.Said, taken);
 
         // A decimal in a column of floats is read back with more digits since .NET 11, where the server and the query find its row; a NaN is equal to itself on
-        // PostgreSQL; and the literal of a double stored as a decimal has more digits than the column (#749). In each the query with the constant is true of the object's rows.
+        // PostgreSQL; and the literal of a double stored as a decimal has more digits than the column (#749). Each is a point of the page, and in each the query with the constant is true of the object's rows.
         static string? WhoSays(Answered answered)
             => answered.Found != answered.Queried                                                                                                             ? null
              : answered.Column.Clr == typeof(decimal) && answered.Column.Through is { } to && (to == typeof(double) || to == typeof(float)) && answered.Found == answered.InAVariable ? "the page"
              : answered.Column.Values[answered.Cell.Value - 1] is double.NaN or float.NaN                                                                    ? "the page"
-             : answered.Column.Clr != typeof(decimal) && answered.Column.Through == typeof(decimal)                                                             ? "#749"
+             : answered.Column.Clr != typeof(decimal) && answered.Column.Through == typeof(decimal)                                                             ? "the page"
              :                                                                                                                                                  null;
     }
 
