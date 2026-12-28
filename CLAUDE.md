@@ -2107,15 +2107,17 @@ what is still missing: `[SchemaFunction]`).
   `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
   (`The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly`). A member read of what is inside is inside, `Sql.Unchecked(x.Tag).Value`. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
   key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
-- **A value that hands out its parts by hash codes .NET seeds in each process is refused beside a column, inside the marker too** (#771, `HashOrder`,
-  asked in `ModelFacts` where a mapping writes a value, so for every provider). The marker says what a pair of types means, and this is about what is stored: the
+- **A value whose parts are in the order of hash codes is refused beside a column unless that order is known to be the same in every process, inside the marker too** (#771,
+  `HashOrder`, asked in `ModelFacts` where a mapping writes a value, so for every provider). The marker says what a pair of types means, and this is about what is stored: the
   text was another at each build, `migrations add` dropped and created an index nobody changed, and `Migrate()` threw in four starts of six. It needs no marker to be met: an
-  `ImmutableHashSet<string>` beside an `ICollection<string>` is a measured pair on PostgreSQL, and a JSON text on SQL Server. Two types decide, the
-  collection's (`ImmutableHashSet`, `ImmutableDictionary`, `FrozenSet`) and its elements', and **what was measured to have one order stays taken**: numbers, dates, a `Guid` and an
-  enum, one part or none, a `FrozenSet<string>` under an ordinal comparer. No snapshot is asked, since it holds the text. One process has one seed, so
-  `HashOrderTests` stands comparers of its own in for the others: each answer has to be one text under every comparer, or the refusal. A set or a dictionary a later .NET
-  brings fails there until two processes were asked about it. **Not seen are a copy**, a `List` filled from such a set, **and what a stated converter writes**, which may order the
-  parts and is right then (#773).
+  `ImmutableHashSet<string>` beside an `ICollection<string>` is a measured pair on PostgreSQL, and a JSON text on SQL Server. Refused are `ImmutableHashSet`, `ImmutableDictionary`
+  and `FrozenSet`, what is nested in one (a builder, the `Keys` and `Values` of an `ImmutableDictionary`), a `ReadOnlySet` around one, and one that is an element written by a
+  mapping of its own (`ElementTypeMapping`). **Taken is what was measured to have one order**: numbers, dates, a `Guid` and an enum under the default comparer, one part or none, and a
+  `FrozenSet<string>` under an ordinal comparer without a null, of ASCII alone where it ignores case. A type's own hash code cannot be judged, so any other element is refused. Behind a
+  converter the model states, what that one made is asked, never what the provider makes of it: `HasConversion<string>()` states none, and SQL Server's JSON converter stands behind
+  the model's. No snapshot is asked, since it holds the text. One process has one seed, so `HashOrderTests` has comparers of its own stand in for the others, and
+  `What_is_taken_is_one_text_in_real_processes_and_what_is_refused_moves` starts the test assembly six times (`Program`): a new kind of value is a row in its list. **Not seen**
+  are a copy, a query over such a set, what a stated converter writes, which may order the parts and is right then, and a class or a dictionary in a `jsonb` inside the marker (#773).
 - **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
   packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
   (there is none); one that is C#'s is right, whatever the query's constant is.
