@@ -14,6 +14,10 @@ internal static class SqlServerFilterForms
 
     private static readonly string? NoTag = null;
 
+    private static readonly Slip Blank = new("");
+
+    private static readonly Label? NoLabel = null;
+
     /// <summary>A condition the package takes, the filter it writes, and what the form shows.</summary>
     public static readonly (Expression<Func<Ticket, bool>> Where, string Sql, string Shows)[] Taken =
     [
@@ -26,6 +30,10 @@ internal static class SqlServerFilterForms
         (x => x.Tag == null, "[Tag] IS NULL", "a null test"),
         (x => x.Tag != null, "[Tag] IS NOT NULL", "a null test"),
         (x => x.Tag == NoTag, "[Tag] IS NULL", "a captured null is a null test"),
+        (x => x.Tag == Blank, "[Tag] IS NULL", "a null an operator of a type makes of a value"),
+        (x => Blank == x.Tag, "[Tag] IS NULL", "the same with the value first: a null test has no side (#764)"),
+        (x => Blank != x.Tag, "[Tag] IS NOT NULL", "its negation"),
+        (x => x.Tag == NoLabel, "[Tag] = N'none'", "a text an operator of a type makes of a null"),
         (x => x.Tag!.Trim() == null, "[Tag] IS NULL", "a null test of something computed is a test of the column it is null through"),
         (x => x.Score.HasValue, "[Score] IS NOT NULL", "HasValue"),
         (x => !x.Score.HasValue, "[Score] IS NULL", "its negation"),
@@ -104,6 +112,7 @@ internal static class SqlServerFilterForms
         (x => x.Title == x.Tag, "compares two properties", 10735, "two columns"),
         (x => 5 < x.Rank, "has the value first", 10735, "a value on the left"),
         (x => "urgent" == x.Tag, "has the value first", 10735, "a value on the left"),
+        (x => NoLabel == x.Tag, "has the value first", 10735, "a text on the left that an operator of a type makes of a null (#764)"),
     ];
 
     /// <summary>

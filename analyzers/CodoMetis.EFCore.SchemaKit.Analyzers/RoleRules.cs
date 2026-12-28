@@ -81,7 +81,7 @@ internal static class RoleRules
         // A placeholder alone is the column (RawSql.Template); anything else by hand is SQL. SQL
         // that is no constant is read where the lambda is written, and not here.
         if (node is IInvocationOperation call && Operations.IsRaw(call))
-            return call.Arguments.FirstOrDefault()?.Value.ConstantValue is { HasValue: true, Value: string sql }
+            return call.Arguments.FirstOrDefault()?.Value is { } text && Folding.IsDecided(text, out var said) && said is string sql
                 ? IsPlaceholder(sql) ? Verdict.Yes : Verdict.No
                 : Verdict.NotDecided;
 
@@ -202,10 +202,11 @@ internal static class RoleRules
             if (HoldsRaw(node))
                 return Side.ByHand;
 
-            // The package evaluates the value where the lambda is written and passes a null over.
-            // Only a value the code says is none is one here.
+            // The package evaluates the value where the lambda is written and passes a null over: what the
+            // lambda compares with, so what an operator of the consumer's own makes and not what it was
+            // handed (#764). Only a value the code says is none is one here.
             if (!Operations.Reads(node, entity))
-                return IsANull(node) ? Side.NullValue : Side.Value;
+                return ValueRules.Of(node).CanBeNull ? Side.NullValue : Side.Value;
 
             for (var current = node; ;)
             {
@@ -221,21 +222,6 @@ internal static class RoleRules
 
                 current = target;
             }
-        }
-
-        // The package's IsNull asks the value under the conversions, before an operator of the consumer's own has
-        // made another of it (#743, #764). A null that C# throws for on the way out is no value.
-        private static bool IsANull(IOperation node)
-        {
-            node = Operations.AsCompiled(node);
-            if (node.ConstantValue.HasValue || node is not IConversionOperation { IsTryCast: false, Type: { } to } conversion)
-                return ValueRules.Of(node).CanBeNull;
-
-            var isAsked = conversion.Conversion is { IsUserDefined: true, MethodSymbol: { } made } && !ValueRules.IsLifted(made, conversion.Operand.Type);
-            if (!isAsked && to.IsValueType && !TypeRules.IsNullable(to) && ValueRules.Of(conversion.Operand).CanBeNull)
-                return false;
-
-            return IsANull(conversion.Operand);
         }
 
         private static bool HoldsRaw(IOperation node)

@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Operations;
@@ -27,10 +25,22 @@ internal static class ValueRules
     /// <summary>The type of the object a value is, without its <c>Nullable&lt;T&gt;</c>, where the code says it, and whether the value can be null.</summary>
     public static (ITypeSymbol? Type, bool CanBeNull) Of(IOperation value)
     {
-        value = Operations.Marked(value);
-        if (value.ConstantValue is { HasValue: true, Value: var constant })
-            return constant is null ? (null, true) : (OfType(value.Type).Type, false);
+        value = Chosen(value);
+        return Folding.Fold(value) is { } constant ? (constant.Type, constant.Value is null) : Written(value);
+    }
 
+    // The value, or the side of a ?: whose condition the code decides, which the compiler takes out where it calls
+    // the condition a constant, and does not with the marker in it.
+    private static IOperation Chosen(IOperation value)
+    {
+        while ((value = Operations.AsCompiled(value)) is IConditionalOperation { WhenFalse: { } otherwise } choice && Folding.IsDecided(choice.Condition, out var chosen))
+            value = chosen is true ? choice.WhenTrue : otherwise;
+
+        return value;
+    }
+
+    private static (ITypeSymbol? Type, bool CanBeNull) Written(IOperation value)
+    {
         switch (value)
         {
             // An interpolated string is a text, or the FormattableString C# makes where one is asked for.
@@ -68,7 +78,7 @@ internal static class ValueRules
             case ICoalesceOperation { ValueConversion: { IsUserDefined: true, MethodSymbol: { } made }, Value.Type: { } from } coalesce:
                 return (OfType(value.Type).Type, MakesANull(made, coalesce.Value, TypeRules.Underlying(from), false) || (Of(coalesce.Value).CanBeNull && Of(coalesce.WhenNull).CanBeNull));
             case ICoalesceOperation coalesce:
-                return Of(coalesce.Value) is { CanBeNull: false } decided ? decided : (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
+                return Of(coalesce.Value) is { CanBeNull: false } decided ? (OfAValueType(value.Type) ?? decided.Type, false) : (Either(value, coalesce.Value, coalesce.WhenNull), Of(coalesce.WhenNull).CanBeNull);
             case IConditionalOperation { WhenFalse: { } otherwise } choice:
                 return (Either(value, choice.WhenTrue, otherwise), Of(choice.WhenTrue).CanBeNull || Of(otherwise).CanBeNull);
 
@@ -78,14 +88,17 @@ internal static class ValueRules
     }
 
     /// <summary>What <see cref="Of" /> says of each value one can be, and of any other value the one.</summary>
-    public static IEnumerable<(ITypeSymbol? Type, bool CanBeNull)> Choices(IOperation value) => (value = Operations.Marked(value)) switch
+    public static IEnumerable<(ITypeSymbol? Type, bool CanBeNull)> Choices(IOperation value) => (value = Chosen(value)) switch
     {
-        { ConstantValue.HasValue: true } => [Of(value)],
-        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Operations.Marked(box.Operand) is IConditionalOperation or ICoalesceOperation or IConversionOperation => Choices(box.Operand),
+        _ when Folding.IsDecided(value, out _) => [Of(value)],
+        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Chosen(box.Operand) is IConditionalOperation or ICoalesceOperation or IConversionOperation => Choices(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Choices(choice.WhenTrue).Concat(Choices(otherwise)),
 
         // An operator on the left side makes one type of both.
         ICoalesceOperation { ValueConversion.IsUserDefined: true } => [Of(value)],
+
+        // Both sides are made the type of the whole where that is a value type: v ?? 0.1 is a double, whichever it is (#772).
+        ICoalesceOperation coalesce when OfAValueType(coalesce.Type) is not null => [Of(value)],
 
         // The left side of a ?? is what it is where it is no null, and the whole where it cannot be one.
         ICoalesceOperation coalesce when Of(coalesce.Value).CanBeNull => Choices(coalesce.Value).Select(left => (left.Type, false)).Concat(Choices(coalesce.WhenNull)),
@@ -94,12 +107,12 @@ internal static class ValueRules
     };
 
     /// <summary>The constants a value can be: of both sides of a <c>?:</c>, in a box, and of any other value the one it is; null for one that is none.</summary>
-    public static IEnumerable<object?> Constants(IOperation value) => (value = Operations.Marked(value)) switch
+    public static IEnumerable<object?> Constants(IOperation value) => (value = Chosen(value)) switch
     {
-        { ConstantValue.HasValue: true } => [Constant(value)],
-        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Operations.Marked(box.Operand) is IConditionalOperation or IConversionOperation => Constants(box.Operand),
+        _ when Folding.IsDecided(value, out var constant) => [constant],
+        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Chosen(box.Operand) is IConditionalOperation or IConversionOperation => Constants(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Constants(choice.WhenTrue).Concat(Constants(otherwise)),
-        _ => [Constant(value)],
+        _ => [null],
     };
 
     // Whether an operator can hand out a null, by its signature. It promises a value where its return type
@@ -118,16 +131,17 @@ internal static class ValueRules
 
         var said = made.GetReturnTypeAttributes().Select(attribute => attribute.AttributeClass)
             .Where(attribute => attribute?.ContainingNamespace?.ToDisplayString() == "System.Diagnostics.CodeAnalysis").Select(attribute => attribute!.Name).ToList();
-        if (!canBeNull && said.Contains("NotNullIfNotNullAttribute"))
-            return false;
+        // Said on a type that promises a value too, it says what the operator does with a null all the same.
+        if (said.Contains("NotNullIfNotNullAttribute"))
+            return canBeNull;
 
         var isAValue = said.Contains("NotNullAttribute")
                        || (made.ReturnType.IsReferenceType && made.ReturnNullableAnnotation == NullableAnnotation.NotAnnotated && !said.Contains("MaybeNullAttribute"));
         return !isAValue || (canBeNull && made.Parameters[0].NullableAnnotation != NullableAnnotation.Annotated);
     }
 
-    /// <summary>Whether C# lifts an operator over the <c>Nullable&lt;T&gt;</c> it is handed: a null stays one, and the operator is not asked.</summary>
-    public static bool IsLifted(IMethodSymbol made, ITypeSymbol? from)
+    // Whether C# lifts an operator over the Nullable<T> it is handed: a null stays one, and the operator is not asked.
+    private static bool IsLifted(IMethodSymbol made, ITypeSymbol? from)
         => TypeRules.IsNullable(from) && made.Parameters[0].Type is { IsValueType: true } taken && !TypeRules.IsNullable(taken);
 
     /// <summary>Whether an operator of the consumer's own makes the value or a part of it: it may hand out a type derived from the one it says.</summary>
@@ -141,78 +155,19 @@ internal static class ValueRules
                : IsDecidedNull(other) || SymbolEqualityComparer.Default.Equals(Of(one).Type, Of(other).Type) ? Of(one).Type
                : null);
 
-    // Whether an as is no question: to object, an interface or a class what is cast already is.
+    /// <summary>Whether an <c>as</c> is no question: to object, an interface or a class what is cast already is, and to its own <c>Nullable&lt;T&gt;</c>.</summary>
     private static bool IsAlwaysTaken(IConversionOperation cast)
         => cast is { Operand: { Type: { } from } operand, Type: { } to, SemanticModel.Compilation: { } compilation }
-           && (TypeRules.IsA(from, to, compilation) || (Of(operand).Type is { } held && TypeRules.IsA(held, to, compilation)));
+           && (TypeRules.IsA(from, to, compilation) || (Of(operand).Type is { } held && (TypeRules.IsA(held, to, compilation) || SymbolEqualityComparer.Default.Equals(held, TypeRules.Underlying(to)))));
 
     /// <summary>The null literal, a constant that is null, and <c>default</c> of a reference type or of a <c>Nullable&lt;T&gt;</c>, under the conversions around them.</summary>
     /// <remarks>What an operator of the consumer's own makes of a null is its own to say (#743), and <see cref="Of" /> reads its signature.</remarks>
-    public static bool IsDecidedNull(IOperation value)
-    {
-        var core = Operations.AsCompiled(value);
-        while (core is IConversionOperation conversion)
-        {
-            if (conversion.Conversion.IsUserDefined)
-                return false;
+    public static bool IsDecidedNull(IOperation value) => Folding.IsDecided(value, out var constant) && constant is null;
 
-            core = Operations.AsCompiled(conversion.Operand);
-        }
+    /// <summary>The constant a value is, as <see cref="Folding" /> reads it. Null for a value that is none, and for a null.</summary>
+    public static object? Constant(IOperation value) => Folding.IsDecided(value, out var constant) ? constant : null;
 
-        return core.ConstantValue is { HasValue: true, Value: null }
-               || core is IObjectCreationOperation { Type: { } wrapped, Arguments.Length: 0 } && TypeRules.IsNullable(wrapped)
-               || (core is IDefaultValueOperation { Type: { } type } && (type.IsReferenceType || TypeRules.IsNullable(type)));
-    }
-
-    /// <summary>
-    /// The constant a value is, also where a <c>Nullable&lt;T&gt;</c> is made of it, as of the number
-    /// a nullable property is compared with: C# has no constant of such a type. Null for a value
-    /// that is none, and for a null.
-    /// </summary>
-    public static object? Constant(IOperation value)
-        => (value = Operations.Marked(value)).ConstantValue is { HasValue: true, Value: var constant } ? constant
-         : value is IConversionOperation { Conversion: { IsImplicit: true, IsUserDefined: false }, Type: { } to } conversion && TypeRules.IsNullable(to) && Constant(conversion.Operand) is { } inner
-             ? As(inner, TypeRules.Underlying(to))
-
-         // In a box it is the constant it was: (object)65.5m.
-         : value is IConversionOperation { Conversion: { IsUserDefined: false }, Type: { IsReferenceType: true } } box && (!box.IsTryCast || IsAlwaysTaken(box)) ? Constant(box.Operand)
-         : value is IObjectCreationOperation { Type.SpecialType: SpecialType.System_Decimal } made ? Decimal(made)
-         : value is IObjectCreationOperation { Type: { } wrapped, Arguments.Length: 1 } nullable && TypeRules.IsNullable(wrapped) ? Constant(nullable.Arguments[0].Value)
-         : null;
-
-    // new decimal(65.5) is no constant to C#, and says its number all the same. A runtime rounds a double to
-    // 15 digits or, from .NET 11 on, to more, which is what the lambda is then translated on.
-    private static object? Decimal(IObjectCreationOperation made)
-    {
-        var arguments = made.Arguments.OrderBy(argument => argument.Parameter?.Ordinal).Select(argument => Constant(argument.Value)).ToList();
-        try
-        {
-            return arguments switch
-            {
-                { Count: 1 } when arguments[0] is double wide  => new decimal(wide),
-                { Count: 1 } when arguments[0] is float narrow => new decimal(narrow),
-                { Count: 1 } when arguments[0] is { } whole && TypeRules.IsNumber(whole) => Convert.ToDecimal(whole, CultureInfo.InvariantCulture),
-                { Count: 5 } when arguments[0] is int low && arguments[1] is int middle && arguments[2] is int high && arguments[3] is bool negative && arguments[4] is byte scale
-                    => new decimal(low, middle, high, negative, scale),
-                _ => null,
-            };
-        }
-        catch (Exception e) when (e is OverflowException or ArgumentOutOfRangeException)
-        {
-            return null;
-        }
-    }
-
-    // An implicit conversion keeps the number, and its type is what a rule reads beside it.
-    private static object As(object constant, ITypeSymbol type)
-        => type.SpecialType switch
-        {
-            SpecialType.System_Int32  => Convert.ToInt32(constant, CultureInfo.InvariantCulture),
-            SpecialType.System_UInt32 => Convert.ToUInt32(constant, CultureInfo.InvariantCulture),
-            SpecialType.System_Int64  => Convert.ToInt64(constant, CultureInfo.InvariantCulture),
-            SpecialType.System_UInt64 => Convert.ToUInt64(constant, CultureInfo.InvariantCulture),
-            _                         => constant,
-        };
+    private static ITypeSymbol? OfAValueType(ITypeSymbol? type) => type is { IsValueType: true } ? OfType(type).Type : null;
 
     private static (ITypeSymbol? Type, bool CanBeNull) OfType(ITypeSymbol? type)
     {

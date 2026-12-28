@@ -2541,15 +2541,47 @@ refusal stays, for a compiler that runs no analyzer.
   has run it, so `(x.Made ?? x.Made) == "a"` compares a `Made`. The code decides the type; whether it is a
   null, the operator's signature says (`ValueRules.MakesANull`), the one signature trusted here: a
   return type annotated as no null, `[return: …]` attributes included, and for a value that can be null
-  only when the parameter takes one. `Made(string s)` handed a variable, `Made?` and code without
+  only when the parameter takes one. `[return: NotNullIfNotNull]` says what becomes of a null also on a
+  type that promises a value. `Made(string s)` handed a variable, `Made?` and code without
   annotations are passed over, and so is a text or an object an operator makes of a struct that is no
   constant: every struct has a default no constructor made, and `string(Slug s) => s._v` hands out a
   null for it. The type is the one the operator says, and what it hands out may be a derived one, so
   `SK2006` passes over `x.Round == "a"` under `Shape(string)` (`ValueRules.IsMadeByAnOperator`) and
   reports `new Shape()` there. Each operator of `AnalyzerGridTests.OwnModel` hands out a null wherever
   its signature leaves room for one, so a false report fails there. A null under such an operator is no
-  null the code decides (`IsDecidedNull`). SQL Server's filter looks for the null under the operator,
-  before it has run (`SqlServerFilters.IsNull`, #764), and so does `RoleRules`.
+  null the code decides (`IsDecidedNull`). SQL Server's filter asks the same value (#764), and `RoleRules`
+  with it.
+- **What a value made of constants is, `Folding` says, also where the compiler calls it none** (#772): with
+  `Sql.Unchecked` anywhere in it, a call the compiler folds nothing around, and behind a box or a
+  `Nullable<T>`. `x.Small ?? (double)Sql.Unchecked(float.PositiveInfinity)` was refused by the factory and not
+  reported, and so were a sign, an operator, a `?:` whose condition holds the marker, and the text of
+  `Sql.Raw(Sql.Unchecked("…"))`. Numbers are evaluated a node at a time as an expression tree, as the factory
+  does, so there is no second table of C#'s arithmetic. Every rule asks it (`ValueRules.Constant`,
+  `IsDecidedNull`), and none reads `ConstantValue` of a value by itself.
+- **It keeps the type of the object beside the value, since an enum is its number there** (`Folded`): an `as` and
+  a comparison under `object` ask the type. Read by the number alone, `5.5 as int?` was 5.5, which is a null, and
+  `(object)5 == (object)5` true, which is two boxes and false: two errors in the build for lambdas the factory
+  takes. A false report is a blocker and a miss is the factory's to refuse, so what is not known is not decided:
+  what C# throws for; an integer made of a number it cannot hold; two texts compared under `object`, which are
+  one object or not; an `as` to a type with a type parameter in it; the text of a number, the culture's; and what
+  is computed with a decimal made of a `double`, whose last digits are the runtime's (#625): 65.00000000000001 is
+  65 on .NET 10 and none on .NET 11. Of such a decimal it is said that it is no whole number, where it is none on
+  both, and it is a constant like any other where it has no more digits than both keep, 65.5. One thing C# throws
+  for is folded all the same: Roslyn says of no conversion to or from an enum or a `Nullable<T>` that it is checked,
+  so `checked((byte)(int?)Sql.Unchecked(300))` is 44 here. The factory throws too, so no verdict is wrong for it
+  (`A_checked_conversion_of_an_enum_or_a_nullable_is_folded_as_an_unchecked_one`, a record).
+- **`FoldingTests` holds the value and the type of each folded form to what C# makes of it,** every constant
+  under everything written around one and beside every other, and at random three deep; what is not decided there
+  has a reason in `IsLeftOpen`. A verdict mostly reads a type, so an operator folded as another passed the grids
+  of verdicts alone. A constant, a form or an operator is one line in its lists.
+  `A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it` puts the marker around each
+  part of a form in turn and around all of them (`AtEveryDepth`), with slots whose verdict a bool decides; there a
+  constant or a form is one line in `Constants`, `Around`, `AroundAlone` or `AroundInFull`.
+- **The left side of a `+` is walked in a loop** (`Folding.Fold`). Descended, a text of three thousand parts with the
+  marker in it ended the compiler with its stack, which is no `AD0001`
+  (`A_long_text_is_walked_and_not_descended`, on a stack of 1 MB). That is `Folding` alone: `Operations.Reads`
+  descends, once for each operand, and a text of some three thousand ends a compiler there, as it did before
+  (#789).
 - **A key that is a value alone is asked the literal rule as a value beside a property is** (#752, `Check.Literal`):
   `x => Guid.Empty` is `SK2010`, `x => 1` is taken, and under the role `Path` either is `SK2012` alone.
   The slot `V` of `AnalyzerGridTests.KeySlots` has every form of a value there.
@@ -2558,8 +2590,8 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
-- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
-  is reported as without it. `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
+- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`): what is inside
+  is reported as without it, at whatever depth of a value it stands (#772, `Folding`). `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
   a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
@@ -2603,8 +2635,8 @@ refusal stays, for a compiler that runs no analyzer.
   grammar and no other database's, which is why the name says so: an OR (`SK2013`),
   something computed from a property (`SK2014`), two properties (`SK2015`), a value first
   (`SK2016`), ids in the order #409 lists them. A comparison with a value that may be null is
-  not judged, since the package passes a null over and only a constant or a value type is
-  known at compile time; neither is SQL written by hand. What `RequireTaken` refuses at the
+  not judged, since the package passes a null over and only a constant, a value type or what an
+  operator's signature promises is known at compile time (`ValueRules.Of`); neither is SQL written by hand. What `RequireTaken` refuses at the
   diff is no rule.
 - **The agreement is with the package's factory, in both directions:** `SqlServerAnalyzerTests`
   reads the rows of `SqlServerFilterForms` and the refused declarations of
@@ -4528,6 +4560,13 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
   `SqlServerFilterLiveTests` sends the SQL of every refused lambda to the server and holds the
   message it is refused with, and creates an index for every lambda that is taken.
+- **Whether a value is null is asked of the value the lambda compares with** (#764, `SqlServerFilters.IsNull`), with
+  every conversion around it: an operator of the consumer's own may make a null of a text and an object of a
+  null. Asked of what the operator was handed, `empty == x.Code` was refused for having the value first, where it is
+  `[Code] IS NULL`, and `none == x.Mail` was taken and refused at the diff
+  (`A_value_an_operator_makes_is_what_the_filter_asks`). So the operator runs here once more than in the
+  translator, and what it throws leaves the call
+  (`What_an_operator_throws_while_the_filter_asks_it_is_not_swallowed`).
 - **The refusal moved from when the model is built to the first diff** (#411, decided by the
   maintainer on 2026-12-21; the package's EF Core convention that held it, and its `Audit:`,
   are gone). An application that only builds its model no longer hears of such a filter;

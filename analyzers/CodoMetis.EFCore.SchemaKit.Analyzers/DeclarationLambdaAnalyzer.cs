@@ -475,7 +475,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             string? message = null;
             if (argument is not null && Reads(argument))
                 message = "The SQL of Sql.Raw is read from the entity. Sql.Raw<T> takes text: a column is written into it as its property path in braces, {Name}.";
-            else if (argument?.ConstantValue is { HasValue: true, Value: var value })
+            else if (argument is not null && Folding.IsDecided(argument, out var value))
             {
                 var sql = value as string;
                 if (sql is null || sql.Trim().Length == 0)
@@ -776,13 +776,6 @@ internal static class Operations
     /// </summary>
     private static bool IsUnchecked(IInvocationOperation call)
         => call.TargetMethod is { Name: "Unchecked", ContainingType: { Name: "Sql" } sql } && call.Arguments.Length == 1 && sql.ContainingNamespace.ToDisplayString() == Namespace;
-
-    /// <summary>What is inside <c>Sql.Unchecked</c>, or the node itself.</summary>
-    public static IOperation Marked(IOperation node)
-    {
-        while (node is IInvocationOperation call && IsUnchecked(call)) node = call.Arguments[0].Value;
-        return node;
-    }
 
     /// <summary>
     /// Whether a node reads the entity: its parameter, or SQL written by hand, which reads the
