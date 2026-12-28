@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -6,6 +7,7 @@ using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 
@@ -33,6 +35,18 @@ public sealed class Errand
     public DateTime? MovedShort { get; set; }
     public DateTime? MovedCoarse { get; set; }
     public DateTime? MovedDay { get; set; }
+
+    /// <summary>In domains, which no model says what they are over: one over <c>timestamp</c>, and one over <c>timestamptz</c>.</summary>
+    public DateTime Dom { get; set; }
+    public DateTime? MovedDom { get; set; }
+    public DateTime? LaterDom { get; set; }
+
+    /// <summary>In types under another name than Npgsql knows them by.</summary>
+    public DateTime Cat { get; set; }
+    public DateTime? MovedCat { get; set; }
+    public DateTime CatDay { get; set; }
+    public DateTime CatDue { get; set; }
+    public NpgsqlRange<int> During { get; set; } = new(1, 5);
     public ErrandDoc Doc { get; set; } = new();
 }
 
@@ -48,9 +62,9 @@ public sealed class ComparedMomentsTests
 {
     private const string Reason = "in the time zone of the session there: the declaration would hold for other rows in another session";
 
-    private static readonly HashSet<string> WithATimeZone = [nameof(Errand.Due), nameof(Errand.Alias), nameof(Errand.Millis), nameof(Errand.Later)];
+    private static readonly HashSet<string> WithATimeZone = [nameof(Errand.Due), nameof(Errand.Alias), nameof(Errand.Millis), nameof(Errand.Later), nameof(Errand.Offset), nameof(Errand.CatDue)];
 
-    private static readonly HashSet<string> Dates = [nameof(Errand.Day), nameof(Errand.MovedDay)];
+    private static readonly HashSet<string> Dates = [nameof(Errand.Day), nameof(Errand.MovedDay), nameof(Errand.Only), nameof(Errand.CatDay)];
 
     /// <summary>Whether a column with a time zone stands among the columns beside one without.</summary>
     private static bool MixesTimeZones(params string[] columns) => columns.Any(WithATimeZone.Contains) && !columns.All(WithATimeZone.Contains);
@@ -68,6 +82,13 @@ public sealed class ComparedMomentsTests
         errands.Property(x => x.MovedShort).HasColumnType("timestamp");
         errands.Property(x => x.MovedCoarse).HasColumnType("timestamp(0)");
         errands.Property(x => x.MovedDay).HasColumnType("date");
+        errands.Property(x => x.Dom).HasColumnType("local_moment");
+        errands.Property(x => x.MovedDom).HasColumnType("local_moment");
+        errands.Property(x => x.LaterDom).HasColumnType("zoned_moment");
+        errands.Property(x => x.Cat).HasColumnType("pg_catalog.timestamp");
+        errands.Property(x => x.MovedCat).HasColumnType("\"timestamp\"");
+        errands.Property(x => x.CatDay).HasColumnType("pg_catalog.date");
+        errands.Property(x => x.CatDue).HasColumnType("pg_catalog.timestamptz");
         errands.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Local).HasColumnType("timestamp without time zone"); });
     });
 
@@ -212,6 +233,173 @@ public sealed class ComparedMomentsTests
         Expression Column(string name) => Expression.Property(x, name) is var column && column.Type == typeof(DateTime?) ? column : Expression.Convert(column, typeof(DateTime?));
     }
 
+    /// <summary>
+    /// Every two columns under what C# puts around them without making another value: <c>object</c>, <c>ValueType</c> and each interface they share
+    /// (#758). Refused exactly where the two are refused by themselves, and otherwise the text that <c>object</c> has. An interface
+    /// hid the store type, and a guard kept other rows for another client; EF Core has no query for any of these.
+    /// </summary>
+    [TestMethod]
+    public void Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object()
+    {
+        string[] names = [nameof(Errand.Due), nameof(Errand.Later), nameof(Errand.Offset), nameof(Errand.Closed), nameof(Errand.Moved), nameof(Errand.Coarse), nameof(Errand.Day), nameof(Errand.Only), nameof(Errand.CatDue), nameof(Errand.Cat), nameof(Errand.CatDay)];
+        Type[] around = [typeof(object), typeof(ValueType), typeof(IComparable), typeof(IFormattable), typeof(ISpanFormattable)];
+        var x = Expression.Parameter(typeof(Errand), "x");
+        using var bare = Leaving.Context(Npgsql, Tables);
+        List<string> wrong = [];
+        var refusals = 0;
+        foreach (var left in names)
+        foreach (var right in names)
+        {
+            var ofObject = "";
+            foreach (var type in around)
+            {
+                var lambda = Expression.Lambda<Func<Errand, bool>>(Expression.Equal(Expression.Convert(Expression.Property(x, left), type), Expression.Convert(Expression.Property(x, right), type)), x);
+                var bound = Bound(lambda.InMarker(), out var refused);
+                if (type == typeof(object)) ofObject = bound;
+                else if (HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query");
+
+                if (refused is not null) refusals++;
+                if (MixesTimeZones(left, right) != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false) || bound != ofObject) wrong.Add($"{lambda}: {refused ?? bound}");
+            }
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong.Take(40)));
+        Assert.AreEqual(4 * 7 * 2 * around.Length, refusals);
+    }
+
+    /// <summary>
+    /// A <c>??</c> that begins with a column nobody can judge, a domain or SQL written by hand, and has one behind it that can be (#758). It
+    /// was asked about as its first column alone, which said nothing. It is refused exactly where a column with a time zone
+    /// is among those that are known beside one without, inside <c>Sql.Unchecked</c> too, and is taken wherever all that is known is on one side:
+    /// two with a time zone, two without, and a <c>date</c> beside a <c>timestamp</c>. EF Core has a query for none that is refused, but for the ones a <c>date</c> is in.
+    /// </summary>
+    [TestMethod]
+    public void A_coalesce_is_asked_about_by_each_of_its_columns()
+    {
+        var x = Expression.Parameter(typeof(Errand), "x");
+        (string Name, Expression Node)[] unknown =
+        [
+            (nameof(Errand.MovedDom), Expression.Property(x, nameof(Errand.MovedDom))), (nameof(Errand.LaterDom), Expression.Property(x, nameof(Errand.LaterDom))),
+            ("Raw", ((Expression<Func<DateTime?>>)(() => Sql.Raw<DateTime?>("{Moved}"))).Body),
+        ];
+        string[] nullable = [nameof(Errand.Moved), nameof(Errand.MovedDay), nameof(Errand.Later), nameof(Errand.MovedCat), nameof(Errand.MovedDom)];
+        string[] names = [.. nullable, nameof(Errand.Due), nameof(Errand.Closed), nameof(Errand.Day), nameof(Errand.Cat), nameof(Errand.CatDue), nameof(Errand.Dom)];
+        using var bare = Leaving.Context(Npgsql, Tables);
+        List<string> wrong = [];
+        var (refusals, taken) = (0, 0);
+
+        foreach (var (first, node) in unknown)
+        foreach (var second in names.Where(name => name != first))
+        foreach (var third in nullable.Contains(second) ? new[] { null, nameof(Errand.Moved), nameof(Errand.Due), nameof(Errand.LaterDom) }.Where(name => name != first && name != second) : [null])
+        foreach (var beside in names)
+        foreach (var isLeft in new[] { true, false })
+        foreach (var isUnderValue in third is null && nullable.Contains(second) ? new[] { false, true } : [false])
+        {
+            Expression chain = Expression.Coalesce(node, third is null ? Column(second) : Expression.Coalesce(Column(second), Column(third)));
+            if (isUnderValue) chain = Expression.Convert(Expression.Property(chain, nameof(Nullable<>.Value)), typeof(DateTime?));
+            var lambda = Expression.Lambda<Func<Errand, bool>>(isLeft ? Expression.GreaterThan(chain, Column(beside)) : Expression.Equal(Column(beside), chain), x);
+            var bound = Bound(lambda.InMarker(), out var refused);
+
+            string[] known = [.. new[] { second, third, beside }.OfType<string>().Where(name => !name.EndsWith("Dom", StringComparison.Ordinal))];
+            if (bound is null) refusals++;
+            else taken++;
+            if (MixesTimeZones(known) != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false) || refused is not null != MixesTimeZones(known)) wrong.Add($"{lambda}: {refused ?? bound}");
+            if (refused is not null && first != "Raw" && !known.Any(Dates.Contains) && !known.Any(name => name.Contains("Cat", StringComparison.Ordinal)) && HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query, and refused");
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} wrong, {refusals} refused, {taken} taken:\n" + string.Join("\n", wrong.Take(40)));
+        Assert.AreEqual("738 refused, 1022 taken", $"{refusals} refused, {taken} taken");
+
+        Expression Column(string name) => Expression.Property(x, name) is var column && column.Type == typeof(DateTime?) ? column : Expression.Convert(column, typeof(DateTime?));
+    }
+
+    /// <summary>
+    /// Every form of #758 on every route a lambda takes: a guard, the condition of an index and of a constraint, one that is added, and a key for
+    /// a <c>??</c> that has the two in it. The message names the two columns that are the pair, and not the domain or the SQL in front.
+    /// </summary>
+    [TestMethod]
+    public void Each_form_is_refused_on_every_route()
+    {
+        (Expression<Func<Errand, bool>> Lambda, string Without, string With)[] forms =
+        [
+            (x => (IComparable)x.Closed == (IComparable)x.Due, "{Closed} a timestamp", "{Due}"), (x => (ValueType)x.Due != (ValueType)x.Closed, "{Closed} a timestamp", "{Due}"),
+            (x => (IFormattable)x.Day == (IFormattable)x.Due, "{Day} a date", "{Due}"), (x => (IComparable)x.Doc.Local == (IComparable)x.Due, "{Doc.Local} a timestamp", "{Due}"),
+            (x => ((IComparable?)x.Moved ?? (IComparable)x.Closed) == (IComparable)x.Due, "{Moved} a timestamp", "{Due}"),
+            (x => ((IComparable?)x.Moved ?? (IComparable)x.Due) == (IComparable)x.Due, "{Moved} a timestamp", "{Due}"),
+            (x => (x.MovedDom ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"), (x => x.Due > (x.MovedDom ?? x.Day), "{Day} a date", "{Due}"),
+            (x => (x.MovedDom ?? x.Moved)!.Value > x.Due, "{Moved} a timestamp", "{Due}"), (x => (x.MovedDom ?? x.Moved ?? x.Dom) > x.Due, "{Moved} a timestamp", "{Due}"),
+            (x => (x.MovedDom ?? x.Later) == (x.LaterDom ?? x.Closed), "{Closed} a timestamp", "{Later}"),
+            (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"), (x => (x.LaterDom ?? x.Later) > x.Closed, "{Closed} a timestamp", "{Later}"),
+            (x => x.Cat > x.Due, "{Cat} a timestamp", "{Due}"), (x => x.CatDay > x.Due, "{CatDay} a date", "{Due}"), (x => x.CatDue > x.Closed, "{Closed} a timestamp", "{CatDue}"),
+            (x => (x.MovedCat ?? x.Closed) > x.Due, "{MovedCat} a timestamp", "{Due}"), (x => (x.MovedDom ?? x.Cat) > x.Due, "{Cat} a timestamp", "{Due}"),
+            // A ?? that ends at its column, SQL by hand in front of two, and a member of an entity inside the marker (#715).
+            (x => ((DateTime?)x.Closed ?? x.MovedDom) > x.Due, "{Closed} a timestamp", "{Due}"), (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.MovedDom ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"),
+            (x => (IComparable)Sql.Unchecked(x).Closed == (IComparable)x.Due, "{Closed} a timestamp", "{Due}"),
+            // Under more than one of them.
+            (x => (object)(IComparable)x.Due == (object)(IComparable)x.Closed, "{Closed} a timestamp", "{Due}"),
+            (x => (IFormattable)(ISpanFormattable)x.Due == (IFormattable)(ISpanFormattable)x.Closed, "{Closed} a timestamp", "{Due}"),
+        ];
+        (string Name, Func<PgSchema<Errand>, Expression<Func<Errand, bool>>, IPgDeclaration<Errand>> Declare)[] routes =
+        [
+            ("a guard", (pg, when) => pg.DeleteGuard("rc", when: when)), ("an index", (pg, where) => pg.BTree(x => x.Id, where: where, name: "ix")), ("a unique index", (pg, where) => pg.Unique(x => x.Id, where: where, name: "ux")),
+            ("a GiST index", (pg, where) => pg.Gist(x => x.During, where: where, name: "ix")), ("an exclusion constraint", (pg, where) => pg.Exclusion(pg.Overlaps(x => x.During), where: where, name: "ex")),
+            ("AndWhere", (pg, where) => pg.BTree(x => x.Id, name: "ix").AndWhere(where)),
+        ];
+
+        List<string> wrong = [];
+        foreach (var (lambda, without, with) in forms)
+        foreach (var (name, declare) in routes)
+        {
+            var refused = RefusalOf(With(pg => declare(pg, lambda.InMarker())));
+            if (refused?.Contains($"{with} is a timestamp with time zone and {without}", StringComparison.Ordinal) is not true || !refused.Contains(Reason, StringComparison.Ordinal)) wrong.Add($"{name}: {lambda}: {refused ?? "taken"}");
+
+            // Without the marker a ?? with a domain or a type under another name in it is refused as one nobody has measured first, being the
+            // inner node (#715). For every other form this is the only refusal there is.
+            var text = lambda.ToString();
+            var isUnmeasured = text.Contains("??", StringComparison.Ordinal) && (text.Contains("Dom", StringComparison.Ordinal) || text.Contains("Cat", StringComparison.Ordinal)) && !text.Contains("(Convert(x.Closed", StringComparison.Ordinal);
+            var unmarked = RefusalOf(With(pg => declare(pg, lambda)));
+            if (unmarked?.Contains(isUnmeasured ? "has not measured whether the database makes of the two what C# does" : Reason, StringComparison.Ordinal) is not true) wrong.Add($"{name}: {lambda}: without the marker {unmarked ?? "taken"}");
+        }
+
+        foreach (var key in new Expression<Func<Errand, DateTime>>[] { x => x.MovedDom ?? x.Moved ?? x.Due, x => (x.MovedDom ?? x.Moved)!.Value, x => Sql.Raw<DateTime?>("{Moved}") ?? x.Later ?? x.Closed })
+        {
+            var refused = RefusalOf(With(pg => pg.BTree(key, name: "ix")));
+            var mixes = key.ToString().Contains("Due", StringComparison.Ordinal) || key.ToString().Contains("Later", StringComparison.Ordinal);
+            if (mixes != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false)) wrong.Add($"a key: {key}: {refused ?? "taken"}");
+        }
+
+        Assert.IsEmpty(wrong, string.Join("\n", wrong));
+    }
+
+    /// <summary>The condition as it is stored, or null and the message it is refused with.</summary>
+    private static string? Bound(Expression<Func<Errand, bool>> when, out string? refused, Action<ModelBuilder>? changed = null)
+    {
+        using var context = Leaving.Context(Npgsql, m => { Guard(when)(m); changed?.Invoke(m); });
+        try
+        {
+            refused = null;
+            return ((PgRowConstraint.DeleteGuard)context.Model.FindEntityType(typeof(Errand))!.GetDeclarations<PgRowConstraint>().Single()).When!.Template.ToString();
+        }
+        catch (NotSupportedException exception)
+        {
+            refused = exception.Message;
+            return null;
+        }
+    }
+
+    private static bool HasQuery(DbContext bare, Expression<Func<Errand, bool>> lambda)
+    {
+        try
+        {
+            _ = bare.Set<Errand>().Where(lambda).ToQueryString();
+            return true;
+        }
+        catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>What stays taken: two of one type, a value, a null test, a date, and SQL written by hand on one side, which nobody judges.</summary>
     [TestMethod]
     public void Two_of_one_type_a_value_and_SQL_by_hand_are_taken()
@@ -222,6 +410,8 @@ public sealed class ComparedMomentsTests
         [
             x => x.Due > x.Alias, x => x.Closed > x.Short, x => (x.Moved ?? x.Closed) == x.Short, x => (x.Later ?? x.Due) == x.Millis, x => (object)x.Offset == (object)x.Due, x => x.Due > utc && x.Closed > local,
             x => x.Moved == null, x => x.Day > x.Closed, x => (x.MovedDay ?? x.Closed) > x.Short, x => x.Day == local, x => x.Doc.Zoned > x.Due, x => x.Due > Sql.Raw<DateTime>("{Closed} AT TIME ZONE 'UTC'"), x => x.Moved.HasValue == x.Later.HasValue,
+            // It ends at its first column, and the one behind it is never read.
+            x => ((DateTime?)x.Closed ?? x.Later) > x.Short,
         ];
         foreach (var lambda in taken) Assert.IsNull(RefusalOf(Guard(lambda)), lambda.ToString());
     }
@@ -264,6 +454,10 @@ public sealed class ComparedMomentsTests
     [DataRow("{Due} > {Closed}", "WHEN (OLD.\"Due\" > OLD.\"Closed\")")]
     [DataRow("coalesce({Moved}, {Due}) = {Due}", "WHEN (coalesce(OLD.\"Moved\", OLD.\"Due\") = OLD.\"Due\")")]
     [DataRow("{Day} > {Due}", "WHEN (OLD.\"Day\" > OLD.\"Due\")")]
+    [DataRow("{Moved} = {Due}", "WHEN (OLD.\"Moved\" = OLD.\"Due\")")]
+    [DataRow("coalesce({MovedDom}, {Moved}) > {Due}", "WHEN (coalesce(OLD.\"MovedDom\", OLD.\"Moved\") > OLD.\"Due\")")]
+    [DataRow("coalesce(({Moved}), {Closed}) > {Due}", "WHEN (coalesce((OLD.\"Moved\"), OLD.\"Closed\") > OLD.\"Due\")")]
+    [DataRow("{Cat} > {Due}", "WHEN (OLD.\"Cat\" > OLD.\"Due\")")]
     [DataRow("{Name} = 'a'", "WHEN (OLD.\"Name\" = 'a')")]
     [DataRow("{Bytes} = 'A'", "WHEN (OLD.\"Bytes\" = 'A')")]
     public void A_snapshot_that_holds_the_text_is_read_both_ways(string stored, string written)
@@ -341,10 +535,219 @@ public sealed class ComparedMomentsTests
         }
     }
 
+    /// <summary>
+    /// The forms of #758 by the text that was stored, over a <c>Due</c> five hours after, at and nine hours before the midnight in UTC the other
+    /// columns hold: each guard goes by the session's zone, and by the SQL of the message none does. A type under another name is
+    /// the one EF Core has a query for, which answers by the zone as well. A domain by itself is taken, and is a record of the page
+    /// (<see cref="LambdaOverARowLiveTests.A_domain_over_a_moment_is_compared_by_the_sessions_time_zone" />).
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void The_other_forms_answer_by_the_sessions_time_zone_too_and_the_way_out_does_not()
+    {
+        string[] Of(string condition, Expression<Func<Errand, bool>>? asked = null) => [.. Kept(condition, AroundMidnight(), asked)];
+
+        CollectionAssert.AreEqual(new[] { "2", "1", "3" }, Of("{Moved} = {Due}"));
+        CollectionAssert.AreEqual(new[] { "2", "1", "3" }, Of("{Day} = {Due}"));
+        CollectionAssert.AreEqual(new[] { "3", "2,3", "" }, Of("coalesce({MovedDom}, {Moved}) > {Due}"));
+        CollectionAssert.AreEqual(new[] { "3", "2,3", "" }, Of("coalesce(({Moved}), {Closed}) > {Due}"));
+        CollectionAssert.AreEqual(new[] { "3", "2,3", "" }, Of("{Cat} > {Due}", x => x.Cat > x.Due));
+
+        CollectionAssert.AreEqual(new[] { "3", "3", "3" }, Of("coalesce({MovedDom}, {Moved}) AT TIME ZONE 'UTC' > {Due}"));
+    }
+
+    /// <summary>
+    /// What stays taken of a <c>??</c> that begins with a domain or SQL written by hand keeps the rows C# says in each zone, over the domain that is on
+    /// the side of the others. Over the other one it goes by the session's zone, which nothing in the model says: the page's point again.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void A_coalesce_that_stays_taken_keeps_the_rows_CSharp_says_in_each_time_zone()
+    {
+        (Expression<Func<Errand, bool>> Lambda, bool IsRight)[] lambdas =
+        [
+            (x => (x.MovedDom ?? x.Moved) > x.Closed, true), (x => (x.MovedDom ?? x.MovedDay ?? x.Moved) == x.Day, true), (x => x.Dom >= (x.MovedDom ?? x.Day), true),
+            (x => (x.LaterDom ?? x.Later) > x.Due, true), (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.Closed) == x.Closed, true), (x => (x.MovedCat ?? x.Moved) > x.Closed, true),
+            (x => (x.LaterDom ?? x.Moved) == x.Closed, false), (x => (x.MovedDom ?? x.Later) >= x.Due, false),
+        ];
+        foreach (var (lambda, isRight) in lambdas)
+        {
+            var rows = AroundMidnight();
+            // The first of each ?? is there in one row, the second in another, and none in the third.
+            (rows[0].MovedDom, rows[0].LaterDom, rows[0].MovedCat) = (rows[0].Dom, rows[0].Dom, rows[0].Cat.AddHours(1));
+            (rows[1].MovedDom, rows[1].LaterDom, rows[1].Moved, rows[1].Later) = (null, null, rows[1].Closed.AddHours(2), rows[1].Due.AddHours(2));
+            (rows[2].MovedDom, rows[2].LaterDom, rows[2].MovedCat, rows[2].Moved, rows[2].Later) = (rows[2].Dom.AddHours(3), rows[2].Due.AddHours(3), null, null, null);
+
+            // SQL by hand is a method that throws in C#: it is the property it names.
+            var inCSharp = string.Join(",", rows.Where(((Expression<Func<Errand, bool>>)new ByHand().Visit(lambda)).Compile()).Select(row => row.Id));
+            Assert.IsNotEmpty(inCSharp, lambda.ToString());
+            var kept = Kept(Bound(lambda.InMarker(), out var refused) ?? throw new AssertFailedException(refused!), rows);
+            if (isRight) CollectionAssert.AreEqual(new[] { inCSharp, inCSharp, inCSharp }, kept, $"{lambda}: {string.Join(" | ", kept)}");
+            else Assert.AreNotEqual(1, kept.Distinct().Count(), $"{lambda}: {string.Join(" | ", kept)}");
+        }
+    }
+
+    /// <summary>
+    /// What the message proposes is said of every column that stands there and has no time zone, on either side and under a nullable's <c>Value</c>, each once, and
+    /// asks about what nobody can judge (#758). <see cref="Both_ways_out_keep_the_rows_CSharp_says_whatever_else_stands_beside_the_two" /> follows it on a server.
+    /// </summary>
+    [TestMethod]
+    public void The_message_says_the_zone_of_every_column_that_has_none()
+    {
+        const string Both = "State one column type for both properties, ", Every = "State one column type for every property there, ", Unknown = "Your model does not say what type ";
+        (Expression<Func<Errand, bool>> Lambda, string Types, string Sql, string? Unknown)[] rows =
+        [
+            (x => x.Due > x.Closed, Both, "{Closed} AT TIME ZONE 'UTC'", null), (x => (x.Moved ?? x.Due) == x.Due, Both, "{Moved} AT TIME ZONE 'UTC'", null),
+            (x => (x.Moved ?? x.MovedShort) > x.Due, Every, "{Moved} AT TIME ZONE 'UTC' … {MovedShort} AT TIME ZONE 'UTC'", null),
+            (x => (x.Moved ?? x.Due) > x.Closed, Every, "{Moved} AT TIME ZONE 'UTC' … {Closed} AT TIME ZONE 'UTC'", null),
+            (x => x.Short < (x.Later ?? (x.MovedDay ?? x.Moved)!.Value), Every, "{Short} AT TIME ZONE 'UTC' … {MovedDay}::timestamp AT TIME ZONE 'UTC' … {Moved} AT TIME ZONE 'UTC'", null),
+            (x => (x.MovedDom ?? x.Closed) > x.Due, Every, "{Closed} AT TIME ZONE 'UTC'", "{MovedDom} has in the database. What is no timestamp with time zone there needs the same, or the comparison still goes by the session's time zone: "
+                + "state that column type for its property too, or write {MovedDom}::timestamp AT TIME ZONE 'UTC' in the SQL."),
+            // Each is said once, however often it stands there.
+            (x => (x.MovedDom ?? x.Moved ?? x.Later) == (x.Moved ?? x.MovedDom), Every, "{Moved} AT TIME ZONE 'UTC'", "{MovedDom} has in the database. "),
+            (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.Closed) > x.Due, Every, "{Closed} AT TIME ZONE 'UTC'", "({Moved}) has in the database. "),
+            (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.Later ?? x.Moved) > x.Dom, Every, "{Moved} AT TIME ZONE 'UTC'", "({Moved}) and {Dom} have in the database. What is no timestamp with time zone there needs the same, or the comparison still goes by the session's time zone: "
+                + "state that column type for its property too, or write ({Moved})::timestamp AT TIME ZONE 'UTC' and {Dom}::timestamp AT TIME ZONE 'UTC' in the SQL."),
+        ];
+        foreach (var (lambda, types, sql, unknown) in rows)
+        {
+            Assert.IsNull(Bound(lambda.InMarker(), out var refused), lambda.ToString());
+            StringAssert.Contains(refused, types);
+            StringAssert.Contains(refused, $"Sql.Raw<T>(\"… {sql} …\").");
+            if (unknown is null) Assert.DoesNotContain(Unknown, refused!);
+            else StringAssert.Contains(refused, Unknown + unknown);
+        }
+    }
+
+    /// <summary>
+    /// Both ways out of the message, followed as they are written, for a <c>??</c> of one to three columns beside a column, on either side (#758). The
+    /// first gives every property it names the one type, and the second says the zone of every column it names in the text of the condition; what it says of a
+    /// domain and of SQL written by hand is done where that is no <c>timestamp with time zone</c>. By each the rows
+    /// are the ones C# says, in every zone. The message named two of the columns, and by its advice the comparison went on by the session's zone. The control is the text as it was, which goes by it.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Both_ways_out_keep_the_rows_CSharp_says_whatever_else_stands_beside_the_two()
+    {
+        var x = Expression.Parameter(typeof(Errand), "x");
+        (string Path, Expression Node)[] first =
+        [
+            .. new[] { nameof(Errand.Moved), nameof(Errand.MovedShort), nameof(Errand.MovedDay), nameof(Errand.Later), nameof(Errand.MovedDom), nameof(Errand.LaterDom) }.Select(name => (name, (Expression)Expression.Property(x, name))),
+            ("({Moved})", ((Expression<Func<DateTime?>>)(() => Sql.Raw<DateTime?>("{Moved}"))).Body), ("({MovedDay})", ((Expression<Func<DateTime?>>)(() => Sql.Raw<DateTime?>("{MovedDay}"))).Body), ("({Later})", ((Expression<Func<DateTime?>>)(() => Sql.Raw<DateTime?>("{Later}"))).Body),
+        ];
+        string[] beside = [nameof(Errand.Due), nameof(Errand.Closed), nameof(Errand.Day), nameof(Errand.Dom)];
+
+        var random = new Random(758);
+        Errand[] rows = [.. Enumerable.Range(1, 40).Select(Any)];
+        using var database = new LiveDatabase();
+        using (var types = database.Open()) types.Execute("CREATE DOMAIN local_moment AS timestamp; CREATE DOMAIN zoned_moment AS timestamptz");
+        using (var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString), Tables))
+        {
+            context.Database.EnsureCreated();
+            context.AddRange(rows.AsEnumerable<object>());
+            context.SaveChanges();
+        }
+
+        using var connection = database.Open();
+        List<string> wrong = [];
+        var (followed, byTheZone) = (0, 0);
+        foreach (var one in first)
+        foreach (var two in first.Append(default).Where(other => other.Path != one.Path))
+        foreach (var three in two.Node is null ? [default] : new[] { default, first[0], first[3], first[4] }.Where(other => other.Node is null || other.Path != one.Path && other.Path != two.Path))
+        foreach (var other in beside)
+        foreach (var isLeft in new[] { true, false })
+        {
+            var chain = new[] { one.Node, two.Node, three.Node }.OfType<Expression>().Reverse().Aggregate((behind, before) => Expression.Coalesce(before, behind));
+            var column = Expression.Convert(Expression.Property(x, other), typeof(DateTime?));
+            var lambda = Expression.Lambda<Func<Errand, bool>>(isLeft ? Expression.GreaterThan(chain, column) : Expression.Equal(column, chain), x);
+            if (Bound(lambda.InMarker(), out var refused) is not null) continue;
+
+            var inUtc = Regex.Match(refused!, """Sql\.Raw<T>\("… (.*?) …"\)""").Groups[1].Value.Split(" … ").ToDictionary(sql => Regex.Replace(sql, "(::timestamp)? AT TIME ZONE 'UTC'$", ""));
+            var unknown = Regex.Match(refused!, "or write (.*) in the SQL").Groups[1].Value.Split(" and ", StringSplitOptions.RemoveEmptyEntries).ToDictionary(sql => Regex.Replace(sql, "::timestamp AT TIME ZONE 'UTC'$", ""));
+            foreach (var (sql, zoned) in unknown)
+                if (!sql.Contains("Later", StringComparison.Ordinal)) inUtc.Add(sql, zoned);
+            string[] named = [.. inUtc.Keys.Concat(unknown.Keys).SelectMany(sql => Regex.Matches(sql, @"\{(\w+)\}")).Select(match => match.Groups[1].Value).Distinct()];
+
+            // The first way: the lambda binds, and its text is the one that was refused, over other types.
+            var condition = Bound(lambda.InMarker(), out var still, m => { foreach (var name in named) m.Entity<Errand>().Property(name).HasColumnType("timestamp with time zone"); });
+            if (condition is null)
+            {
+                wrong.Add($"{lambda}: the first way is refused: {still}");
+                continue;
+            }
+
+            var retyped = string.Join(", ", typeof(Errand).GetProperties().Where(property => property.PropertyType == typeof(DateTime) || property.PropertyType == typeof(DateTime?)).Select(property =>
+                !named.Contains(property.Name) || property.Name.StartsWith("Later", StringComparison.Ordinal) ? $"\"{property.Name}\"" : $"\"{property.Name}\"::timestamp AT TIME ZONE 'UTC' AS \"{property.Name}\""));
+            var replaced = Regex.Replace(condition, string.Join("|", inUtc.Keys.OrderByDescending(sql => sql.Length).Select(Regex.Escape)), match => inUtc[match.Value]);
+
+            var inCSharp = string.Join(",", rows.Where(((Expression<Func<Errand, bool>>)new ByHand().Visit(lambda)).Compile()).Select(row => row.Id));
+            var ways = new[] { ("the first way", condition, $"(SELECT \"Id\", {retyped} FROM errands) AS e"), ("the second way", replaced, "errands"), ("as it was", condition, "errands") };
+            foreach (var (way, sql, table) in ways)
+            {
+                string[] kept = [.. Zones.Select(zone =>
+                {
+                    connection.Execute($"SET TIME ZONE '{zone}'");
+                    return string.Join(",", connection.Column($"SELECT \"Id\"::text FROM {table} WHERE {Regex.Replace(sql, @"\{(\w+)\}", "\"$1\"")} ORDER BY \"Id\" + 0"));
+                })];
+                if (way != "as it was" && kept.Any(ids => ids != inCSharp)) wrong.Add($"{lambda}: {way}, {sql}: {string.Join(" | ", kept)}, and C# {inCSharp}");
+                if (way == "as it was" && kept.Distinct().Count() > 1) byTheZone++;
+            }
+
+            followed++;
+        }
+
+        Assert.IsEmpty(wrong, $"{wrong.Count} wrong of {followed}:\n" + string.Join("\n", wrong.Take(20)));
+        Assert.AreEqual("874 followed, 798 by the zone", $"{followed} followed, {byTheZone} by the zone");
+
+        // Each moment is hours away from the others, so that a zone puts them in another order, and equal to one of them now and then.
+        Errand Any(int id)
+        {
+            var row = Row(id, 0, null);
+            (row.Due, row.Later, row.LaterDom) = (Moment(), OrNull(Moment()), OrNull(Moment()));
+            (row.Closed, row.Dom, row.Day) = (Local(Moment()), Moment(), Local(Moment()).Date);
+            (row.Moved, row.MovedShort, row.MovedDom, row.MovedDay) = (OrNull(Local(Moment())), OrNull(Local(Moment())), OrNull(Moment()), OrNull(Local(Moment()).Date));
+            return row;
+        }
+
+        DateTime Moment() => new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc).AddHours(random.Next(-3, 4) * 4);
+        DateTime? OrNull(DateTime moment) => random.Next(2) == 0 ? null : moment;
+        static DateTime Local(DateTime moment) => DateTime.SpecifyKind(moment, DateTimeKind.Unspecified);
+    }
+
+    // SQL by hand that is one column is the property it names.
+    private sealed class ByHand : ExpressionVisitor
+    {
+        private ParameterExpression? _errand;
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            _errand = node.Parameters[0];
+            return base.VisitLambda(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node) => node.Method.DeclaringType == typeof(Sql) ? Expression.Property(_errand!, ((string)((ConstantExpression)node.Arguments[0]).Value!).Trim('{', '}')) : base.VisitMethodCall(node);
+    }
+
+    // Due is 5 hours after, at and 9 hours before the midnight in UTC that the other columns hold.
+    private static Errand[] AroundMidnight() =>
+    [
+        .. new[] { 5, 0, -9 }.Select((hours, at) =>
+        {
+            var midnight = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+            var local = DateTime.SpecifyKind(midnight, DateTimeKind.Unspecified);
+            var row = Row(at + 1, 0, 0);
+            (row.Due, row.Later, row.Alias) = (midnight.AddHours(hours), midnight.AddHours(hours), midnight.AddHours(hours));
+            (row.Dom, row.MovedDom, row.Cat, row.MovedCat, row.CatDay) = (midnight, midnight, midnight, midnight, midnight);
+            (row.Closed, row.Moved, row.Day) = (local, local, local);
+            return row;
+        }),
+    ];
+
     // The rows a guard with the condition refuses to delete, in each time zone, which EF Core's query finds where one is given.
     private static List<string> Kept(string condition, Errand[] rows, Expression<Func<Errand, bool>>? asked = null)
     {
         using var database = new LiveDatabase();
+        using (var types = database.Open()) types.Execute("CREATE DOMAIN local_moment AS timestamp; CREATE DOMAIN zoned_moment AS timestamptz");
         using (var context = Leaving.Context(
                    options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()),
                    m => { Tables(m); m.DeclarePostgres(pg => [pg.RowConstraintFunction()]); m.Entity<Errand>().DeclarePostgresUnchecked([new PgRowConstraint.DeleteGuard("rc") { When = Stored(condition) }]); }))
@@ -386,7 +789,7 @@ public sealed class ComparedMomentsTests
         var utc = new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc);
         return new Errand
         {
-            Id = id, Due = utc, Alias = utc, Millis = utc, Offset = utc, Later = utc, Day = utc.Date, Closed = At(closed), Short = At(closed), Coarse = At(closed), Moved = moved is { } hour ? At(hour) : null,
+            Id = id, Due = utc, Alias = utc, Dom = utc, Cat = utc, CatDay = utc.Date, CatDue = utc, Millis = utc, Offset = utc, Later = utc, Day = utc.Date, Closed = At(closed), Short = At(closed), Coarse = At(closed), Moved = moved is { } hour ? At(hour) : null,
             Doc = new() { Zoned = utc, Local = At(closed) },
         };
     }

@@ -60,14 +60,24 @@ internal static class PgStrings
 
     public static string ReadInTheSessionsTimeZone(string withTimeZone, string without)
         => $"{withTimeZone} is a timestamp with time zone and {without} a timestamp without time zone, which PostgreSQL reads in the time zone of the session there: the declaration would "
-           + "hold for other rows in another session, and EF Core has no query that compares the two unless Npgsql's legacy switch for timestamps is set. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
-           + $"with the properties' paths, Sql.Raw<T>(\"… {without} AT TIME ZONE 'UTC' …\").";
+           + "hold for other rows in another session, and EF Core has no query that compares the two unless Npgsql's legacy switch for timestamps is set. ";
 
-    // A date AT TIME ZONE is made a timestamp with time zone first, by the session's: the cast to a timestamp says it is none.
     public static string MidnightInTheSessionsTimeZone(string withTimeZone, string date)
         => $"{withTimeZone} is a timestamp with time zone and {date} a date, which PostgreSQL reads as the midnight in the time zone of the session there: the declaration would hold for "
-           + "other rows in another session. State one column type for both properties, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
-           + $"with the properties' paths, Sql.Raw<T>(\"… {date}::timestamp AT TIME ZONE 'UTC' …\").";
+           + "other rows in another session. ";
+
+    public static string MidnightInUtc(string sql) => $"{sql}::timestamp AT TIME ZONE 'UTC'";
+
+    /// <summary>The two ways out of a comparison by the session's time zone, for every column that stands there: with one left out it still goes by it.</summary>
+    /// <param name="inUtc">Each column that has no time zone, with its zone said.</param>
+    /// <param name="unknown">What nobody can judge: a column in a domain, SQL written by hand.</param>
+    public static string WayOutOfTheSessionsTimeZone(IReadOnlyList<string> inUtc, IReadOnlyList<string> unknown)
+        => $"State one column type for {(inUtc.Count + unknown.Count > 1 ? "every property there" : "both properties")}, HasColumnType(\"timestamp with time zone\"), or say the zone in SQL "
+           + $"with the properties' paths, Sql.Raw<T>(\"… {string.Join(" … ", inUtc)} …\")."
+           + (unknown.Count == 0
+                ? ""
+                : $" Your model does not say what type {string.Join(" and ", unknown)} {(unknown.Count == 1 ? "has" : "have")} in the database. What is no timestamp with time zone there needs the "
+                  + $"same, or the comparison still goes by the session's time zone: state that column type for its property too, or write {string.Join(" and ", unknown.Select(MidnightInUtc))} in the SQL.");
 
     public static string NoNumeric(object value, string storeType, bool isElement)
         => $"Npgsql saves no {ValueText.Of(value)} into a column of the type '{storeType}', so no row holds it. Compare it with a number the column holds, "

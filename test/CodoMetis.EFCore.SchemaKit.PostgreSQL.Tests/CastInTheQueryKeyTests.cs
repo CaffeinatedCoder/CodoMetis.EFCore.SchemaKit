@@ -200,7 +200,7 @@ public sealed class CastInTheQueryKeyTests
 
     /// <summary>
     /// A key that moves for one of these has every cast it needs to be the query's, with an <c>ltree</c> in it too, and of a domain, whose type is not
-    /// known. A domain by itself is written as it was (issue 769).
+    /// known. A domain the lambda converts moves a key by itself (issue 769), and is cast beside a text too, which one over an <c>ltree</c> is joined to with a dot.
     /// </summary>
     [TestMethod]
     public void A_key_that_moves_has_every_cast_of_the_query()
@@ -211,11 +211,13 @@ public sealed class CastInTheQueryKeyTests
 
         foreach (var (doc, key, written) in new (string, Expression<Func<Paper, string>>, string)[]
                  {
-                     ("jsonb", x => x.Code + (object)x.Other, "({Code} || {Other})"), ("jsonb", x => (object)x.Other + x.Code, "({Other} || {Code})"), ("jsonb", x => x.Code + (object)x.Other + (object)x.Doc, "(({Code} || {Other}) || {Doc})"),
+                     ("jsonb", x => x.Code + (object)x.Other, "({Code} || {Other}::text)"), ("jsonb", x => (object)x.Other + x.Code, "({Other}::text || {Code})"), ("jsonb", x => (object)x.Other + "1", "({Other}::text || '1')"), ("jsonb", x => x.Code + (object)x.Other + (object)x.Doc, "(({Code} || {Other}::text) || {Doc})"),
                      // One that can be null is a text already, an ltree as well.
-                     ("jsonb", x => x.Code + (object?)x.Maybe + (object)x.Other, "(({Code} || coalesce({Maybe}::text, '')) || {Other})"),
-                     ("jsonb", x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), ("jsonb", x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other} || {Doc}) || {Doc})"),
-                     ("jsonb", x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other} || '1') || {Doc}) || {Code})"), ("jsonb", x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                     ("jsonb", x => x.Code + (object?)x.Maybe + (object)x.Other, "(({Code} || coalesce({Maybe}::text, '')) || {Other}::text)"),
+                     ("jsonb", x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), ("jsonb", x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other}::text || {Doc}) || {Doc})"),
+                     ("jsonb", x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other}::text || '1') || {Doc}) || {Code})"), ("jsonb", x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                     // One nobody converted has no cast in the query, and none here.
+                     ("jsonb", x => x.Code + x.Other, "({Code} || {Other})"), ("jsonb", x => x.Other + "1", "({Other} || '1')"),
                      // Of what stands beside one of no known type as well, which may be a jsonb and merge it.
                      ("ltree", x => x.Other + x.Total + (object)x.Doc, "(({Other} || {Total}::text) || {Doc}::text)"), ("ltree", x => x.Total + x.Other + (object)x.Doc, "(({Total}::text || {Other}) || {Doc}::text)"),
                      ("ltree", x => (object)x.Other + (x.Code + (object)x.Doc), "(({Other}::text || {Code}) || {Doc}::text)"),
@@ -230,6 +232,29 @@ public sealed class CastInTheQueryKeyTests
             }));
             Assert.AreEqual(written, ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Paper))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString(), key.ToString());
         }
+    }
+
+    public enum Mood
+    {
+        Calm,
+        Loud,
+    }
+
+    public sealed class Letter
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "";
+        public Mood Mood { get; set; }
+    }
+
+    /// <summary>An enum's type is not known either, and is taken outside <c>Sql.Unchecked</c>: beside a text it has no cast, as before.</summary>
+    [TestMethod]
+    public void An_enum_beside_a_text_is_written_as_it_was()
+    {
+        using var context = Leaving.Context(
+            options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit().MapEnum<Mood>("mood")),
+            m => m.Entity<Letter>().DeclarePostgres(pg => [pg.BTree(x => x.Code + x.Mood, name: "ix")]));
+        Assert.AreEqual("({Code} || {Mood})", ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Letter))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString());
     }
 
     /// <summary><c>Sql.Unchecked</c> is taken out of a lambda ahead of every rule, so a key has the casts it has without it, wherever it stands (#715).</summary>

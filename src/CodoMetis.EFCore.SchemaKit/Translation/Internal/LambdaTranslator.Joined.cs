@@ -25,7 +25,7 @@ internal static partial class LambdaTranslator
         var hasAQuery = HasAQuery(concat, root);
         if (refused is null && hasAQuery) return;
 
-        reason = RawSql.Shown(reason);
+        reason = RawSql.Unmarked(reason);
         throw new NotSupportedException(hasAQuery ? SchemaKitStrings.NotJoined(concat, root.Facts.EntityType, reason) : SchemaKitStrings.NotJoinedInAQuery(concat, root.Facts.EntityType, reason));
 
         // A ?? is inside where each of its columns is. SQL written by hand is the consumer's own word for what it is.

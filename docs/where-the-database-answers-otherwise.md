@@ -91,6 +91,14 @@ true for.
   the row, and in C# the two are different.
 - **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
   moment, and `==` is true for them in C#. PostgreSQL calls them two values.
+- **A domain over a `timestamp` beside a `timestamp with time zone` is compared in the time zone of the session.**
+  Your model does not say what type a domain is over, so `Sql.Unchecked(x.LocalNote > x.Due)` builds. PostgreSQL then
+  reads `LocalNote` in the time zone of the client. A row guard keeps a row for a client in UTC and lets it go for one
+  in Tokyo, and your query answers the same way. Name the zone of the column that has none, here the one in the domain:
+  `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`. Over a `timestamp with time zone` it is the other way round. Beside a
+  `DueNote` in such a domain the plain `timestamp` is read in the client's time zone, and EF Core has no query for the two. Write
+  `Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")`. In both cases you can also give the two properties one column type
+  in place of the domain, `HasColumnType("timestamp with time zone")`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.
@@ -190,9 +198,30 @@ is rejected with a message that says how:
   On PostgreSQL that is also so for some arrays and lists: of JSON, `cidr`, `macaddr`, `NpgsqlInet`, `pg_lsn`, bits,
   `hstore`, `tsvector` and the geometric types, but for a `point[]` without nulls, and of `ltree` with nulls. It
   is so for a `HashSet<T>`, a `SortedSet<T>`, a `Queue<T>`, a `Stack<T>`, a `LinkedList<T>`, an `IImmutableList<T>`
-  and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. An `ImmutableDictionary` has its pairs in another
-  order each time your application starts, so a condition with one would be another text in each build. Use
-  a `Dictionary`.
+  and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. The next point has the
+  `ImmutableDictionary`.
+- **A set or a dictionary that may be in another order each time your application starts.** An `ImmutableDictionary`, an
+  `ImmutableHashSet` and a `FrozenSet` are in the order of their hash codes, and .NET makes those of a string anew in
+  each process. A condition with one could be another text in each build. `migrations add` would drop the index and create it
+  again, and `Migrate()` would throw on some starts and not on others. Your model fails to build
+  (`NotSupportedException`), inside `Sql.Unchecked(…)` too. So it does for a set inside a list, for a set's builder, for a
+  `ReadOnlySet<T>` around one, and for the `Keys` and `Values` of an `ImmutableDictionary`. Use a `Dictionary<string, string>` or a
+  `List<T>`, and fill it in an order of your own:
+
+  ```csharp
+  string[] tags = ["cold", "fragile"];   // and not [.. anImmutableHashSet]
+  ```
+
+  Some sets always have the same order and work: one of numbers, dates, `Guid`s or an enum, one with a single
+  element, and a `FrozenSet<string>` without a null that you made with an ordinal comparer. If that comparer ignores case, the set may hold only ASCII.
+  A set of a type of your own is rejected even if its order never changes, since SchemaKit cannot tell.
+
+  SchemaKit does not notice the order in these places, so put the parts in order yourself:
+  - in a copy, such as a `List<T>` you filled from such a set, or the keys of a `ConcurrentDictionary` with a `Uri` as its key
+  - in a query over such a set, such as `tags.Where(…)`, and in the keys of an `ImmutableDictionary` you hold as an `IDictionary`
+  - in what a value converter of yours writes, as JSON for example
+  - in a `jsonb` column inside `Sql.Unchecked(…)`: a set or a dictionary in a property of your class or in a
+    `Dictionary<TKey, TValue>`, and a `ReadOnlyDictionary`, a `FrozenDictionary` or a `ConcurrentDictionary`
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for
@@ -223,4 +252,4 @@ Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Serve
 `LambdaOverARowLiveTests`, `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
 `vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`,
 `TransactionIdLiteralTests` for `xid`, `cid` and `oid`, and `CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
-cannot hold.
+cannot hold. `HashOrderTests` has the sets and dictionaries.

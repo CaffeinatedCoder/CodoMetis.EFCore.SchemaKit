@@ -1791,15 +1791,25 @@ what is still missing: `[SchemaFunction]`).
   entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
   filter takes no two columns. PostgreSQL's
   answers for a `timestamp with time zone` beside one without and beside a `date` (#742, decided by the maintainer the same day), by any
-  name of the types, a member of a document by its stated type, a `DateOnly` under `object` too. A `??` over several store types, two
-  names of one among them, has none of its own and is asked about as its first column, whose type EF Core gives the whole; its
-  operands were asked about beside each other before. EF Core's query is the oracle of the first pair: it has none, without
+  name of the types, a schema or quotes included, a member of a document by its stated type, a `DateOnly` under `object` too. **A `??` over several
+  store types, two names of one among them, has none of its own and is asked about by each of its columns** (#758): its first alone, whose type
+  EF Core gives the whole, may be a domain or SQL written by hand, which say nothing. That refuses no `??` whose known columns are all on one
+  side, since its operands were asked about beside each other before (`A_coalesce_is_asked_about_by_each_of_its_columns`). **An interface and
+  `ValueType` around either side are looked through as `object` is** (`Conversions.Unboxed`), for this question alone
+  (`Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object`): every other rule that asks for the store type of a `??` still finds none under
+  an interface (`IsCast`, #763). A domain by itself is taken, inside `Sql.Unchecked` alone
+  since #715: nothing in a model says what it is over, and EF Core's query goes by the session's zone as the guard does. It is a point of the
+  page (`A_domain_over_a_moment_is_compared_by_the_sessions_time_zone`). EF Core's query is the oracle of the first pair: it has none, without
   Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
   of #715 the pair would be a point on the page; it is refused since a guard lets rows through and who deletes decides which, and its
   message does not say that there is no query. The two grids hold both statements
   (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
   `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
-  makes a `timestamp with time zone` of it first, by the session's. A null test of a `??` of the two is written over each and is taken, `== null`,
+  makes a `timestamp with time zone` of it first, by the session's. **It is said of every column that stands there and has no zone, and of what nobody can judge
+  with a condition** (`PgStrings.WayOutOfTheSessionsTimeZone`): of two columns alone, the advice led to a model that builds and still goes by the session. So the
+  spelling is told the `others` with each two, and the outermost node asks, a comparison about the columns of each `??` in it
+  (`Scope.AskedAround`). `Both_ways_out_keep_the_rows_CSharp_says_whatever_else_stands_beside_the_two` follows both ways as the message has them, for each `??` of one to
+  three columns in three zones; a model that builds shows nothing of that. A null test of a `??` of the two is written over each and is taken, `== null`,
   and `HasValue` over it is refused.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
@@ -1952,7 +1962,7 @@ what is still missing: `[SchemaFunction]`).
   not convert, `"Total"::bytea`, or no cast where the two are stored alike, `x.Sheet + x.Doc + (object)x.Doc`; a type of a stated length, a `varchar(20)` or a `bit(4)`, gives way to
   the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
   `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
-  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows and which stands in `Sql.Unchecked` alone (#715), and what stands beside one; by itself a domain over an `ltree` that the lambda converts is written as it was (#769, `A_key_that_moves_has_every_cast_of_the_query`). A `jsonb` column
+  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows and which stands in `Sql.Unchecked` alone (#715), and what stands beside one. A domain the lambda converts moves a key by itself, whatever it is over (#769, decided by the maintainer on 2026-12-28, `A_domain_the_lambda_converts_is_the_text_the_query_joins`); an enum, unknown too and taken outside the marker, does not (`An_enum_beside_a_text_is_written_as_it_was`). A `jsonb` column
   is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree` or a type nobody knows.
   `CastInTheQueryKeyGridLiveTests` holds it for
   every operand beside every other, two and three in a row: a key moved only where the server rejected it or its index served no query, by the planner's word, and holds what the query has, or C#'s text where that is what #706 keeps.
@@ -2095,7 +2105,7 @@ what is still missing: `[SchemaFunction]`).
   `ObservableCollection<T>` was refused. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
   PostgreSQL's package reads what is an `IList<T>` and no set as its array (`ArrayOf`), whose text Npgsql wrote in every cell asked, and so does `StoredAs` for an
   enum's elements. A path and a polygon are lists of points and stay themselves. Any other collection is refused, and EF Core is asked that it throws when it tracks one (`IsTracked`). What is refused there is on a written list, on the page and in
-  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process.
+  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process, below.
 - **The list is the grid's columns, and nobody edits it without them.**
   `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a
   listed pair is wrong in silence but for what a page says. So a pair is added as a column first, with every server's file, and the list last. **Each cell is
@@ -2124,6 +2134,17 @@ what is still missing: `[SchemaFunction]`).
   `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
   (`The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly`). A member read of what is inside is inside, `Sql.Unchecked(x.Tag).Value`. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
   key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
+- **A value whose parts are in the order of hash codes is refused beside a column unless that order is known to be the same in every process, inside the marker too** (#771,
+  `HashOrder`, asked in `ModelFacts` where a mapping writes a value, so for every provider). The marker says what a pair of types means, and this is about what is stored: the
+  text was another at each build, `migrations add` dropped and created an index nobody changed, and `Migrate()` threw in four starts of six. It needs no marker to be met: an
+  `ImmutableHashSet<string>` beside an `ICollection<string>` is a measured pair on PostgreSQL, and a JSON text on SQL Server. Refused are `ImmutableHashSet`, `ImmutableDictionary`
+  and `FrozenSet`, what is nested in one (a builder, the `Keys` and `Values` of an `ImmutableDictionary`), a `ReadOnlySet` around one, and one that is an element written by a
+  mapping of its own (`ElementTypeMapping`). **Taken is what was measured to have one order**: numbers, dates, a `Guid` and an enum under the default comparer, one part or none, and a
+  `FrozenSet<string>` under an ordinal comparer without a null, of ASCII alone where it ignores case. A type's own hash code cannot be judged, so any other element is refused. Behind a
+  converter the model states, what that one made is asked, never what the provider makes of it: `HasConversion<string>()` states none, and SQL Server's JSON converter stands behind
+  the model's. No snapshot is asked, since it holds the text. One process has one seed, so `HashOrderTests` has comparers of its own stand in for the others, and
+  `What_is_taken_is_one_text_in_real_processes_and_what_is_refused_moves` starts the test assembly six times (`Program`): a new kind of value is a row in its list. **Not seen**
+  are a copy, a query over such a set, what a stated converter writes, which may order the parts and is right then, and a class or a dictionary in a `jsonb` inside the marker (#773).
 - **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
   packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
   (there is none); one that is C#'s is right, whatever the query's constant is.

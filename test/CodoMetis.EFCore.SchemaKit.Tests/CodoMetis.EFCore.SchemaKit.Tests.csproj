@@ -9,6 +9,8 @@
              The shipping project never disables this; InternalApiConventionTests holds it to that.
              SK9001 is SchemaKit's own experimental contract, which these tests are about. -->
         <NoWarn>$(NoWarn);EF1001;SK9001;1591</NoWarn>
+        <!-- The entry point is Program.cs: HashOrderTests starts this assembly as processes of its own. -->
+        <GenerateProgramFile>false</GenerateProgramFile>
     </PropertyGroup>
 
     <ItemGroup>
