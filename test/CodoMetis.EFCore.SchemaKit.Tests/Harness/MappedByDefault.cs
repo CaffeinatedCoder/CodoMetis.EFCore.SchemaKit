@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -25,7 +27,46 @@ internal static class MappedByDefault
             .Where(type => !type.ContainsGenericParameters && !type.IsAbstract && !type.IsByRefLike && !type.IsPointer && type != typeof(void) && type != typeof(IPAddressCollection) && type != typeof(JsonElement.ArrayEnumerator) && (!type.IsEnum || type == typeof(DayOfWeek) || type.Assembly == typeof(MappedByDefault).Assembly))
             .Concat([typeof(byte[]), typeof(Dictionary<string, string>), typeof(ImmutableDictionary<string, string>)]).Distinct();
 
-    private static readonly Type[] Collections = [typeof(List<>), typeof(IList<>), typeof(ICollection<>), typeof(IReadOnlyList<>), typeof(IReadOnlyCollection<>), typeof(IEnumerable<>)];
+    /// <summary>
+    /// Every collection of one type of element the base library has, and a consumer's own: nobody has written them down, so that one nobody thought of is
+    /// asked as well. Which of them a provider maps is the provider's to say.
+    /// </summary>
+    private static readonly Type[] Collections =
+    [
+        .. new[] { typeof(List<>), typeof(HashSet<>), typeof(Collection<>), typeof(ObservableCollection<>), typeof(LinkedList<>), typeof(ImmutableList<>) }.Select(type => type.Assembly).Distinct()
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => type.Namespace is "System.Collections.Generic" or "System.Collections.ObjectModel" or "System.Collections.Immutable" && type.IsGenericTypeDefinition && !type.IsNested && type.GetGenericArguments().Length == 1
+                           && type.GetInterfaces().Prepend(type).Any(one => one.IsGenericType && one.GetGenericTypeDefinition() == typeof(IEnumerable<>))),
+        typeof(OwnList<>), typeof(OwnCollection<>),
+    ];
+
+    /// <summary>Two lists of a consumer's own.</summary>
+    public sealed class OwnList<T> : List<T>;
+
+    public sealed class OwnCollection<T> : Collection<T>;
+
+    /// <summary>
+    /// Whether EF Core tracks an entity with a value of the type, which it has to before it saves one: it throws for a collection that is no list, and
+    /// then no row of a consumer's holds one.
+    /// </summary>
+    public static bool IsTracked(Type type, Func<Action<ModelBuilder>, DbContext> context)
+    {
+        var held = type.IsValueType && Nullable.GetUnderlyingType(type) is null ? typeof(Nullable<>).MakeGenericType(type) : type;
+        var row = (IRowOf)Activator.CreateInstance(typeof(RowOf<>).MakeGenericType(held))!;
+        // Made ahead of the question: a type the harness has no value of is no type EF Core refuses.
+        var one = row.WithAValue();
+        using var built = context(modelBuilder => row.Configure(modelBuilder, asKey: true, (_, _) => { }));
+        try
+        {
+            built.Add(one);
+            built.ChangeTracker.DetectChanges();
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or NotSupportedException or MissingMethodException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Each type with the store type it has by itself: a scalar, its array, one whose elements can be null, and every collection of those two.</summary>
     public static IReadOnlyList<(Type Type, string Store)> Of(DbContext context, IEnumerable<Type> ofTheProvider)
@@ -57,6 +98,9 @@ internal static class MappedByDefault
     public interface IRowOf
     {
         void Configure(ModelBuilder modelBuilder, bool asKey, Action<EntityTypeBuilder, LambdaExpression> declare);
+
+        /// <summary>A row with a value of the type.</summary>
+        object WithAValue();
     }
 
     public sealed class RowOf<T> : IRowOf
@@ -70,26 +114,37 @@ internal static class MappedByDefault
         void IRowOf.Configure(ModelBuilder modelBuilder, bool asKey, Action<EntityTypeBuilder, LambdaExpression> declare)
         {
             var row = modelBuilder.Entity<RowOf<T>>();
+            row.Property(x => x.Id).ValueGeneratedNever();
             row.Property(x => x.C).IsRequired(false);
             row.Property(x => x.P).IsRequired(false);
             var x = Expression.Parameter(typeof(RowOf<T>), "x");
             var c = Expression.Property(x, nameof(C));
 
             // A type without an == is in no condition a consumer can write.
-            if (!asKey && typeof(T).IsValueType && Nullable.GetUnderlyingType(typeof(T)) is { IsPrimitive: false, IsEnum: false } type && type.GetMethod("op_Equality") is null) return;
+            if (!asKey && typeof(T).IsValueType && Nullable.GetUnderlyingType(typeof(T)) is { IsPrimitive: false, IsEnum: false } type && type.GetMethod("op_Equality", [type, type]) is null) return;
 
             declare(row, asKey ? Expression.Lambda(Expression.Coalesce(c, Expression.Property(x, nameof(P))), x) : Expression.Lambda<Func<RowOf<T>, bool>>(Expression.Equal(c, Expression.Constant(ValueOf(), typeof(T))), x));
         }
 
+        object IRowOf.WithAValue() => new RowOf<T> { Id = 1, C = (T)ValueOf() };
+
         private static object ValueOf()
         {
             var type = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+            if (type.IsInterface) type = Held(type);
             return type == typeof(string) ? "a" : type == typeof(Uri) ? new Uri("https://a.example/") : type == typeof(PhysicalAddress) ? PhysicalAddress.None : type == typeof(IPAddress) ? IPAddress.Any
                  : type == typeof(JsonDocument) ? JsonDocument.Parse("1")
                  : type == typeof(DateTime) || type == typeof(DateTimeOffset) || type.IsValueType ? Activator.CreateInstance(type)!
                  : type.IsArray ? Array.CreateInstance(type.GetElementType()!, 1)
-                 : Activator.CreateInstance(type.IsInterface ? typeof(List<>).MakeGenericType(type.GetGenericArguments()) : type)!;
+                 : type.IsGenericType && type.GetField("Empty") is { IsStatic: true } empty ? empty.GetValue(null)!
+                 : type.IsGenericType && type.GetProperty("Empty", type) is { } none ? none.GetValue(null)!
+                 : Activator.CreateInstance(type)!;
         }
+
+        // An interface holds a list where that is one, and otherwise the first that is.
+        private static Type Held(Type type)
+            => new[] { typeof(List<>), typeof(HashSet<>), typeof(ImmutableList<>), typeof(ImmutableHashSet<>), typeof(ImmutableQueue<>), typeof(ImmutableStack<>) }
+                .Select(held => held.MakeGenericType(type.GetGenericArguments())).First(type.IsAssignableFrom);
     }
 
     /// <summary>What refuses a key over two columns of each type, by the type; a type that is taken is not in it.</summary>
@@ -109,12 +164,26 @@ internal static class MappedByDefault
                 using var built = context(modelBuilder => row.Configure(modelBuilder, asKey, declare));
                 _ = built.Model;
             }
-            catch (Exception e) when (e is NotSupportedException or InvalidOperationException)
+            catch (Exception e) when (e is NotSupportedException or InvalidOperationException or ArgumentException)
             {
-                refused[pair] = e.Message;
+                // What no model has without a declaration either is not mapped by itself, whatever the mapping source says of it.
+                if (IsInAModel(row, context)) refused[pair] = e.Message;
             }
         });
         return refused;
+    }
+
+    private static bool IsInAModel(IRowOf row, Func<Action<ModelBuilder>, DbContext> context)
+    {
+        try
+        {
+            using var built = context(modelBuilder => row.Configure(modelBuilder, asKey: true, (_, _) => { }));
+            return built.Model is not null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>Holds that what a provider maps by itself is taken, or refused for a reason somebody has written down, and that no reason is left over.</summary>

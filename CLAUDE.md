@@ -2074,8 +2074,10 @@ what is still missing: `[SchemaFunction]`).
   `numeric(20,0)[]`, where a `decimal[]` is cut.
 - **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
   `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
-  type, some 550 on PostgreSQL. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
-  PostgreSQL's package reads a collection as its array (`ArrayOf`), whose text Npgsql writes. What is refused there is on a written list, on the page and in
+  type of the base library, which reflection finds and nobody has written down: a list of six was `ArrayOf`'s own held to itself, and an
+  `ObservableCollection<T>` was refused. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
+  PostgreSQL's package reads what is an `IList<T>` and no set as its array (`ArrayOf`), whose text Npgsql wrote in every cell asked, and so does `StoredAs` for an
+  enum's elements. A path and a polygon are lists of points and stay themselves. Any other collection is refused, and EF Core is asked that it throws when it tracks one (`IsTracked`). What is refused there is on a written list, on the page and in
   the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process.
 - **The list is the grid's columns, and nobody edits it without them.**
   `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a

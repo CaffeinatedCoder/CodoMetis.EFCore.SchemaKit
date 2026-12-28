@@ -181,8 +181,9 @@ is rejected with a message that says how:
   `int` you store as `money` is `$5.00` in a text. Your model fails to build (`NotSupportedException`)
   until you put that part into `Sql.Unchecked(…)`.
   On PostgreSQL that is also so for some arrays and lists: of JSON, `cidr`, `macaddr`, `NpgsqlInet`, `pg_lsn`, bits,
-  `hstore`, `tsvector` and the geometric types, but for a `point[]` without nulls, and of `ltree` with nulls. All
-  others you get without stating a column type work. An `ImmutableDictionary` has its pairs in another
+  `hstore`, `tsvector` and the geometric types, but for a `point[]` without nulls, and of `ltree` with nulls. It
+  is so for a `HashSet<T>`, a `SortedSet<T>`, a `Queue<T>`, a `Stack<T>`, a `LinkedList<T>`, an `IImmutableList<T>`
+  and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. An `ImmutableDictionary` has its pairs in another
   order each time your application starts, so a condition with one would be another text in each build. Use
   a `Dictionary`.
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would

@@ -211,6 +211,12 @@ public sealed class UncheckedTests
         Assert.IsNull(RefusedAs<List<ParcelUrgency>>("urgency[]", x => x.C == new List<ParcelUrgency> { ParcelUrgency.Low }));
         StringAssert.Contains(RefusedAs<List<string>>("character varying(5)[]", x => x.C == texts), "which is stored as 'character varying(5)[]' and is a List<String> in C#");
         StringAssert.Contains(RefusedAs<List<int>>("smallint[]", x => x.C == new List<int> { 1 }), "which is stored as 'smallint[]' and is a List<Int32> in C#");
+        // Any class that is a list, and none that is a set, a sorted one of which is an IList<T> too: it has an order of its own.
+        Assert.IsNull(RefusedAs<System.Collections.ObjectModel.ObservableCollection<int>>("integer[]", x => x.C == new System.Collections.ObjectModel.ObservableCollection<int> { 1 }));
+        Assert.IsNull(RefusedAs<System.Collections.ObjectModel.ReadOnlyCollection<int>>("integer[]", x => x.C == new List<int> { 1 }.AsReadOnly()));
+        var (sorted, once) = (System.Collections.Immutable.ImmutableSortedSet.Create(1), new HashSet<int> { 1 });
+        StringAssert.Contains(RefusedAs<System.Collections.Immutable.ImmutableSortedSet<int>>("integer[]", x => x.C == sorted), "is an ImmutableSortedSet<Int32> in C#");
+        StringAssert.Contains(RefusedAs<HashSet<int>>("integer[]", x => x.C == once), "is a HashSet<Int32> in C#");
         // A ulong[] is in one of these, and a decimal[] is cut there.
         StringAssert.Contains(RefusedAs<decimal[]>("numeric(20,0)[]", x => x.C == new[] { 5m }), "has not measured");
         Assert.IsNull(RefusedAs<ulong[]>("numeric(20,0)[]", x => x.C == new[] { 5ul }));

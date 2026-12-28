@@ -470,12 +470,13 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         var (property, _) = Scalar(path);
         var type = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
 
-        // The converter of a list is made of its elements'. An enum's and one the model states are looked through as a
+        // The converter of a list is made of its elements', where the model states none for the whole, a value object's over a list. An enum's and one the model states are looked through as a
         // scalar's are. One the type has by itself is not: a ulong[] is in a numeric(20,0)[], which cuts a decimal[]. A list
         // that is one text, as SQL Server's is, holds that text.
-        if (Mapping(property) is { ElementTypeMapping: { } elements } list && ElementOf(type) is { } element)
+        if (!StatesAConverter(path) && Mapping(property) is { ElementTypeMapping: { } elements } list)
         {
             if (list.Converter?.ProviderClrType == typeof(string)) return typeof(string);
+            if (ElementOf(type) is not { } element) return type;
 
             var held = Nullable.GetUnderlyingType(element) ?? element;
             if (elements.Converter is not { } each || !(held.IsEnum || IsStated(property.GetElementType()))) return type;
@@ -496,9 +497,13 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
 
         static bool IsStated(IReadOnlyElementType? elements) => elements is not null && (elements.GetValueConverter() is not null || elements.GetProviderClrType() is not null);
 
+        // Of an array and of a list, by any type a List<T> is and by any that is an IList<T>. A set or a queue is neither, and stays itself.
         static Type? ElementOf(Type list)
             => list.IsArray ? list.GetElementType()
-             : list.GetInterfaces().Prepend(list).FirstOrDefault(one => one.IsGenericType && one.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
+             : list.GetInterfaces().Prepend(list).FirstOrDefault(one => one.IsGenericType && one.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0] is { } of
+               && (list.IsAssignableFrom(typeof(List<>).MakeGenericType(of)) || list.IsAssignableTo(typeof(IList<>).MakeGenericType(of)) && !list.IsAssignableTo(typeof(IReadOnlySet<>).MakeGenericType(of)))
+                   ? of
+                   : null;
     }
 
     // C# orders an enum by its numbers. What the column holds is asked, so that the member of a value object that is

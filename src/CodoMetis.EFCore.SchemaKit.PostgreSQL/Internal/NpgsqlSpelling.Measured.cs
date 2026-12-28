@@ -159,12 +159,21 @@ internal sealed partial class NpgsqlSpelling
             ? $"{element}{string.Concat(facets.Value.Where(character => !char.IsWhiteSpace(character)))}[]"
             : null;
 
-    // A list is an array to Npgsql, by any of the types a model may give it, and its literal is the array's. The list above has it as that.
+    // A list is an array to Npgsql, whichever type a model gives it: an interface a List<T> is, or a class that is an IList<T>, a consumer's own among
+    // them. It hands out its elements in their order, so its literal is the array's, and the list above has it as that. No set, which has an order of
+    // its own, and no queue or stack: EF Core throws when it tracks one. A path and a polygon are lists of points and stand on the list as themselves.
     internal static Type ArrayOf(Type type)
-        => type.IsGenericType && type.GetGenericTypeDefinition() is var list
-           && (list == typeof(List<>) || list == typeof(IList<>) || list == typeof(ICollection<>) || list == typeof(IReadOnlyList<>) || list == typeof(IReadOnlyCollection<>) || list == typeof(IEnumerable<>))
-               ? type.GetGenericArguments()[0].MakeArrayType()
-               : type;
+    {
+        if (type.IsArray || ByThemselves.Contains(type)
+            || type.GetInterfaces().Prepend(type).FirstOrDefault(one => one.IsGenericType && one.GetGenericTypeDefinition() == typeof(IEnumerable<>)) is not { } several) return type;
+
+        var element = several.GetGenericArguments()[0];
+        return type.IsAssignableFrom(typeof(List<>).MakeGenericType(element)) || type.IsAssignableTo(typeof(IList<>).MakeGenericType(element)) && !type.IsAssignableTo(typeof(IReadOnlySet<>).MakeGenericType(element))
+                   ? element.MakeArrayType()
+                   : type;
+    }
+
+    private static readonly FrozenSet<Type> ByThemselves = Measured.Values.SelectMany(types => types).ToFrozenSet();
 
     // PostgreSQL orders an enum by the order its labels were created in. MapEnum has them created in alphabetical order, so
     // x.Priority > Priority.Low over high, low, medium is true of medium alone (#720). Labels the model declares in the order of

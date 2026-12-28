@@ -164,11 +164,16 @@ public sealed class ValueGridTests
         ("an array of bits, of a text search's documents, of places in the log, or of pairs", (_, store) => store is "bit varying[]" or "tsvector[]" or "pg_lsn[]" or "hstore[]", "Nobody has asked."),
         ("an ImmutableDictionary", (type, store) => store is "hstore" && type != typeof(Dictionary<string, string>), "It hands out its pairs in another order in each process, so the text of the literal would differ from build to build."),
         ("an array of ltree whose elements can be null", (type, store) => store is "ltree[]" && HasNullableElements(type), "Nobody has asked."),
+        ("a collection EF Core does not track", (type, store) => store.EndsWith("[]", StringComparison.Ordinal) && !type.IsArray && !MappedByDefault.IsTracked(type, PgValueGrid.Instance.Context) && !IsAList(type), "A set, a queue, a stack or a linked list: EF Core throws before it saves a row with one."),
+        ("a set or a queue of ranges", (type, store) => store.EndsWith("multirange", StringComparison.Ordinal) && !type.IsArray && !IsAList(type), "Npgsql throws for a value of one."),
         ("a multirange whose ranges can be null", (type, store) => store.EndsWith("multirange", StringComparison.Ordinal) && HasNullableElements(type), "PostgreSQL has none with a null."),
         ("a type of Npgsql's own that no model stores", (type, store) => store is "record" or "record[]" or "tid" or "tid[]" || type.Name is "NpgsqlCidr" || store is "tsquery" && type != typeof(NpgsqlTsQuery), "A row, the place of one, a part of a value, and an obsolete type."),
     ];
 
     private static Type? ElementOf(Type type) => type.IsArray ? type.GetElementType() : type.IsGenericType ? type.GetGenericArguments()[0] : null;
+
+    // By what PostgreSQL's package reads as an array, which IsTracked is asked beside.
+    private static bool IsAList(Type type) => NpgsqlSpelling.ArrayOf(type).IsArray;
 
     private static bool HasNullableElements(Type type) => ElementOf(type) is { } element && Nullable.GetUnderlyingType(element) is not null;
 

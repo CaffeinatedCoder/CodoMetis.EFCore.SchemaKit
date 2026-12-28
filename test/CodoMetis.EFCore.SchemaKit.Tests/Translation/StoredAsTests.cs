@@ -15,6 +15,8 @@ public sealed class StoredAsTests
 
     public enum Mapped { One, Two }
 
+    public sealed record Held(int[] Values);
+
     public sealed class Listed
     {
         public int Id { get; set; }
@@ -25,6 +27,10 @@ public sealed class StoredAsTests
         public Mapped[] InTheirType { get; set; } = [];
         public ulong[] Wide { get; set; } = [];
         public List<string> Tags { get; set; } = [];
+        public System.Collections.ObjectModel.ObservableCollection<Step> Watched { get; set; } = [];
+        public Held Held { get; set; } = new([]);
+        public HashSet<Step> Once { get; set; } = [];
+        public HashSet<int> OnceAsTexts { get; set; } = [];
     }
 
     private static Type? Of(Provider provider, string path)
@@ -35,6 +41,10 @@ public sealed class StoredAsTests
             {
                 listed.PrimitiveCollection(x => x.Named).ElementType().HasConversion<string>();
                 listed.PrimitiveCollection(x => x.Texts).ElementType().HasConversion<string>();
+                // EF Core composes no such converter with the one that makes a text of a list.
+                if (provider == Provider.Npgsql) listed.Property(x => x.Held).HasConversion(v => v.Values, v => new Held(v));
+                else listed.Ignore(x => x.Held);
+                listed.PrimitiveCollection(x => x.OnceAsTexts).ElementType().HasConversion<string>();
             }));
         return new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Listed))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>()).StoredAs(path);
     }
@@ -45,10 +55,12 @@ public sealed class StoredAsTests
     /// </summary>
     [TestMethod]
     [DataRow("Steps", typeof(int[])), DataRow("Gaps", typeof(int?[])), DataRow("Named", typeof(string[])), DataRow("Texts", typeof(string[])), DataRow("InTheirType", typeof(Mapped[])), DataRow("Wide", typeof(ulong[])), DataRow("Tags", typeof(List<string>))]
+    // What a value object holds is its converter's to say, a class that is a list is looked into as one, and a set stays itself.
+    [DataRow("Held", typeof(int[])), DataRow("Watched", typeof(int[])), DataRow("Once", typeof(HashSet<Step>))]
     public void The_elements_of_an_array_are_what_the_column_holds(string path, Type stored) => Assert.AreEqual(stored, Of(Provider.Npgsql, path));
 
     /// <summary>SQL Server has no array: a list is one text there.</summary>
     [TestMethod]
-    [DataRow("Steps"), DataRow("Tags"), DataRow("Texts")]
+    [DataRow("Steps"), DataRow("Tags"), DataRow("Texts"), DataRow("Once"), DataRow("OnceAsTexts")]
     public void A_list_in_one_text_is_the_text(string path) => Assert.AreEqual(typeof(string), Of(Provider.SqlServer, path));
 }
