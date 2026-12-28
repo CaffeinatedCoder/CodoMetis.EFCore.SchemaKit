@@ -21,6 +21,12 @@ the work, and close it from the PR (`Closes #n`).
   object does: `documentation`, and a point on the page of differences with its row. EF Core has
   no query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
   `silent`. CLAUDE.md, "What counts as correct", says what the issue has to hold
+- **A review holds a merge for a regression or a false statement only** (decided 2026-12-28, #631):
+  something `main` does right, or refuses out loud, that the PR makes wrong or silent, or a
+  sentence of the PR that is not true. What `main` already does wrong is filed and sorted, and not
+  fixed in that PR. A second review reads what changed since the first. No new probe or sweep
+  before `rc.1`, which waits for one thing: no known silent bug in a declaration that does not
+  use `Sql.Unchecked(…)`
 - **PRs** carry their issue's labels and milestone, open with `Closes #n`, and describe the
   problem, the change and how it was verified (`.github/PULL_REQUEST_TEMPLATE.md`).
   `pr-hygiene.yml` fails a PR with no type label, a bug with no severity, or no closing reference

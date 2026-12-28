@@ -44,6 +44,12 @@ where the migration applies. It answers as the object does: `documentation`, and
 query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
 `silent`. [CLAUDE.md](CLAUDE.md#what-counts-as-correct) says what the issue has to hold.
 
+A review holds a pull request for two things: a regression, which is something `main` does right
+or refuses out loud that the pull request makes wrong or silent, and a sentence of the pull
+request that is not true. What `main` already does wrong gets an issue of its own and is not fixed
+in that pull request. A second review reads what changed since the first. `rc.1` waits for one
+thing: no known silent bug in a declaration that does not use `Sql.Unchecked(…)`.
+
 A release is an `epic` with a milestone of the same version. Its work is attached as sub-issues
 and carries the milestone.
 

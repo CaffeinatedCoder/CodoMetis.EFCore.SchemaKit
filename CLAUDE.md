@@ -5200,6 +5200,16 @@ A guard is not done until it has been shown to fail without what it guards.
   a column whose pair of store type and C# type no grid measures is #715's and gets no issue of its own. The
   issue has the declaration, the rows, what C#, the object and EF Core's query in both forms answer, which of
   (a) to (d) it is, the group and the servers. One that was only read has `question` beside its labels.
+- **A review holds a merge for a regression or a false statement, and for nothing else** (decided by the
+  maintainer on 2026-12-28, on #631). A regression is something `main` does right, or refuses out loud, that
+  the pull request makes wrong or silent. A false statement is one in the changelog, a page, this file, a
+  message or a test's claim. What `main` already does wrong is filed as an issue of its own, sorted as above,
+  and is not fixed in that pull request. A second review of a pull request reads what changed since the
+  first. Until `rc.1` nobody writes a new probe or sweep: a change is measured as far as it reaches, and what
+  is found beside it is filed.
+- **`rc.1` waits for one thing: no known silent bug in a declaration that does not use `Sql.Unchecked(…)`**
+  (the same decision). A statement the server rejects and a gap inside the marker are documented and hold
+  nothing. The review of the whole release (#631) is held to regressions against `preview.7`.
 
 ## Upstream pins
 
