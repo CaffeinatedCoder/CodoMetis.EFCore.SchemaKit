@@ -136,6 +136,7 @@ public sealed class SpelledOperandTests
             return string.Join(" ", spelling.Told.Select(operand => operand.IsCastInTheQuery ? "cast" : "-"));
         }
 
+        object text = "a";
         (Expression<Func<Note, string>> Key, string Told)[] rows =
         [
             (x => x.Code + x.Total, "- cast"),
@@ -150,6 +151,10 @@ public sealed class SpelledOperandTests
             (x => x.Code + x.Blob, "- -"),
             (x => (object)x.Doc + "1", "cast -"),
             (x => "1" + (object)x.Doc + x.Total, "- cast cast"),
+            // A value too: one the lambda converts, and an object that holds a text.
+            (x => x.Code + (object)"a", "- cast"),
+            (x => text + x.Code + x.Total, "cast - cast"),
+            (x => x.Code + "a", "- -"),
             // Behind a class, and in the group of a string.
             (x => x.Blob + x.Code + (object)x.Doc, "- - -"),
             (x => x.Blob + x.Code + x.Total, "- - -"),
@@ -172,6 +177,19 @@ public sealed class SpelledOperandTests
             (x => x.Four + x.Code + (object)x.Doc, "- - cast"),
             (x => x.Four + x.Short + (object)x.Doc, "- - -"),
             (x => x.Short + x.Four + (object)x.Doc, "- - cast"),
+            // Two joined that the lambda converts as one: the query casts them as one, and nobody is told of a cast, further in too (#781).
+            (x => (object)(x.Doc + x.Doc) + x.Code + x.Total, "- - - -"),
+            (x => x.Total + ("a" + (object)(x.Doc + x.Code)), "- - - -"),
+            (x => (object)(x.Blob + x.Code) + "a" + x.Total, "- - - -"),
+            // They are a text already.
+            (x => (object)(x.Code + x.Doc) + "a" + x.Total, "- - - cast"),
+            (x => (object)(x.Doc + "a") + x.Code + x.Total, "- - - cast"),
+            (x => (object)("a" + x.Doc) + x.Code + x.Total, "- - - cast"),
+            (x => (object)(x.Doc + x.Total) + "a" + (object)x.Doc, "- cast - cast"),
+            // And beside a string make a text of the two, whatever is in them.
+            (x => x.Blob + (x.Code + (object)(x.Code + x.Code)) + (object)x.Doc, "- - - - cast"),
+            // And not converted by the lambda.
+            (x => x.Doc + x.Doc + x.Total, "- - cast"),
         ];
 
         foreach (var (key, told) in rows)

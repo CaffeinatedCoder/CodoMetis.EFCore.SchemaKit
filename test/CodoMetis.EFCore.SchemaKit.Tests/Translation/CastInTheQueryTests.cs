@@ -24,12 +24,17 @@ public sealed class CastInTheQueryTests
     private static readonly (string Name, Expression Operand)[] Operands =
     [
         .. new[] { "T", "V", "B", "Ip", "Four", "Data", "Tags" }.Select(name => (name, ArrayKeyGridLiveTests.Of(name))), ("1", Expression.Constant("1")),
+        ("(object)(T + T)", Group("T", "T")), ("(object)(B + T)", Group("B", "T")),
     ];
 
-    /// <summary>What the query casts, and what its text begins with there.</summary>
+    // Two joined that the lambda converts as one: the first is a text already, and the second the query casts as one, which a key is not told of (#781).
+    private static Expression Group(string left, string right) => Expression.Convert(Expression.Add(ArrayKeyGridLiveTests.Of(left), ArrayKeyGridLiveTests.Of(right), Concat), typeof(object));
+
+    /// <summary>What the query casts beside a text.</summary>
     private static readonly (string Name, Expression Operand)[] Cast =
     [
         ("(object)S", Expression.Convert(ArrayKeyGridLiveTests.Of("S"), typeof(object))), ("(object)Jd", Expression.Convert(ArrayKeyGridLiveTests.Of("Jd"), typeof(object))), ("I", ArrayKeyGridLiveTests.Of("I")),
+        ("(object)x", Expression.Convert(Expression.Constant("x"), typeof(object))), ("(object)(I + B)", Expression.Convert(Expression.Add(Expression.Convert(ArrayKeyGridLiveTests.Of("I"), typeof(object)), ArrayKeyGridLiveTests.Of("B"), Concat), typeof(object))),
     ];
 
     /// <summary>Every tree of so many operands with <paramref name="casts" /> of the ones that are cast in it. A <c>+</c> has a string on one side.</summary>
@@ -80,7 +85,7 @@ public sealed class CastInTheQueryTests
         {
             var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ArrayKeyGridLiveTests.Crate))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
             List<string> wrong = [];
-            var (asked, casts, at) = (0, 0, 0);
+            var (asked, casts, asOne, at) = (0, 0, 0, 0);
 
             // Of four every fifth.
             foreach (var (name, tree) in Trees(2, 1).Concat(Trees(3, 1)).Concat(Trees(4, 1).Where(_ => at++ % 5 == 0)))
@@ -96,8 +101,10 @@ public sealed class CastInTheQueryTests
 
                 var spelling = new Listening();
                 _ = UnboundLambda.Of(key, spelling, isPredicate: false).Translate(facts);
-                var (told, isCast) = (spelling.Told.Any(operand => operand.IsCastInTheQuery), Regex.IsMatch(query, "\"(S|Jd|I)\"::text(?!\\[)"));
-                if (isCast) casts++;
+                var isCastAsOne = query.Contains("CAST(\"B\" || \"T\" AS ", StringComparison.Ordinal);
+                if (isCastAsOne) asOne++;
+                var (told, isCast) = (spelling.Told.Count(operand => operand.IsCastInTheQuery), isCastAsOne ? 0 : Regex.Count(query, @"::text(?!\[)"));
+                if (isCast > 0) casts++;
                 if (told != isCast) wrong.Add($"{name}: told {told}, and the query has {query.Trim()}");
             }
 
@@ -105,6 +112,7 @@ public sealed class CastInTheQueryTests
             Assert.IsGreaterThan(4000, asked);
             Assert.IsGreaterThan(1500, casts);
             Assert.IsGreaterThan(1000, asked - casts);
+            Assert.IsGreaterThan(400, asOne);
         }
         finally
         {

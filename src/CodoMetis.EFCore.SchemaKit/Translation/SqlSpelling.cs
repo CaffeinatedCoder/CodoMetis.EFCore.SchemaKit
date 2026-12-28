@@ -55,10 +55,11 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// </param>
 /// <param name="IsCastInTheQuery">
 /// Of an operand of a concatenation in a key, whether EF Core's query makes a text of it by a cast: what C# boxes, a number or a
-/// <c>Guid</c>, and what the lambda converts to <c>object</c> itself, <c>(object)x.Doc</c>, but for a string stored as the provider
-/// stores one, which the query has as it is. Not beside a class the lambda does not convert, a <c>byte[]</c>, whose type the query
+/// <c>Guid</c>, and what the lambda converts to <c>object</c> itself, <c>(object)x.Doc</c> or <c>(object)"1"</c>, but for a string stored as the
+/// provider stores one, which the query has as it is. Not beside a class the lambda does not convert, a <c>byte[]</c>, whose type the query
 /// casts to instead. A key is there for the query, so a spelling that leaves such a cast out has to write it where its database would
-/// join the operand otherwise without it. False in a condition, which answers as C# does, and in a <c>??</c>.
+/// join the operand otherwise without it. False in a condition, which answers as C# does, in a <c>??</c>, and in a whole key that converts
+/// two joined as one, <c>(object)(x.Doc + x.Doc) + "1"</c>, which the query casts as one: no operand here is the two.
 /// </param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
 public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null, bool IsCastInTheQuery = false);

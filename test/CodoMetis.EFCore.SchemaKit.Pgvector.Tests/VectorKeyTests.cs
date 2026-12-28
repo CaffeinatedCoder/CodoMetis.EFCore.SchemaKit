@@ -153,6 +153,7 @@ public sealed class VectorKeyTests
         public Vector Embedding { get; set; } = null!;
         public Vector Any { get; set; } = null!;
         public string Stored { get; set; } = "";
+        public string HalfStored { get; set; } = "";
         public string Title { get; set; } = "";
         public int Number { get; set; }
         public string[] Tags { get; set; } = [];
@@ -166,6 +167,7 @@ public sealed class VectorKeyTests
         {
             rack.ToTable("racks").Property(x => x.Embedding).HasColumnType("vector(2)");
             rack.Property(x => x.Stored).HasColumnType("vector(2)");
+            rack.Property(x => x.HalfStored).HasColumnType("halfvec(2)");
             rack.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix_key")]);
         });
     }
@@ -192,7 +194,7 @@ public sealed class VectorKeyTests
             using (var asked = new RackContext(key, database.ConnectionString)) query = asked.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
             using (var bare = new RackContext(x => x.Title, database.ConnectionString)) bare.Database.EnsureCreated();
             using var connection = database.Open();
-            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', 'z', 5, '{p}'); DROP INDEX ix_key; SET enable_seqscan = off; SET enable_bitmapscan = off");
+            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"HalfStored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', '[7,8]', 'z', 5, '{p}'); DROP INDEX ix_key; SET enable_seqscan = off; SET enable_bitmapscan = off");
 
             string statement;
             using (var context = new RackContext(key, database.ConnectionString)) statement = context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal));
@@ -218,6 +220,7 @@ public sealed class VectorKeyTests
         (x => x.Stored + x.Number, "\"Stored\" || \"Number\"::text", "\"Stored\" || \"Number\""), (x => x.Number + (x.Stored + x.Title), "(\"Number\"::text || \"Stored\") || \"Title\"", "(\"Number\" || \"Stored\") || \"Title\""),
         (x => x.Stored + (object)x.Stored, "\"Stored\" || \"Stored\"::text", "\"Stored\" || \"Stored\""), (x => (object)x.Stored + "[7]", "\"Stored\"::text || '[7]'", "\"Stored\" || '[7]'"),
         (x => x.Stored + (object)x.Embedding, "\"Stored\" || \"Embedding\"::text", "\"Stored\" || \"Embedding\""),
+        (x => x.HalfStored + x.Number, "\"HalfStored\" || \"Number\"::text", "\"HalfStored\" || \"Number\""), (x => x.Stored + (object)"[7]", "\"Stored\" || '[7]'::text", "\"Stored\" || '[7]'"),
     ];
 
     [TestMethod]
@@ -240,7 +243,7 @@ public sealed class VectorKeyTests
             using var context = new RackContext(key, database.ConnectionString);
             context.Database.EnsureCreated();
             using var connection = database.Open();
-            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', 'z', 5, '{p}'); SET enable_seqscan = off; SET enable_bitmapscan = off");
+            connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"HalfStored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', '[7,8]', 'z', 5, '{p}'); SET enable_seqscan = off; SET enable_bitmapscan = off");
             var query = context.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
             StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), " using ix_key ", query);
 

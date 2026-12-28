@@ -395,7 +395,8 @@ each of three operands on its own, and of the fourth where C# needs a string the
 the array in fourth. The chain is not closed by it: some 270 others of four are still an array no query has (the review of #751), and
 [#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756) refuses a key that joins an array by default. For one without an array `ConcatenationGridLiveTests` and `OwnOperatorKeyGridLiveTests`
 have three operands and C#'s text as the oracle. The query is asked of the chains that hold a column the lambda casts to `object` or a `string` member read as JSON
-([#757](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/757), [#747](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/747)), and of a character or a second operand beside a `jsonb` ([#768](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/768)), by `CastInTheQueryKeyGridLiveTests`, two and three in a row, and of no other.
+([#757](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/757), [#747](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/747)), and of a character or a second operand beside a `jsonb` ([#768](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/768)), by `CastInTheQueryKeyGridLiveTests`, two and three in a row, and of no other. Its two converted as one are a single pair,
+`(object)(x.Doc + x.Doc)`, whose keys are left as they were ([#781](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/781)).
 - Cell: `pg.BTree(x => x.Data + x.Doc + x.Tags)`, a `byte[]`, a `string` in `jsonb` and a `string[]`
 - Row: `pg_typeof` of the key is `text[]`, and EF Core's query is rejected (42883).
 

@@ -290,7 +290,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
                     || IsJoinedByTheServer());
 
         // A string the lambda casts to object by hand has the cast of the query as well: "Json" || "Doc"::text.
-        static bool IsCastByTheQuery(SpelledOperand operand) => operand.Type == typeof(object) || !IsAStringToCSharp(operand) && operand.Type.IsValueType || operand.IsCastInTheQuery && operand.Type != typeof(char);
+        static bool IsCastByTheQuery(SpelledOperand operand) => operand.Type == typeof(object) || !IsAStringToCSharp(operand) && operand.Type.IsValueType || operand.IsCastInTheQuery;
 
         static bool IsAnLtree(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree");
 
@@ -383,7 +383,8 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // which take a text in: the server's rejection stays there (#673), and an array is #756's.
     //
     // A key that moves for one of these has every cast it needs to be the query's: of whatever C# boxes, and of a string in a type the
-    // package does not know, a domain over an ltree or over a text, of which nobody can say whether the server makes the same without it.
+    // package does not know, a domain over an ltree or over a text, of which nobody can say whether the server makes the same without it, or of
+    // what stands beside it: over a jsonb it is merged with a JsonElement.
     // One that has nothing else to move for is written as it was, the domain with it.
     private static void CastWhatTheQueryCasts(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
@@ -394,29 +395,29 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         if (written.SequenceEqual(before) && !operands.Any(operand => operand.IsCastInTheQuery && operand.Type == typeof(string)))
             return;
 
-        for (var i = 0; i < before.Count; i++) written[i] = before[i];
         Cast(everything: true);
 
         void Cast(bool everything)
         {
-            if (IsLeftOut(0, everything) && Join(As(0), As(1)) is not Joined.Text || everything && IsOfAnUnknownType(operands[0]))
+            if (IsLeftOut(0, everything) && Join(As(0, everything), As(1, everything)) is not Joined.Text || everything && operands[0].IsCastInTheQuery && IsOfAnUnknownType(operands[0]))
                 written[0] = Text(operands[0]);
 
-            var left = As(0);
+            var left = As(0, everything);
             for (var i = 1; i < operands.Count; i++)
             {
-                if (IsLeftOut(i, everything) && Join(left, As(i)) is not Joined.Text || everything && IsOfAnUnknownType(operands[i]))
+                if (IsLeftOut(i, everything) && Join(left, As(i, everything)) is not Joined.Text || everything && operands[i].IsCastInTheQuery && IsOfAnUnknownType(operands[i]))
                     written[i] = Text(operands[i]);
-                left = Join(left, As(i));
+                left = Join(left, As(i, everything));
             }
         }
 
         bool IsLeftOut(int i, bool everything)
-            => operands[i] is { IsCastInTheQuery: true } operand && As(i) is not Joined.Text
+            => operands[i] is { IsCastInTheQuery: true } operand && As(i, everything) is not Joined.Text
                && (everything || !(operand.Type.IsValueType || operand.IsValue) || (i == 0 ? IsMerged(operands[1]) : operands.Take(i).Any(IsMerged)));
 
-        Joined As(int i)
+        Joined As(int i, bool everything)
             => written[i] == Text(operands[i])                                  ? Joined.Text
+             : everything && IsOfAnUnknownType(operands[i])                     ? Joined.ByItsOwn
              : operands[i].IsValue && IsAStringToCSharp(operands[i])            ? Joined.Literal
              : TypeWithItsOwn(operands[i]) is { } type                          ? type is AnArray or "ltree" ? Joined.TakesATextIn : Joined.ByItsOwn
              : IsText(operands[i])                                              ? Joined.Text
@@ -428,7 +429,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
             => !operand.CanBeNull && IsAStringToCSharp(operand) && (IsReadAsJson(operand) || TypeWithItsOwn(operand) is "vector" or "halfvec");
 
         static bool IsOfAnUnknownType(SpelledOperand operand)
-            => operand is { IsCastInTheQuery: true, StoreType: { } storeType } && !PgKeyTypes.IsKnown(storeType);
+            => operand.StoreType is { } storeType && !PgKeyTypes.IsKnown(storeType);
     }
 
     // What an operand is to the || beside it, and what a || makes of two.

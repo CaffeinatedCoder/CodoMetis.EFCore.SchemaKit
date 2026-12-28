@@ -1437,7 +1437,8 @@ internal static partial class LambdaTranslator
                 when concat.Type == typeof(string) && ValueOperators.Contains(concat.NodeType):
             {
                 List<System.Linq.Expressions.Expression> nodes = [.. Concatenated(concat, root)];
-                List<SpelledOperand> operands = [.. nodes.Zip(JoinedToAText(concat, JoinedAs.Nothing, root), (operand, isJoinedToAText) => ConcatOperand(operand, isJoinedToAText, root))];
+                var isCastAsOne = HoldsTwoCastAsOne(concat, root);
+                List<SpelledOperand> operands = [.. nodes.Zip(JoinedToAText(concat, JoinedAs.Nothing, root), (operand, isJoinedToAText) => ConcatOperand(operand, isJoinedToAText && !isCastAsOne, root))];
 
                 // A condition answers as C# does or is refused, and a key is there for EF Core's query, which has the
                 // same operator (#688). Only the model knows a store type, so it is not asked where the lambda is written.
@@ -1526,17 +1527,25 @@ internal static partial class LambdaTranslator
             type = NoTextBehind(node, root) ?? type;
 
         return new SpelledOperand(sql, Nullable.GetUnderlyingType(type) ?? type, canBeNull, isStored, StoreType(node, root), IsValue: !DependsOnParameter(node, root), MemberStoreType(node, root),
-            IsCastInTheQuery: isJoinedToAText && !root.OfACondition && (type.IsValueType || IsACharacter(node, root) || IsConvertedByHand(node, root) && !(isStored && Conversions.Unconverted(node).Type == typeof(string))));
+            IsCastInTheQuery: isJoinedToAText && !root.OfACondition && IsConverted(node) && !(isStored && Conversions.Unconverted(node).Type == typeof(string)));
     }
 
-    // The compiler writes no conversion of a class to object that the lambda does not state: x.Doc + x.Sheet over a JsonDocument
-    // has none, and EF Core's query no cast, where x.Doc + (object)x.Sheet has both (#757).
-    private static bool IsConvertedByHand(System.Linq.Expressions.Expression node, Scope root)
-        => node.Type == typeof(object) && DependsOnParameter(node, root);
+    // What C# boxes, and what the lambda converts itself: a column, a value, (object)"1", or an object that holds one. The compiler writes no
+    // conversion of a class to object that the lambda does not state: x.Doc + x.Sheet over a JsonDocument has none, and EF Core's query no
+    // cast, where x.Doc + (object)x.Sheet has both (#757).
+    private static bool IsConverted(System.Linq.Expressions.Expression node) => node.Type == typeof(object);
 
-    // A value C# made an object of, which is told as one: it is written as a text is, and EF Core's query casts it all the same.
-    private static bool IsACharacter(System.Linq.Expressions.Expression node, Scope root)
-        => !DependsOnParameter(node, root) && Evaluate(node) is char;
+    // Two joined that the lambda converts as one, (object)(x.Doc + x.Doc) + x.Total, where the query casts them as one too: CAST("Doc" || "Doc" AS text).
+    // The operands stand in one row here, and the cast has no place in it. With the casts of the others the server took a key it had
+    // rejected, of another value than the query's, so such a key is written as it was (#781).
+    private static bool HoldsTwoCastAsOne(BinaryExpression concat, Scope root)
+    {
+        return IsOrHolds(concat.Left) || IsOrHolds(concat.Right);
+
+        bool IsOrHolds(System.Linq.Expressions.Expression operand)
+            => IsJoined(operand, root) is { } inner
+               && (IsConverted(operand) && As(inner, root) is JoinedAs.AClass or JoinedAs.AStringOfAType || HoldsTwoCastAsOne(inner, root));
+    }
 
     // Of each operand of a concatenation, in the order of Concatenated, whether EF Core's query casts it to a text where it casts it. What C# boxes
     // and what the lambda converts itself have no type mapping, and take that of what they are joined to, in the lambda's own groups: beside a
@@ -1562,8 +1571,11 @@ internal static partial class LambdaTranslator
         /// <summary>That of a class the lambda does not convert, a <c>byte[]</c>.</summary>
         AClass,
 
-        /// <summary>That of a string.</summary>
+        /// <summary>That of a string stored as the provider stores one.</summary>
         AString,
+
+        /// <summary>That of a string in a column with a type of its own, a <c>jsonb</c>.</summary>
+        AStringOfAType,
 
         /// <summary>The one a string gives to what has none, <c>x.Total + x.Code</c>, which it keeps behind a class too.</summary>
         AText,
@@ -1572,20 +1584,24 @@ internal static partial class LambdaTranslator
     // Two joined have the first's, but for a first one of a stated length, a varchar(20) or a bit(4), beside one without: it has the second's then.
     private static JoinedAs As(System.Linq.Expressions.Expression operand, Scope root)
     {
+        // Two joined that the lambda converts have none either, whatever is in them. A number is converted by the compiler.
+        if (IsConverted(operand) || !DependsOnParameter(operand, root))
+            return JoinedAs.Nothing;
+
         if (IsJoined(operand, root) is not { } inner)
         {
-            var type = Conversions.Unconverted(operand).Type;
-            return !DependsOnParameter(operand, root) || IsConvertedByHand(operand, root) || type.IsValueType ? JoinedAs.Nothing
-                 : type == typeof(string)                                                                     ? JoinedAs.AString
-                 :                                                                                              JoinedAs.AClass;
+            return operand.Type != typeof(string)     ? JoinedAs.AClass
+                 : HasDefaultStoreType(operand, root) ? JoinedAs.AString
+                 :                                      JoinedAs.AStringOfAType;
         }
 
         return (As(inner.Left, root), As(inner.Right, root)) switch
         {
-            (JoinedAs.Nothing, JoinedAs.AString) or (JoinedAs.AString, JoinedAs.Nothing) or (_, JoinedAs.AText) => JoinedAs.AText,
-            (JoinedAs.Nothing, var right)                                                                       => right,
-            (_, not JoinedAs.Nothing and var right) when HasALength(inner.Left) && !HasALength(inner.Right)     => right,
-            var (left, _)                                                                                       => left,
+            (JoinedAs.Nothing, JoinedAs.AString or JoinedAs.AStringOfAType) or (JoinedAs.AString or JoinedAs.AStringOfAType, JoinedAs.Nothing) or (_, JoinedAs.AText)
+                => JoinedAs.AText,
+            (JoinedAs.Nothing, var right)                                                                   => right,
+            (_, not JoinedAs.Nothing and var right) when HasALength(inner.Left) && !HasALength(inner.Right) => right,
+            var (left, _)                                                                                   => left,
         };
 
         // What is made of such a column has its length too, and no store type to say so. Two joined have one where both do.

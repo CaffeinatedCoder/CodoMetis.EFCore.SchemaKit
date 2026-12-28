@@ -53,9 +53,13 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Total + x.Papers.Slip.J, "\"Total\"::text || (\"Papers\" #> '{Slip,J}')", "\"Total\"::text || (\"Papers\" #> '{Slip,J}')"),
             (x => x.Papers.J + 7, $"{J} || 7::text", $"{J} || 7::text"),
             (x => x.Papers.J + letter, $"{J} || '9'::text", $"{J} || '9'::text"),
+            (x => x.Papers.J + (object)"1", $"{J} || '1'::text", $"{J} || '1'::text"),
             // Two of them, and one and a literal, are merged ahead of the number.
             (x => x.Papers.J + x.Papers.K + x.Total, $"({J} || {K}) || \"Total\"::text", $"{J} || {K} || \"Total\"::text"),
             (x => "1" + (x.Papers.J + x.Total), $"('1' || {J}) || \"Total\"::text", $"'1' || {J} || \"Total\"::text"),
+            // And one and a JsonDocument, on either side of it. That the member states no length is what says whose type the two have.
+            (x => x.Papers.J + x.Sheet + x.Total, $"({J} || \"Sheet\") || \"Total\"::text", $"{J} || \"Sheet\" || \"Total\"::text"),
+            (x => x.Total + (x.Papers.J + x.Sheet), $"(\"Total\"::text || {J}) || \"Sheet\"", $"\"Total\"::text || {J} || \"Sheet\""),
             // The query has the text as an element of the array too (#727), and in front of an ltree with a dot.
             (x => x.Total + x.Papers.J + x.Tags, $"(\"Total\"::text || {J}) || \"Tags\"", $"\"Total\"::text || {J} || \"Tags\""),
             (x => x.Papers.J + x.Total + x.Path, $"({J} || \"Total\"::text) || \"Path\"", $"{J} || \"Total\"::text || \"Path\""));
@@ -138,7 +142,25 @@ public sealed class CastInTheQueryKeyTests
             (x => (x.MaybeDoc ?? x.Doc) + letter, "coalesce(\"MaybeDoc\", \"Doc\") || '9'::text", "COALESCE(\"MaybeDoc\", \"Doc\") || '9'::text"),
             (x => x.Doc + x.Doc + x.Body, "(\"Doc\" || \"Doc\") || \"Body\"::text", "\"Doc\" || \"Doc\" || \"Body\"::text"),
             (x => x.Doc + x.Doc + x.Total, "(\"Doc\" || \"Doc\") || \"Total\"::text", "\"Doc\" || \"Doc\" || \"Total\"::text"),
-            (x => "1" + x.Doc + x.Total, "('1' || \"Doc\") || \"Total\"::text", "'1' || \"Doc\" || \"Total\"::text"));
+            (x => "1" + x.Doc + x.Total, "('1' || \"Doc\") || \"Total\"::text", "'1' || \"Doc\" || \"Total\"::text"),
+            // Whatever stands between them.
+            (x => x.Doc + x.Sheet + x.Total, "(\"Doc\" || \"Sheet\") || \"Total\"::text", "\"Doc\" || \"Sheet\" || \"Total\"::text"),
+            (x => x.Doc + "1" + x.Total, "(\"Doc\" || '1') || \"Total\"::text", "\"Doc\" || '1' || \"Total\"::text"),
+            // A text the lambda casts to object, which had no cast while what stands behind it got one: [1, 1]5 for 1 and for [1].
+            (x => x.Doc + (object)"1", "\"Doc\" || '1'::text", "\"Doc\" || '1'::text"),
+            (x => (object)"1" + x.Doc, "'1'::text || \"Doc\"", "'1'::text || \"Doc\""),
+            (x => x.Doc + (object)"1" + x.Total, "(\"Doc\" || '1'::text) || \"Total\"", "\"Doc\" || '1'::text || \"Total\"::text"),
+            (x => x.Doc + (object)"1" + letter, "(\"Doc\" || '1'::text) || '9'", "\"Doc\" || '1'::text || '9'::text"),
+            (x => x.Doc + (object)"1" + (object)x.Path, "(\"Doc\" || '1'::text) || \"Path\"::text", "\"Doc\" || '1'::text || \"Path\"::text"));
+
+        // The same as the object it is held in, which the query sends as a text.
+        object one = "1";
+        Hold(
+            (x => x.Doc + one, "\"Doc\" || '1'::text"),
+            (x => x.Doc + one + x.Total, "(\"Doc\" || '1'::text) || \"Total\""),
+            (x => x.Doc + one + (object)x.Path, "(\"Doc\" || '1'::text) || \"Path\"::text"),
+            (x => x.Papers.J + one, $"{J} || '1'::text"),
+            (x => x.Code + one, "\"Code\" || '1'"));
 
         // Beside a text, and where an older rule has cast one of the two. With an ltree or an array in the key it is left as it was.
         Hold(
@@ -149,6 +171,34 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Doc + x.Doc + x.Total + x.Path, "((\"Doc\" || \"Doc\") || \"Total\") || \"Path\""),
             (x => x.Doc + letter + x.Tags, "(\"Doc\" || '9') || \"Tags\""),
             (x => x.Code + x.Path + x.Total, "(\"Code\" || \"Path\") || \"Total\""));
+    }
+
+    /// <summary>
+    /// Two joined that the lambda converts as one have a cast in the query that no key has a place for (issue 781). Such a key is written as it was: with
+    /// the query's cast of the number alone, one the server had rejected was an index over <c>[1, 1, 1]5</c> for <c>1</c> and for <c>[1]</c>.
+    /// </summary>
+    [TestMethod]
+    public void Two_the_lambda_converts_as_one_leave_the_key_as_it_was()
+    {
+        const char letter = '9';
+        Hold(
+            (x => "1" + (object)(x.Doc + x.Doc) + x.Total, "(('1' || \"Doc\") || \"Doc\") || \"Total\""),
+            (x => (object)(x.Doc + x.Doc) + x.Doc + letter, "((\"Doc\" || \"Doc\") || \"Doc\") || '9'"),
+            (x => (object)(x.Doc + x.Doc) + "1", "(\"Doc\" || \"Doc\") || '1'"),
+            (x => (object)(x.Path + x.Code) + "a" + (object)x.Path, "((\"Path\" || \"Code\") || 'a') || \"Path\""),
+            // Two that are a text to the query have no cast there.
+            (x => (object)(x.Code + x.Doc) + "a" + (object)x.Path, "((\"Code\" || \"Doc\") || 'a') || \"Path\"::text"));
+    }
+
+    /// <summary>
+    /// A record. With a captured null the query has the cast, <c>"Path"::text || ''</c>, and with the null written into the lambda it has none, where
+    /// C# and the value are the same. Both are one lambda here, whose captured values are constants, so the index of the second serves no query.
+    /// </summary>
+    [TestMethod]
+    public void A_null_written_into_the_lambda_is_the_one_it_captured()
+    {
+        string? none = null;
+        HoldAsTheQuery((x => (object)x.Path + none, "\"Path\"::text || ''", "\"Path\"::text || ''"), (x => (object)x.Path + null, "\"Path\"::text || ''", "\"Path\" || ''"));
     }
 
     /// <summary>
@@ -169,6 +219,8 @@ public sealed class CastInTheQueryKeyTests
                      ("jsonb", x => x.Code + (object?)x.Maybe + (object)x.Other, "(({Code} || coalesce({Maybe}::text, '')) || {Other})"),
                      ("jsonb", x => x.Doc + (object)x.Doc + (object)x.Other, "(({Doc} || {Doc}::text) || {Other}::text)"), ("jsonb", x => (object)x.Other + (x.Doc + (object)x.Doc), "(({Other} || {Doc}) || {Doc})"),
                      ("jsonb", x => (object)x.Other + ("1" + (object)x.Doc) + x.Code, "((({Other} || '1') || {Doc}) || {Code})"), ("jsonb", x => "1" + (object)x.Doc + (object)x.Other, "(('1' || {Doc}::text) || {Other}::text)"),
+                     // Of what stands beside one of no known type as well, which may be a jsonb and merge it.
+                     ("ltree", x => x.Other + x.Total + (object)x.Doc, "(({Other} || {Total}::text) || {Doc}::text)"), ("ltree", x => x.Total + x.Other + (object)x.Doc, "(({Total}::text || {Other}) || {Doc}::text)"),
                      ("ltree", x => (object)x.Other + (x.Code + (object)x.Doc), "(({Other}::text || {Code}) || {Doc}::text)"),
                  })
         {
@@ -275,5 +327,17 @@ public sealed class CastInTheQueryKeyTests
 
         Assert.IsEmpty(differ.GetDifferences(Snapshot(now), now.Relational()));
         Assert.IsEmpty(differ.GetDifferences(now.Relational(), Snapshot(now)));
+
+        // A ?? over such a pair is dropped and created too, and PostgreSQL rejects the create, as it does the query: a jsonb and a text have no type
+        // in common (CastInTheQueryKeyLiveTests). The snapshot's index was one over merged JSON.
+        const char letter = '9';
+        using var merged = new SatchelContext(pg => [pg.BTree(x => x.Id, name: "ix_either").Map(index => (PgIndex.BTree)As(index, "coalesce({MaybeDoc}, ({Doc} || '9'))"))]);
+        using var either = new SatchelContext(pg => [pg.BTree(x => x.MaybeDoc ?? (x.Doc + letter), name: "ix_either")]);
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ix_either;", "CREATE INDEX ix_either ON satchels ((coalesce(\"MaybeDoc\", (\"Doc\" || '9'::text))));" },
+            either.GetService<IMigrationsModelDiffer>().GetDifferences(Snapshot(merged), either.Relational()).Sql());
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ix_either;", "CREATE INDEX ix_either ON satchels ((coalesce(\"MaybeDoc\", (\"Doc\" || '9'))));" },
+            either.GetService<IMigrationsModelDiffer>().GetDifferences(either.Relational(), Snapshot(merged)).Sql());
     }
 }
