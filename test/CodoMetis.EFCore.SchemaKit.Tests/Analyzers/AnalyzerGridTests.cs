@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Row = CodoMetis.EFCore.SchemaKit.Tests.Analyzers.AnalyzerGrid.Row;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Analyzers;
@@ -57,6 +59,7 @@ public sealed class AnalyzerGridTests
         ("(object)(v ? \"a\" : \"b\")", "bool"), ("(object?)(v ? \"a\" : null)", "bool"), ("(v ? (object)\"a\" : 5)", "bool"), ("(v ? (object)5 : 65.5m)", "bool"), ("(object)(v ? 5 : 6)", "bool"), ("(object)(v switch { 1 => \"a\", _ => \"b\" })", "int"), ("(object)v!", "string?"),
         ("(object)(v == 1)", "int"), ("(object)(v * 2)", "int"), ("(object)(v is null)", "string?"), ("new int?(5)", null), ("(object)new int?(5)", null), ("new int?()", null), ("new decimal?(65.5m)", null), ("(object)new decimal?(65m)", null), ("new decimal?(v)", "decimal"), ("\"a\" ?? v", "string?"), ("(object)(\"a\" ?? v)", "string?"), ("(object)\"a\" as string", null),
         ("(object)(v ? 65.5 : 66.5)", "bool"), ("(object)(v ? 65.5 : 66)", "bool"), ("(v ? (object)65.5 : 66.5m)", "bool"), ("(object)(v ? double.NaN : double.PositiveInfinity)", "bool"), ("(object)(v ? double.NaN : 5)", "bool"), ("(object)double.MaxValue", null), ("(object)decimal.One", null),
+        ("true ? v : (Guid?)null", "Guid"), ("(object)(false ? null : v + \"\")", "string?"), ("(object)(true ? v : (decimal?)null)", "decimal"),
         ("typeof(int)", null), ("(object)typeof(int)", null), ("(Func<string, int>)int.Parse", null), ("(object)(Func<string, int>)int.Parse", null),
     ];
 
@@ -314,13 +317,65 @@ public sealed class AnalyzerGridTests
     {
         foreach (var (text, captured, held) in DecidedForms.Select(form => (form.Text, form.Captured, (string?)null))
                      .Concat(ValueTypes.SelectMany(value => new (string, string?, string?)[] { (value.Literal, null, null), ("v", value.Type, null), ("v", value.Type + "?", null), ("v", value.Type, value.Literal), ($"default({value.Type}?)", null, null) })))
+        foreach (var marked in AtEveryDepth(text))
         {
-            foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", $"Sql.Unchecked({text})"), captured, held);
+            foreach (var slot in ConditionSlots) yield return new Row(true, "x => " + slot.Replace("V", $"({marked})"), captured, held);
             foreach (var slot in KeySlots.Where(slot => !text.StartsWith("(IFormattable)$", StringComparison.Ordinal) || !slot.Contains("??", StringComparison.Ordinal)))
-                yield return new Row(false, "x => " + slot.Replace("V", $"Sql.Unchecked({text})"), captured, held);
+                yield return new Row(false, "x => " + slot.Replace("V", $"({marked})"), captured, held);
         }
     }
 
+    // A constant, and what C# folds around one while no call stands in it (#772): each alone, each around each of the
+    // conversions and the sign, and the marker at every depth of that.
+    private static readonly string[] Constants = ["5", "70000", "65.5", "65.5m", "double.NaN", "float.PositiveInfinity", "'a'", "Status.Final", "true", "\"a\"", "(string?)null", "(int?)null"];
+    private static readonly string[] Around = ["-V", "(double)V", "(decimal)V", "(int)V", "(object)V", "(double?)V", "(int?)V"];
+    private static readonly string[] AroundAlone = [.. Around, "V", "+V", "~V", "!V", "(float)V", "(long)V", "(char)V", "(Status)V", "(string?)V", "V as object", "V * 2", "V + V", "V == V", "V ?? V", "true ? V : null", "true ? V : V", "false ? null : V", "new decimal(V)", "new int?(V)"];
+
+    // Where what a constant is decides, and not its type alone.
+    private static readonly string[] ConstantConditions = ["x.Grade == V", "(int)x.Grade == V", "(object)x.Count == V", "(object)x.Str.Length == V", "(int)x.Size == V", "x.NStr == V", "x.NStatus > V", "x.Str.Replace(\"a\", V) == \"b\"", "Sql.Raw<bool>(V)"];
+    private static readonly string[] ConstantKeys = ["V", "x.NCount ?? V", "V ?? x.NStr", "V ?? x.NCount", "Sql.Raw<int>(V)"];
+
+    private static IEnumerable<Row> UncheckedConstantRows()
+    {
+        foreach (var constant in Constants)
+        foreach (var form in AroundAlone.Select(one => one.Replace("V", constant)).Concat(Around.SelectMany(outer => Around.Select(inner => outer.Replace("V", $"({inner.Replace("V", constant)})")))))
+        foreach (var marked in AtEveryDepth(form).Prepend(form))
+        {
+            // What an integer is that C# makes of no number is unspecified, and each runtime's own.
+            if (constant is "double.NaN" or "float.PositiveInfinity" && Regex.IsMatch(form, @"\((int\??|long|char|Status)\)")) continue;
+
+            foreach (var slot in ConstantConditions) yield return new Row(true, "x => " + slot.Replace("V", $"({marked})"));
+            foreach (var slot in ConstantKeys) yield return new Row(false, "x => " + slot.Replace("V", $"({marked})"));
+        }
+
+        foreach (var sql in new[] { "\"{Count} > 1\"", "\"\"", "\" \"", "\"{Count} = $$a$$\"", "\"{\" + nameof(x.Count) + \"}\"", "\"{\" + \"Count\" + \"} = $$a$$\"", "\"{Count}\"", "true ? \"\" : \"{Count}\"", "(string)\"\"", "\" \" + ' '" })
+        foreach (var marked in AtEveryDepth(sql).Prepend(sql))
+        {
+            yield return new Row(true, $"x => Sql.Raw<bool>({marked})");
+            yield return new Row(false, $"x => Sql.Raw<int>({marked})");
+        }
+    }
+
+    /// <summary>The text of a value with <c>Sql.Unchecked</c> around each part of it that is a value, one at a time, and around all of them at once.</summary>
+    private static IEnumerable<string> AtEveryDepth(string text)
+    {
+        var parts = SyntaxFactory.ParseExpression(text).DescendantNodesAndSelf().OfType<ExpressionSyntax>()
+            .Where(node => node is not (PredefinedTypeSyntax or NullableTypeSyntax or ParenthesizedExpressionSyntax)
+                           && !(node.Parent is CastExpressionSyntax cast && cast.Type == node) && !(node.Parent is DefaultExpressionSyntax or TypeOfExpressionSyntax or ObjectCreationExpressionSyntax)
+                           && !(node.Parent is MemberAccessExpressionSyntax))
+            .Select(node => node.Span).Distinct().ToList();
+
+        foreach (var part in parts)
+            yield return text.Insert(part.End, ")").Insert(part.Start, Marker);
+
+        if (parts.Count > 1)
+            yield return string.Concat(Enumerable.Range(0, text.Length + 1).Select(at =>
+                new string(')', parts.Count(part => part.End == at)) + string.Concat(Enumerable.Repeat(Marker, parts.Count(part => part.Start == at))) + (at < text.Length ? text[at] : "")));
+    }
+
+    private const string Marker = "Sql.Unchecked(";
+
+    private static readonly Lazy<List<Row>> CompiledUncheckedConstants = new(() => AnalyzerGrid.Compiling(UncheckedConstantRows(), "Doc", ValuesModel));
     private static readonly Lazy<List<Row>> CompiledUnchecked = new(() => AnalyzerGrid.Compiling(UncheckedRows(), "Doc", ShapesModel));
     private static readonly Lazy<List<Row>> CompiledUncheckedValues = new(() => AnalyzerGrid.Compiling(UncheckedValueRows(), "Doc", ValuesModel));
     private static readonly Lazy<List<Row>> CompiledChoices = new(() => AnalyzerGrid.Compiling(ChoiceRows(), "Doc", ShapesModel));
@@ -354,6 +409,23 @@ public sealed class AnalyzerGridTests
         var verdicts = (await AnalyzerGrid.Run(rows, "Doc", ValuesModel, overflowChecks: false)).Where(verdict => verdict.Marker.Role != "Path").ToList();
         Assert.HasCount(rows.Count * AnalyzerGrid.Markers.Count(marker => marker.Role != "Path"), verdicts);
         Assert.IsTrue(verdicts.TrueForAll(verdict => verdict is { Reported: null, Refusal: not null }), string.Join("\n", verdicts));
+    }
+
+    /// <summary>
+    /// What C# leaves open of a constant is not decided by the code either (#772): the integer it makes of a number
+    /// no integer holds, which is each runtime's own, and the text of a number, which is the culture's.
+    /// </summary>
+    [TestMethod]
+    [DataRow("x.Grade == (int)Sql.Unchecked(float.PositiveInfinity)")]
+    [DataRow("(int)x.Size == (int)Sql.Unchecked(5e10)")]
+    [DataRow("Sql.Raw<bool>(\"{Count} = $$a$$\" + Sql.Unchecked(5))")]
+    public async Task What_CSharp_leaves_open_of_a_constant_is_the_factorys_to_judge(string condition)
+    {
+        List<Row> rows = [new Row(true, "x => " + condition)];
+        Assert.HasCount(1, AnalyzerGrid.Compiling(rows, "Doc", ValuesModel));
+
+        var verdicts = (await AnalyzerGrid.Run(rows, "Doc", ValuesModel, overflowChecks: false)).Where(verdict => verdict.Marker.Role != "Path").ToList();
+        Assert.IsTrue(verdicts.Count > 0 && verdicts.TrueForAll(verdict => verdict is { Reported: null, Refusal: not null }), string.Join("\n", verdicts));
     }
 
     /// <summary>
@@ -431,7 +503,7 @@ public sealed class AnalyzerGridTests
         string[] ofMade = [.. conditions, "V == (P ?? P)", "V != (P ?? P)", "(P ?? V) == P", "(V ?? P) == P", "x.Str + (T)V == \"a\"", "(T)V == P", "(P ?? P) == (T)V", "(object?)P == (object)(T)V", "P != V && x.Str.Replace(\"a\", x.Str) == \"a\""];
         string[] ofMadeKeys = ["(T)V", "(object)(T)V", "P ?? V", "V ?? P", "P ?? (T)V", "x.Str + (T)V", "(T)(V ?? V)", "(T)V ?? P", "(T)V ?? (T)V"];
         foreach (var type in MadeTypes)
-        foreach (var (text, captured) in values.Concat([("(int?)5", null), ("(int?)null", null), ("(T?)null", null), ("v", type), ("v", type + "?"), ("v", "bool"), ("(v ? \"a\" : \"b\")", "bool"), ("(v ?? new T())", type + "?"), ("(v ?? new T())", "string?"), ("(\"a\" ?? new T())", null)]))
+        foreach (var (text, captured) in values.Concat([("(int?)5", null), ("(int?)null", null), ("(T?)null", null), ("Sql.Unchecked(\"a\")", null), ("Sql.Unchecked((string?)null)", null), ("v", type), ("v", type + "?"), ("v", "bool"), ("(v ? \"a\" : \"b\")", "bool"), ("(v ?? new T())", type + "?"), ("(v ?? new T())", "string?"), ("(\"a\" ?? new T())", null)]))
         {
             // A ?? whose left side an operator converts is not evaluated by the factory, which refuses its right side
             // whatever the operator hands out: passed over where the operator may hand out a null.
@@ -473,7 +545,7 @@ public sealed class AnalyzerGridTests
     [DataRow(false, DisplayName = "Own operators and other types, without overflow checks")]
     [DataRow(true, DisplayName = "Own operators and other types, with overflow checks")]
     public Task An_own_operator_and_a_text_beside_another_type_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)
-        => Hold(CompiledOwn.Value, "Doc", OwnModel, overflowChecks, atLeast: 3000, refused: 300, taken: 100, AnalyzerGrid.WithoutATable);
+        => Hold(CompiledOwn.Value, "Doc", OwnModel, overflowChecks, atLeast: 3000, refused: 300, taken: 100, besides: AnalyzerGrid.WithoutATable);
 
     /// <summary>
     /// Nodes the translator has no case for beside those it has, the casts and the positions the
@@ -486,7 +558,7 @@ public sealed class AnalyzerGridTests
     {
         // Written by hand, every one of them has to be a row.
         Assert.AreEqual("", string.Join("\n", ShapeRows.Except(CompiledShapes.Value)));
-        return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 200, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
+        return Hold(CompiledShapes.Value, "Doc", ShapesModel, overflowChecks, atLeast: 200, refused: 20, taken: 10, besides: AnalyzerGrid.WithoutATable);
     }
 
     /// <summary>
@@ -497,7 +569,7 @@ public sealed class AnalyzerGridTests
     [DataRow(false, DisplayName = "The entity behind a choice, without overflow checks")]
     [DataRow(true, DisplayName = "The entity behind a choice, with overflow checks")]
     public Task The_entity_behind_a_constant_choice_is_the_entity(bool overflowChecks)
-        => Hold(CompiledChoices.Value, "Doc", ShapesModel, overflowChecks, atLeast: 220, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
+        => Hold(CompiledChoices.Value, "Doc", ShapesModel, overflowChecks, atLeast: 220, refused: 20, taken: 10, besides: AnalyzerGrid.WithoutATable);
 
     /// <summary>
     /// <c>Sql.Unchecked</c> changes no verdict: what is refused without it is refused and reported inside it, and what is taken is
@@ -507,14 +579,24 @@ public sealed class AnalyzerGridTests
     [DataRow(false, DisplayName = "Shapes in the marker, without overflow checks")]
     [DataRow(true, DisplayName = "Shapes in the marker, with overflow checks")]
     public Task A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
-        => Hold(CompiledUnchecked.Value, "Doc", ShapesModel, overflowChecks, atLeast: 380, refused: 40, taken: 20, AnalyzerGrid.WithoutATable);
+        => Hold(CompiledUnchecked.Value, "Doc", ShapesModel, overflowChecks, atLeast: 380, refused: 40, taken: 20, besides: AnalyzerGrid.WithoutATable);
 
-    /// <summary>And of a value in it.</summary>
+    /// <summary>And of a value with it around any part of its form.</summary>
     [TestMethod]
     [DataRow(false, DisplayName = "Values in the marker, without overflow checks")]
     [DataRow(true, DisplayName = "Values in the marker, with overflow checks")]
     public Task A_value_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
         => Hold(CompiledUncheckedValues.Value, "Doc", ValuesModel, overflowChecks, atLeast: 2500);
+
+    /// <summary>
+    /// And of a constant under every cast, sign and operator C# folds, which it does not while the marker's call
+    /// stands in it: what the constant would be is what the factory reads (#772).
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "Constants in the marker, without overflow checks")]
+    [DataRow(true, DisplayName = "Constants in the marker, with overflow checks")]
+    public Task A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
+        => Hold(CompiledUncheckedConstants.Value, "Doc", ValuesModel, overflowChecks, atLeast: 10000, unanswered: 3000);
 
     /// <summary>
     /// A property of every type by itself, under a plus, in a text, compared with a value, and under
@@ -538,12 +620,12 @@ public sealed class AnalyzerGridTests
     public Task Two_kinds_beside_each_other_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)
         => Hold(CompiledKinds.Value, nameof(KindRow), "", overflowChecks, atLeast: 8000);
 
-    private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, params AnalyzerGrid.Marker[] besides)
+    private static async Task Hold(List<Row> rows, string entity, string model, bool overflowChecks, int atLeast, int refused = 1000, int taken = 300, int unanswered = 0, params AnalyzerGrid.Marker[] besides)
     {
         Console.WriteLine($"{rows.Count} rows");
         Assert.IsGreaterThan(atLeast, rows.Count, "The grid compiled fewer rows than it holds the analyzer by.");
 
-        var verdicts = await AnalyzerGrid.Run(rows, entity, model, overflowChecks, besides);
+        var verdicts = await AnalyzerGrid.Run(rows, entity, model, overflowChecks, unanswered, besides);
         var disagreements = verdicts.Where(v => !v.Agrees).ToList();
         Assert.IsEmpty(disagreements, $"{disagreements.Count} of {verdicts.Count}, the first of them:\n" + string.Join("\n", disagreements.DistinctBy(v => v.Row).Take(60).Select(v => $"[{v.Marker}] {v}")));
 
@@ -573,6 +655,10 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => ((int)x.Amount == 1) == true)", "SK2001, SK2019")]
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? double.NaN)", "SK2010")]
     [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? float.NaN)", "SK2001, SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? (double)Sql.Unchecked(float.NaN))", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => x.ParentId ?? -Sql.Unchecked(double.NaN))", "SK2010")]
+    [DataRow("new PgSchema<Doc>().Key(x => Sql.Raw<int>(Sql.Unchecked(\"\")))", "SK2008")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => Sql.Raw<int>(Sql.Unchecked(\"{Id} + 1\")))", "SK2012")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (x.ParentId ?? double.NaN) > 1)", "SK2010, SK2014")]
     [DataRow("new PgSchema<Doc>().Key(x => (true ? x : null!).Code)", "")]
     [DataRow("new PgSchema<Doc>().Key(x => (true ? (Rush)x : null!).Hours)", "")]

@@ -111,9 +111,10 @@ internal static class AnalyzerGrid
 
     /// <summary>
     /// Every row under every marker that takes its kind: a role <c>Path</c> takes a key and a role
-    /// <c>SqlServerFilter</c> a condition. A row C# has no answer for with any value is an error of the grid.
+    /// <c>SqlServerFilter</c> a condition. A row C# has no answer for with any value is an error of the grid,
+    /// unless it says how many may have none (<paramref name="throwing" />): they are no verdicts.
     /// </summary>
-    public static async Task<List<Verdict>> Run(IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, params Marker[] besides)
+    public static async Task<List<Verdict>> Run(IReadOnlyList<Row> rows, string entity, string model, bool overflowChecks, int throwing = 0, params Marker[] besides)
     {
         var tree = Tree(rows, model);
         List<Marker> markers = [.. Markers, .. besides];
@@ -133,13 +134,16 @@ internal static class AnalyzerGrid
                 .ToList());
 
         var unanswered = rows.Where((_, i) => refusals.Values.All(refused => !refused[i].Answered)).ToList();
-        Assert.IsEmpty(unanswered, "C# itself throws for these rows, whatever they capture:\n" + string.Join("\n", unanswered.Take(10)));
+        Assert.IsLessThanOrEqualTo(throwing, unanswered.Count, "C# itself throws for these rows, whatever they capture:\n" + string.Join("\n", unanswered.Take(10)));
 
         List<Verdict> verdicts = [];
         foreach (var marker in markers)
         {
-            var reported = (await Compilation(tree, entity, marker, overflowChecks).WithAnalyzers([new DeclarationLambdaAnalyzer()]).GetAnalyzerDiagnosticsAsync())
-                .ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow(model), d => d.Id);
+            var diagnostics = await Compilation(tree, entity, marker, overflowChecks).WithAnalyzers([new DeclarationLambdaAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+
+            // It has no line, so no row would say it.
+            Assert.IsEmpty(diagnostics.Where(d => d.Id == "AD0001").Select(d => d.ToString()), $"The analyzer threw under {marker}.");
+            var reported = diagnostics.ToLookup(d => d.Location.GetLineSpan().StartLinePosition.Line - FirstRow(model), d => d.Id);
 
             var refused = refusals[(marker.Spelling, marker.Role)];
             verdicts.AddRange(rows.Select((row, i) => (Row: row, Index: i, refused[i].Answered, refused[i].Refusal)).Where(row => row.Answered)

@@ -117,8 +117,11 @@ internal static class SqlServerFilters
             throw new NotSupportedException(SqlServerStrings.FilterHasTheColumnFirst(lambda.ToString(), comparison.ToString()));
     }
 
+    // The value the lambda compares with, as the translator reads it: every conversion around it is
+    // part of it, and one that is an operator of the consumer's own may make a null of a value and
+    // a value of a null (#764). What the operator throws leaves here as it does the translator.
     private static bool IsNull(Expression node, Side side)
-        => side == Side.Value && Expression.Lambda(Unconverted(node)).Compile().DynamicInvoke() is null;
+        => side == Side.Value && Expression.Lambda(node).Compile().DynamicInvoke() is null;
 
     // A property is a chain of members from the entity, under conversions and the Value of a
     // nullable. A member the spelling writes from its target, a string's Length, is computed

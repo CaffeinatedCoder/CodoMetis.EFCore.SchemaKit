@@ -2501,8 +2501,19 @@ refusal stays, for a compiler that runs no analyzer.
   `SK2006` passes over `x.Round == "a"` under `Shape(string)` (`ValueRules.IsMadeByAnOperator`) and
   reports `new Shape()` there. Each operator of `AnalyzerGridTests.OwnModel` hands out a null wherever
   its signature leaves room for one, so a false report fails there. A null under such an operator is no
-  null the code decides (`IsDecidedNull`). SQL Server's filter looks for the null under the operator,
-  before it has run (`SqlServerFilters.IsNull`, #764), and so does `RoleRules`.
+  null the code decides (`IsDecidedNull`). SQL Server's filter asks the same value (#764), and `RoleRules`
+  with it.
+- **What a value made of constants is, `Folding` says, also where the compiler calls it none** (#772): with
+  `Sql.Unchecked` anywhere in it, a call the compiler folds nothing around, and behind a box or a
+  `Nullable<T>`. `x.Small ?? (double)Sql.Unchecked(float.PositiveInfinity)` was refused by the factory and not
+  reported, and so were a sign, an operator, a `?:` whose condition holds the marker, and the text of
+  `Sql.Raw(Sql.Unchecked("…"))`. It evaluates a node at a time as an expression tree, which is what the factory
+  does, so there is no second table of C#'s arithmetic. Every rule asks it (`ValueRules.Constant`,
+  `IsDecidedNull`), and none reads `ConstantValue` of a value by itself. Not decided: what C# throws for, an
+  integer made of a number it cannot hold, which C# leaves open, and the text of a number, the culture's.
+  `A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it` puts the marker around each
+  part of a form in turn and around all of them (`AtEveryDepth`), so a constant or a form is one line in
+  `Constants`, `Around` or `AroundAlone`.
 - **A key that is a value alone is asked the literal rule as a value beside a property is** (#752, `Check.Literal`):
   `x => Guid.Empty` is `SK2010`, `x => 1` is taken, and under the role `Path` either is `SK2012` alone.
   The slot `V` of `AnalyzerGridTests.KeySlots` has every form of a value there.
@@ -2511,8 +2522,8 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
-- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
-  is reported as without it. `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
+- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`): what is inside
+  is reported as without it, at whatever depth of a value it stands (#772, `Folding`). `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
   a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
@@ -2556,8 +2567,8 @@ refusal stays, for a compiler that runs no analyzer.
   grammar and no other database's, which is why the name says so: an OR (`SK2013`),
   something computed from a property (`SK2014`), two properties (`SK2015`), a value first
   (`SK2016`), ids in the order #409 lists them. A comparison with a value that may be null is
-  not judged, since the package passes a null over and only a constant or a value type is
-  known at compile time; neither is SQL written by hand. What `RequireTaken` refuses at the
+  not judged, since the package passes a null over and only a constant, a value type or what an
+  operator's signature promises is known at compile time (`ValueRules.Of`); neither is SQL written by hand. What `RequireTaken` refuses at the
   diff is no rule.
 - **The agreement is with the package's factory, in both directions:** `SqlServerAnalyzerTests`
   reads the rows of `SqlServerFilterForms` and the refused declarations of
@@ -4481,6 +4492,13 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   same rule earlier: `What_is_refused_where_it_is_written_is_refused_at_the_diff_too`.
   `SqlServerFilterLiveTests` sends the SQL of every refused lambda to the server and holds the
   message it is refused with, and creates an index for every lambda that is taken.
+- **Whether a value is null is asked of the value the lambda compares with** (#764, `SqlServerFilters.IsNull`), with
+  every conversion around it: an operator of the consumer's own may make a null of a text and an object of a
+  null. Asked of what the operator was handed, `empty == x.Code` was refused for having the value first, where it is
+  `[Code] IS NULL`, and `none == x.Mail` was taken and refused at the diff
+  (`A_value_an_operator_makes_is_what_the_filter_asks`). So the operator runs here once more than in the
+  translator, and what it throws leaves the call
+  (`What_an_operator_throws_while_the_filter_asks_it_is_not_swallowed`).
 - **The refusal moved from when the model is built to the first diff** (#411, decided by the
   maintainer on 2026-12-21; the package's EF Core convention that held it, and its `Audit:`,
   are gone). An application that only builds its model no longer hears of such a filter;

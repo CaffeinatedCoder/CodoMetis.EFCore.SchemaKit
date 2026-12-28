@@ -65,6 +65,22 @@ public sealed class SqlServerFilterLiveTests
     }
 
     /// <summary>
+    /// A null that an operator of a value object's own makes of a text is a null test on either side of the
+    /// comparison (#764): the two lambdas leave one index in the catalog, which holds among the rows without a code.
+    /// </summary>
+    [TestMethod]
+    public void A_null_an_operator_makes_first_creates_the_index_the_lambda_turned_round_creates()
+    {
+        var empty = "";
+        using var first = With(connection => Tickets.Parcels(x => empty == x.Code, connection));
+        using var turned = With(connection => Tickets.Parcels(x => x.Code == empty, connection));
+
+        var index = first.Indexes().Single(index => index.Contains("IX_filtered", StringComparison.Ordinal));
+        StringAssert.EndsWith(index, "WHERE ([Code] IS NULL)");
+        CollectionAssert.AreEqual(turned.Indexes().ToList(), first.Indexes().ToList());
+    }
+
+    /// <summary>
     /// Every condition the package refuses is one the server refuses: the SQL the lambda
     /// becomes, written by the spelling as it would be for the index, is sent as a filter and
     /// refused with the message the row names. Refused by the package where the lambda is
