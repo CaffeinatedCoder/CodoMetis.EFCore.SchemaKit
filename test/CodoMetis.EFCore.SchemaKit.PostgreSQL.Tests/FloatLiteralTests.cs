@@ -318,7 +318,7 @@ public sealed class FloatLiteralTests
     }
 
     /// <summary>
-    /// A record of the page (#761): a converter that rounds a value to one a <c>numeric</c> writes as briefly leaves nothing to tell the two
+    /// A record of the page (#761): a converter somebody wrote that rounds a value to one a <c>numeric</c> writes as briefly leaves nothing to tell the two
     /// apart by. 16777217 is saved as 16777216, and the condition and EF Core's query are true of the row where C# is not.
     /// </summary>
     [TestMethod]
@@ -326,11 +326,13 @@ public sealed class FloatLiteralTests
     [DoNotParallelize]
     public void A_value_a_converter_rounds_finds_the_row_as_EF_Cores_query_does()
     {
-        Expression<Func<Scale, bool>> condition = x => Sql.Unchecked(x.Stated == 16777217), asked = x => x.Stated == 16777217;
+        Expression<Func<Scale, bool>> condition = x => x.Stated == 16777217;
         using var database = new LiveDatabase();
         using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
         {
             Scales(modelBuilder);
+            // One somebody wrote. HasConversion<float>() is refused beside a value (#766).
+            modelBuilder.Entity<Scale>().Property(x => x.Stated).HasConversion(v => (float)v, v => v);
             modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.Unique(x => x.Tens, where: condition, name: "ux_scale")]);
         });
         context.Database.EnsureCreated();
@@ -338,8 +340,8 @@ public sealed class FloatLiteralTests
         context.SaveChanges();
         context.ChangeTracker.Clear();
 
-        Assert.AreEqual(1, context.Set<Scale>().Count(asked));
-        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(asked.Compile()));
+        Assert.AreEqual(1, context.Set<Scale>().Count(condition));
+        Assert.AreEqual(0, context.Set<Scale>().AsNoTracking().ToList().Count(condition.Compile()));
         context.Add(new Scale { Id = 2, Stated = 16777217 });
         Assert.AreEqual("ux_scale", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
     }

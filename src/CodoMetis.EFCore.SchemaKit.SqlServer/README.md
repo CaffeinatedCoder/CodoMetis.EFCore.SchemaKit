@@ -145,7 +145,7 @@ column. SchemaKit does not check this SQL. SQL Server checks it when the migrati
 
 A condition means what C# says about your lambda, for the column types we checked with their C# types on
 SQL Server 2022. For any other pair your model fails to build when you compare the column with a value:
-an alias type, a `rowversion`, or an `int` in a `smallint`. Put `Sql.Unchecked(…)` around that part,
+an alias type, a `rowversion`, or an `int` in a `smallint`, also by `HasConversion<short>()`. Put `Sql.Unchecked(…)` around that part,
 `where: x => Sql.Unchecked(x.Zone == "north") && x.Open`. It then means what the same lambda means in an
 EF Core query on your database. The
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#a-column-type-nobody-has-measured)

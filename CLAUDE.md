@@ -2070,8 +2070,15 @@ what is still missing: `[SchemaFunction]`).
   (`A_spelling_is_asked_about_each_column_that_stands_beside_something`). The provider's spelling holds the list,
   `SqlSpelling.IsMeasured`, which says "taken" by default (`A_spelling_that_says_nothing_takes_every_column`). It is handed the
   type of what the column holds, `ModelFacts.StoredAs`: a stated converter's, an enum's and one the type has wherever it stands are
-  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
+  looked through, the first as far as nothing of EF Core's cuts behind it (below), and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
   `numeric(20,0)[]`, where a `decimal[]` is cut.
+- **A cut behind a converter is the same cut** (#766, the maintainer's go-ahead on 2026-12-28, `HasConversion<double>()` on a `decimal` among it). `Conversions.Cuts` says of two number types
+  whether one conversion makes one value of two, with EF Core's own converter as its judge. Asked is what goes into the last conversion EF Core or the provider makes: the
+  property's type under `HasConversion<T>()`, and what a converter somebody wrote makes of it, whose own arithmetic is its author's word, a cast included. A conversion that cuts is
+  refused whatever the column is: an `int` with `HasConversion<ushort>()` is in an `integer`, and a `short` with `HasConversion<byte>()` in a `smallint`, both of
+  which the list has (`CutTo`; `A_cut_behind_a_converter_is_refused_for_every_pair_of_number_types`). A spelling without a list takes it
+  (`A_spelling_that_says_nothing_takes_what_a_converter_cuts`). Of an
+  enum a value is asked and no pair, on every way to it (`ReadBackAsAnother`). A value object over what is no number is taken, a record.
 - **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
   `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
   type of the base library, which reflection finds and nobody has written down: a list of six was `ArrayOf`'s own held to itself, and an

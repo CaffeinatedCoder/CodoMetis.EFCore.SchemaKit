@@ -82,9 +82,10 @@ true for.
   the row, and in C# the two are different.
 - **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
   moment, and `==` is true for them in C#. PostgreSQL calls them two values.
-- **A value your converter rounds covers the row with the rounded one.** With `HasConversion<float>()` a
-  `double` of 16777217 is saved as 16777216, and `x => x.Ratio == 16777217` is true for that row, in your
-  query as well. Compare with a value a `float` holds, or store the property as a `double`.
+- **A value your own converter rounds covers the row with the rounded one.** With
+  `HasConversion(v => (float)v, v => v)` a `double` of 16777217 is saved as 16777216, and
+  `x => x.Ratio == 16777217` is true for that row, in your query as well. Compare with a value a `float`
+  holds, or store the property as a `double`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.

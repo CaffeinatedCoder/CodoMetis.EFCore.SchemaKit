@@ -970,7 +970,7 @@ what only shows when the code runs, such as a variable that holds null:
   (`The_message_has_the_value_the_column_holds_and_the_operator_that_keeps_the_rows`,
   [#696](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/696)).
 - **A value beside a column type nobody has measured,** such as a domain, a type of NodaTime, or an `int` you store
-  as `money`. 5.x wrote the SQL and nobody had checked what it means. Put that part of the lambda into
+  as `money` or with `HasConversion<short>()`. 5.x wrote the SQL and nobody had checked what it means. Put that part of the lambda into
   `Sql.Unchecked(…)`, as in `x => Sql.Unchecked(x.Zone == "north")`. The SQL is the one you had, so the
   migration has no operations for it
   (`Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it`,

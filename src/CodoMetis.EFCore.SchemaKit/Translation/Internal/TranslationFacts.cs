@@ -75,10 +75,11 @@ internal abstract class TranslationFacts
     public virtual Type? StoredAs(string path) => null;
 
     /// <summary>
-    /// The number type <c>HasConversion&lt;T&gt;()</c> cuts the values of a property to, where the column with its type stated would not: a <c>ushort</c>, for an
-    /// <c>int</c> in an <c>integer</c>. The column's type does not say it, so no list has it. Null for any other property, and where the lambda is written.
+    /// The number type <c>HasConversion&lt;T&gt;()</c> cuts the values of a property to: a <c>short</c>, for an <c>int</c> with
+    /// <c>HasConversion&lt;short&gt;()</c>. The column's type need not say it: PostgreSQL has no smaller one than a <c>smallint</c> for a <c>byte</c>. Null for any other property,
+    /// and where the lambda is written.
     /// </summary>
-    public virtual Type? CutOnTheWay(string path) => null;
+    public virtual Type? CutTo(string path) => null;
 
     /// <summary>
     /// The value of an enum as its column gives it back, where that is another one: 65536 in a <c>smallint</c> is 0. Null for a value that comes back, for
@@ -569,23 +570,16 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         }
     }
 
-    // A provider may store the stated type in a wider one, as Npgsql does a ushort in an integer and a byte in a smallint. What a list says of the
-    // property's type in that column is said of the conversion that column has by itself, and of no other.
-    public override Type? CutOnTheWay(string path)
+    // A provider may store the stated type in a wider one, as Npgsql does a ushort in an integer and a byte in a smallint, where the pair of the
+    // column and the property is one a list has.
+    public override Type? CutTo(string path)
     {
         var (property, _) = Scalar(path);
-        var mapping = Mapping(property);
-        return !StatesAConverter(path) && mapping?.ElementTypeMapping is { } each && property.GetElementType() is { } element
-            ? Cut(each, element.GetValueConverter(), element.GetProviderClrType())
-            : Cut(mapping, property.GetValueConverter(), property.GetProviderClrType());
+        var (type, stated, provider) = !StatesAConverter(path) && Mapping(property)?.ElementTypeMapping is { } each && property.GetElementType() is { } element
+            ? (each.ClrType, element.GetValueConverter(), element.GetProviderClrType())
+            : (property.ClrType, property.GetValueConverter(), property.GetProviderClrType());
 
-        Type? Cut(CoreTypeMapping? mapping, ValueConverter? stated, Type? provider)
-        {
-            if (mapping is not RelationalTypeMapping { Converter: not null } column || !IsOfEFCore(stated) || (stated?.ProviderClrType ?? provider) is not { } to) return null;
-
-            var type = Bare(column.ClrType);
-            return Conversions.Cuts(type, Bare(to)) && (types ?? mappings)?.FindMapping(type, column.StoreType)?.Converter is var own && (own is null || Bare(own.ProviderClrType) != Bare(to)) ? Bare(to) : null;
-        }
+        return IsOfEFCore(stated) && (stated?.ProviderClrType ?? provider) is { } to && Conversions.Cuts(Bare(type), Bare(to)) ? Bare(to) : null;
     }
 
     // The converter of HasConversion<T>(), which EF Core makes of the two types, or none.

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 
@@ -26,15 +27,22 @@ internal static partial class LambdaTranslator
     {
         foreach (var (column, path) in OutsideTheMarker(operands, root))
         {
-            if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type && root.Facts.CutOnTheWay(path) is var cut
-                && (cut is not null || !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType))))
-                throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(
-                    node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, cut ?? (root.Facts.StatesAConverter(path) ? type : null), root.Spelling.Provider));
-
             // A member of a JSON document has no column, and is not under this rule (#726).
-            if (node is BinaryExpression comparison && ValueComparison(comparison, root) is var (_, compared, value) && compared == path
-                && root.Facts.StoreType(path) is { } cuts && root.Facts.ReadBackAsAnother(path, value) is { } back)
-                throw new NotSupportedException(SchemaKitStrings.EnumReadBackAsAnother(node, root.Facts.EntityType, path, cuts, back));
+            if (root.Facts.StoreType(path) is { } storeType)
+            {
+                // What a conversion cuts is no pair somebody could have measured, whatever the column's type is, and neither is an enum's value that comes back as
+                // another (#766). The spelling is asked about a type no list has: one without a list takes it, as it takes every column.
+                var cut = root.Facts.CutTo(path);
+                if (root.Facts.StoredAs(path) is { } type && !IsMeasured(cut is null ? type : typeof(ValueConverter)))
+                    throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(
+                        node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, cut ?? (root.Facts.StatesAConverter(path) ? type : null), root.Spelling.Provider));
+
+                if (node is BinaryExpression comparison && ValueComparison(comparison, root) is var (_, compared, value) && compared == path
+                    && root.Facts.ReadBackAsAnother(path, value) is { } back && !IsMeasured(typeof(ValueConverter)))
+                    throw new NotSupportedException(SchemaKitStrings.EnumReadBackAsAnother(node, root.Facts.EntityType, path, storeType, back));
+
+                bool IsMeasured(Type held) => root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", held, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType));
+            }
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)

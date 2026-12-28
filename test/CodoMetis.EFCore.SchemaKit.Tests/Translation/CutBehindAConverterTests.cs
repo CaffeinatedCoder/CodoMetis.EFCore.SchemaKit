@@ -111,12 +111,13 @@ public sealed class CutBehindAConverterTests
         => typeof(CutBehindAConverterTests).GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.MakeGenericMethod(types).Invoke(null, arguments);
 
     /// <summary>
-    /// Every pair of number types. A property is taken beside a value where every value comes back through the converter its mapping has, or where the column with its type
-    /// stated and no converter is taken and writes the same text for every value. Any other is refused, a value object over the number too, and taken inside the marker.
+    /// Every pair of number types. A property is taken beside a value where every value comes back through the converter its mapping has, and refused everywhere
+    /// else, a value object over the number too, unless it is inside the marker. The column with its type stated and no converter is no better: it is refused as
+    /// well, or writes another text for some value.
     /// </summary>
     [TestMethod]
     [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
-    public void A_cut_behind_a_converter_is_refused_unless_the_column_by_itself_says_the_same(Provider provider)
+    public void A_cut_behind_a_converter_is_refused_for_every_pair_of_number_types(Provider provider)
     {
         List<string> wrong = [], refused = [];
         foreach (var (from, to) in Pairs)
@@ -137,7 +138,9 @@ public sealed class CutBehindAConverterTests
         var (store, converter) = Mapped<TFrom>(provider, p => p.HasConversion<TTo>());
 
         var comesBack = Edges(typeof(TFrom)).All(value => ComesBack(converter!, value));
-        var expected = !comesBack && !(RefusedAs(provider, p => p.HasColumnType(store), Is(five)) is null && Edges(typeof(TFrom)).All(value => Text(p => p.HasColumnType(store), value) == Text(p => p.HasConversion<TTo>(), value)));
+        var expected = !comesBack;
+        if (expected && RefusedAs(provider, p => p.HasColumnType(store), Is(five)) is null && Edges(typeof(TFrom)).All(value => Text(p => p.HasColumnType(store), value) == Text(p => p.HasConversion<TTo>(), value)))
+            wrong.Add($"{name}: refused, where the same column with its type stated is taken with the same texts");
 
         var stated = RefusedAs(provider, p => p.HasConversion<TTo>(), Is(five));
         if (stated is not null != expected) wrong.Add($"{name} in {store}: {stated ?? "is taken"}, and {(comesBack ? "every" : "not every")} value comes back");
@@ -186,7 +189,7 @@ public sealed class CutBehindAConverterTests
         Assert.IsNull(RefusedAs<decimal>(provider, p => p.HasConversion(v => (long)(v * 100), v => v / 100m), x => x.P == 5m));
         Assert.IsNull(RefusedAs<int>(provider, p => p.HasConversion<string>(), x => x.P == 5));
         Assert.IsNull(RefusedAs<int?>(provider, p => p.HasConversion<long?>(), x => x.P == 5));
-        StringAssert.Contains(RefusedAs<int?>(provider, p => p.HasConversion<short?>(), x => x.P == 5), "is an Int32 in C#. SchemaKit's package");
+        StringAssert.Contains(RefusedAs<int?>(provider, p => p.HasConversion<short?>(), x => x.P == 5), "is an Int32 in C#, of which its converter makes an Int16. SchemaKit's package");
 
         // The same converter as an object is EF Core's own too. And behind one somebody wrote, the provider's cut is a cut.
         Assert.IsNotNull(RefusedAs<int>(provider, p => p.HasConversion(new CastingConverter<int, short>()), x => x.P == 5));
@@ -282,7 +285,7 @@ public sealed class CutBehindAConverterTests
     [TestMethod]
     public void The_elements_of_an_array_are_asked_as_one_value_is()
     {
-        StringAssert.Contains(RefusedList<int>(list => list.ElementType().HasConversion<short>(), [5]), "which is stored as 'smallint[]' and is an Int32[] in C#");
+        StringAssert.Contains(RefusedList<int>(list => list.ElementType().HasConversion<short>(), [5]), "which is stored as 'smallint[]' and is an Int32[] in C#, of which its converter makes an Int16");
         StringAssert.Contains(RefusedList<decimal>(list => list.ElementType().HasConversion<double>(), [5m]), "which is stored as 'double precision[]' and is a Decimal[] in C#");
         Assert.IsNull(RefusedList<int>(list => list.ElementType().HasConversion<long>(), [5]));
 

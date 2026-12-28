@@ -18,6 +18,8 @@ public sealed class IsMeasuredTests
 
     public enum Kind { Low, High = 7 }
 
+    public enum Reach { None, Near, Far = 65536 }
+
     public sealed class CrateDoc
     {
         public string Note { get; set; } = "";
@@ -39,6 +41,7 @@ public sealed class IsMeasuredTests
         /// <summary>In an <c>int</c>, by the converter EF Core has for it wherever it stands.</summary>
         public ushort Small { get; set; }
         public Price Price { get; set; }
+        public Reach Far { get; set; }
         public Kind Kind { get; set; }
         public Kind Named { get; set; }
 
@@ -81,6 +84,29 @@ public sealed class IsMeasuredTests
         public override string Condition(string value, bool negated) => Inner.Condition(value, negated);
         public override string UnlessTrue(string comparison) => Inner.UnlessTrue(comparison);
         public override bool IsMeasured(SpelledOperand column) => isMeasured(column);
+    }
+
+    /// <summary>
+    /// A spelling without a list has measured nothing, and takes what a converter cuts and an enum's value the column does not hold, as it takes a column whose type cuts (#766).
+    /// One with a list has neither on it, whatever it says of the column's own pair.
+    /// </summary>
+    [TestMethod]
+    public void A_spelling_that_says_nothing_takes_what_a_converter_cuts()
+    {
+        static void Cut(EntityTypeBuilder<Crate> crates)
+        {
+            Columns(crates);
+            crates.Property(x => x.Id).HasConversion<ushort>().ValueGeneratedNever();
+            crates.Property(x => x.Far).HasColumnType("smallint");
+        }
+
+        Assert.AreEqual("{Id} = 0", Bound.Where<Crate>(x => x.Id == 65536, Cut));
+        StringAssert.StartsWith(Bound.Where<Crate>(x => x.Far == Reach.Far, Cut), "{Far} = ");
+
+        var listed = new Measuring(column => column.Type == typeof(int) || column.Type == typeof(short));
+        foreach (var where in new Expression<Func<Crate, bool>>[] { x => x.Id == 5, x => x.Far == Reach.Far })
+            Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where(where, Cut, listed), where.ToString());
+        StringAssert.StartsWith(Bound.Where<Crate>(x => x.Far == Reach.Near, Cut, listed), "{Far} = ");
     }
 
     /// <summary>A spelling of another package that never heard of it takes every column, and writes what it wrote.</summary>
