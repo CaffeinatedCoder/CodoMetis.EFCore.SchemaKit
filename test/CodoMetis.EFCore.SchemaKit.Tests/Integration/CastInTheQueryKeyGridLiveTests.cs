@@ -45,12 +45,12 @@ public sealed class CastInTheQueryKeyGridLiveTests
     }
 
     /// <summary>
-    /// What the server rejects though the query runs, by a reason of its own for each, and rejected before: an <c>ltree</c> or a domain over one with a
+    /// What the server rejects though the query runs, by a reason of its own for each, and rejected before: an <c>ltree</c> with a
     /// number beside it, what stands behind an <c>hstore</c>, whose type EF Core casts nothing to, and a <c>jsonb</c>
     /// that can be null behind a class, which the query does not coalesce, and two the lambda converts as one (issue 781). A key that joins an array is <see cref="ArrayKeyGridLiveTests" />'.
     /// </summary>
     private static bool IsRejectedThoughTheQueryRuns(List<string> names)
-        => names.Contains("L") || names.Contains(AsOne) || names.Contains("(object)Q") || names[0] is "Pairs" || names is [_, "Jd", "NB"] or ["Jd", _, "NB"];
+        => names.Contains("L") || names.Contains(AsOne) || names[0] is "Pairs" || names is [_, "Jd", "NB"] or ["Jd", _, "NB"];
 
     /// <summary>
     /// What is taken and holds another value than a query that runs, and not C#'s either, by its reason, and null for none. It held that before: a key
@@ -58,8 +58,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
     /// </summary>
     private static string? WhyAnotherValue(List<string> names)
         => names.Contains("(object)Tags")        ? "#756: the text of an array is no key, and an array the lambda converts stays one"
-         : names.Contains(AsOne)     ? "#781: two joined that the lambda converts as one"
-         : names.Contains("(object)Q")           ? "#769: no model says what a domain is over"
+         : names.Contains(AsOne)                 ? "#781: two joined that the lambda converts as one"
          : names is ["Jd", _, "NT" or "NB" or "(object)NB"] or [_, "Jd", "NT" or "NB" or "(object)NB"] ? "behind a class the query does not coalesce, and is NULL where the key has the others"
          :                                         null;
 
@@ -153,7 +152,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
             Console.WriteLine($"{asked} asked, {moved} moved, {served} as the query, {textOfEach} the text of each where the query is another, {rejectedByName.Count} rejected though the query runs");
             Assert.IsGreaterThan(25000, asked);
             Assert.IsGreaterThan(4500, moved);
-            Assert.HasCount(4, anotherValue, "A reason no key needs any more is taken off the list.");
+            Assert.HasCount(3, anotherValue, "A reason no key needs any more is taken off the list.");
 
             static bool IsRejected(string answer) => Regex.IsMatch(answer, "^[0-9][0-9A-Z]{4}$");
         }

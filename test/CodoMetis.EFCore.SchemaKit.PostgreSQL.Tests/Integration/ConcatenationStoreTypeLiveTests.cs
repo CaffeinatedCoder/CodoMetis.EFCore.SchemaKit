@@ -114,8 +114,8 @@ public sealed class ConcatenationStoreTypeLiveTests
                 var statement = Statement(storeType, key);
                 CollectionAssert.AreEqual(rows.Select(key.Compile()).ToList(), Indexed(connection, statement), $"{storeType}: {statement}");
 
-                // Only what the server rejects without it has a cast.
-                if (!statement.Contains("::text", StringComparison.Ordinal)) continue;
+                // Only what the server rejects without it has a cast, but for a domain the lambda converts, of which nobody knows that it is over a text (#769).
+                if (storeType is "email" && key.ToString().Contains("Convert(x.Doc", StringComparison.Ordinal) || !statement.Contains("::text", StringComparison.Ordinal)) continue;
                 var without = statement.Replace("::text", "", StringComparison.Ordinal);
                 var rejected = Assert.ThrowsExactly<PostgresException>(() => connection.Execute(without), $"{storeType}: {without}");
                 CollectionAssert.Contains(new[] { "42883", "22P02", "42601" }, rejected.SqlState, $"{storeType}: {without}");
@@ -458,6 +458,42 @@ public sealed class ConcatenationStoreTypeLiveTests
             Fill(connection, storeType, doc, other);
             Assert.IsNull(Refusal(storeType, x => x.Doc + x.Other == "a"));
             Assert.AreEqual(merged, Indexed(connection, Statement(storeType, x => x.Doc + x.Other))[0]);
+        }
+    }
+
+    /// <summary>
+    /// A domain the lambda converts to <c>object</c> has the cast of EF Core's query, whatever it is over (#769). The planner takes the index for the
+    /// query, the index holds the text C# has, and a unique one tells the rows apart that the query does, asked with a constant and with a variable.
+    /// Without the cast one over an <c>ltree</c> was joined with a dot, and one over a <c>jsonb</c> read the literal as JSON; one over a text was right.
+    /// </summary>
+    [TestMethod]
+    public void A_domain_the_lambda_converts_is_the_text_the_query_joins()
+    {
+        using var database = new LiveDatabase();
+        using var connection = Papers(database);
+        connection.Execute("CREATE DOMAIN payload AS jsonb; CREATE DOMAIN route AS ltree; SET enable_seqscan = off; SET enable_bitmapscan = off");
+
+        foreach (var (storeType, doc, other, behindAText, inFrontOfALiteral) in new[] { ("payload", "[1]", "1", true, false), ("route", "a.b", "c", false, false), ("email", "a", "b", true, true) })
+        foreach (var (key, before, right) in new (Expression<Func<Paper, string>>, string, bool)[]
+                 {
+                     (x => x.Code + (object)x.Doc, "\"Code\" || \"Doc\"", behindAText), (x => (object)x.Doc + "1", "\"Doc\" || '1'", inFrontOfALiteral),
+                 })
+        {
+            var rows      = Fill(connection, storeType, doc, other);
+            var expected  = rows.Select(key.Compile()).ToList();
+            var statement = Statement(storeType, key);
+            Assert.AreEqual(right, connection.Column($"SELECT ({before})::text FROM papers ORDER BY \"Id\"").SequenceEqual(expected), $"{storeType}: {before}");
+            CollectionAssert.AreEqual(expected, Indexed(connection, statement.Replace("CREATE INDEX", "CREATE UNIQUE INDEX", StringComparison.Ordinal)), $"{storeType}: {statement}");
+
+            connection.Execute(statement);
+            using var context = new PaperContext(storeType, _ => [], database.ConnectionString);
+            var plan = string.Join("\n", connection.Column("EXPLAIN " + context.Set<Paper>().OrderBy(key).Select(x => x.Id).ToQueryString()));
+            StringAssert.Contains(plan, $" using {PaperContext.Index} ", $"{storeType}: {statement}\n{plan}");
+
+            var value = expected[1];
+            Expression<Func<string>> variable = () => value;
+            foreach (var side in new[] { Expression.Constant(value), variable.Body })
+                CollectionAssert.AreEqual(new[] { 2 }, context.Set<Paper>().Where(Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, side), key.Parameters)).Select(x => x.Id).ToArray(), $"{storeType}: {key}");
         }
     }
 
