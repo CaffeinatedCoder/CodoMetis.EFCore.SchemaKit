@@ -1,5 +1,6 @@
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -441,7 +442,7 @@ public sealed class PgExclusionDeclarationTests
     [TestMethod]
     public void Without_UseSchemaKit_the_declaration_fails_where_it_is_written()
     {
-        using var context = new Unwired(new DbContextOptionsBuilder<Unwired>().UseNpgsql(Contexts.Offline).Options);
+        using var context = new Unwired(new DbContextOptionsBuilder<Unwired>().UseNpgsql(Contexts.Offline).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning)).Options);
 
         var refusal = Assert.ThrowsExactly<InvalidOperationException>(() => _ = context.Model);
         StringAssert.Contains(refusal.Message, "UseSchemaKit");
