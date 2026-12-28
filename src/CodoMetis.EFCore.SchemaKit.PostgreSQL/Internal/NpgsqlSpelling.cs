@@ -384,15 +384,16 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     //
     // A key that moves for one of these has every cast it needs to be the query's: of whatever C# boxes, and of a string in a type the
     // package does not know, a domain over an ltree or over a text, of which nobody can say whether the server makes the same without it, or of
-    // what stands beside it: over a jsonb it is merged with a JsonElement.
-    // One that has nothing else to move for is written as it was, the domain with it.
+    // what stands beside it: over a jsonb it is merged with a JsonElement. So a domain the lambda converts is cast always (#769). It stands in
+    // Sql.Unchecked, or beside SQL written by hand alone. Not so a vector, whose || is known here, nor an enum, which has none and is taken outside the marker:
+    // beside a text both stay as they were.
     private static void CastWhatTheQueryCasts(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         var before = written.ToList();
         var isAJsonColumnMerged = !operands.Any(operand => MayJoinATextAsItself(operand) || TypeWithItsOwn(operand) is AnArray);
         Cast(everything: false);
         // An ltree is cast already.
-        if (written.SequenceEqual(before) && !operands.Any(operand => operand.IsCastInTheQuery && operand.Type == typeof(string)))
+        if (written.SequenceEqual(before) && !operands.Any(operand => operand.IsCastInTheQuery && (operand.Type == typeof(string) || IsOfAnUnknownType(operand) && TypeWithItsOwn(operand) is null && !operand.Type.IsEnum)))
             return;
 
         Cast(everything: true);
