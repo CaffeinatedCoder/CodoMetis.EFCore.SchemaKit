@@ -57,6 +57,12 @@ public sealed class Cabin : ILabelled
 [TestClass]
 public sealed class WaysOutTests
 {
+    private static readonly Action<ModelBuilder> Zoned = Both(Where(x => (Sql.Raw<DateTime?>("{Closed}") ?? x.Day) > x.Due), m => m.Entity<Cabin>(cabins =>
+    {
+        cabins.Property(x => x.Closed).HasColumnType("timestamp with time zone");
+        cabins.Property(x => x.Day).HasColumnType("timestamp with time zone");
+    }));
+
     private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<CabinRank>("cabin_rank"); });
 
     internal static void Cabins(ModelBuilder modelBuilder)
@@ -170,15 +176,24 @@ public sealed class WaysOutTests
             Where(x => x.Route == new NpgsqlPath(new NpgsqlPoint(0, 0), new NpgsqlPoint(1, 1))), Where(x => Sql.Raw<bool>("npoints({Route}) = 2")), "WHERE npoints(\"Route\") = 2;"),
 
         // ── Two columns that are not compared as C# compares them ──
-        Row("ReadInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Closed),
+        Row("WayOutOfTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Closed),
             Both(Where(x => x.Due > x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Closed\";"),
-        Row("ReadInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+        Row("WayOutOfTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
             Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
-
-        Row("MidnightInTheSessionsTimeZone", "State one column type for both properties", Where(x => x.Due > x.Day),
+        // The same pair under an interface (#758).
+        Row("WayOutOfTheSessionsTimeZone", "State one column type for both properties, HasColumnType(\"timestamp with time zone\")", Where(x => (IComparable)x.Due == (IComparable)x.Closed),
+            Both(Where(x => (IComparable)x.Due == (IComparable)x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" = \"Closed\";"),
+        // A date, whose zone is said behind a cast.
+        Row("WayOutOfTheSessionsTimeZone", "one column type for both properties", Where(x => x.Due > x.Day),
             Both(Where(x => x.Due > x.Day), m => m.Entity<Cabin>().Property(x => x.Day).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Day\";"),
-        Row("MidnightInTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
+        Row("WayOutOfTheSessionsTimeZone", "{Day}::timestamp AT TIME ZONE 'UTC'",
             Where(x => x.Due > x.Day), Where(x => Sql.Raw<bool>("{Due} > {Day}::timestamp AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Day\"::timestamp AT TIME ZONE 'UTC';"),
+        // Three columns, of which two have no zone, on both sides, and one of the two in SQL nobody judges (#758). ComparedMomentsTests asks the server for the rows of each.
+        Row("WayOutOfTheSessionsTimeZone", "State one column type for every property there", Where(x => (Sql.Raw<DateTime?>("{Closed}") ?? x.Day) > x.Due), Zoned, "WHERE coalesce((\"Closed\"), \"Day\") > \"Due\";"),
+        Row("WayOutOfTheSessionsTimeZone", "state that column type for its property too", Where(x => (Sql.Raw<DateTime?>("{Closed}") ?? x.Day) > x.Due), Zoned, "WHERE coalesce((\"Closed\"), \"Day\") > \"Due\";"),
+        Row("WayOutOfTheSessionsTimeZone", "or write ({Closed})::timestamp AT TIME ZONE 'UTC' in the SQL", Where(x => (Sql.Raw<DateTime?>("{Closed}") ?? x.Day) > x.Due),
+            Where(x => Sql.Raw<bool>("coalesce(({Closed})::timestamp AT TIME ZONE 'UTC', {Day}::timestamp AT TIME ZONE 'UTC') > {Due}")),
+            "WHERE coalesce((\"Closed\")::timestamp AT TIME ZONE 'UTC', \"Day\"::timestamp AT TIME ZONE 'UTC') > \"Due\";"),
 
         // ── A member of a document ──
         Row("WayOutOfAMemberThatIsCast", AsText,

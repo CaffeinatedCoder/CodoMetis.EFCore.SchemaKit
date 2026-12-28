@@ -195,6 +195,12 @@ internal static partial class LambdaTranslator
         /// </summary>
         public bool AsCSharp { get; init; }
 
+        /// <summary>
+        /// Each <c>??</c> that stands in a comparison or in another <c>??</c>, which asks about its columns with what else
+        /// stands there: the message then names every column of a comparison, and not the ones of one side alone.
+        /// </summary>
+        public ImmutableHashSet<System.Linq.Expressions.Expression> AskedAround { get; init; } = [];
+
         /// <summary>Whether a member without an annotation is taken for one that cannot be null: nothing says that it can.</summary>
         public bool AsSaid { get; init; }
     }
@@ -1035,6 +1041,9 @@ internal static partial class LambdaTranslator
             && !root.Facts.StoredAlike(leftPath, rightPath))
             throw new NotSupportedException(SchemaKitStrings.EqualityOfDifferentlyStored(comparison, leftPath, rightPath));
 
+        var areColumns = root.Facts.OfTheModel && DependsOnParameter(comparison.Left, root) && DependsOnParameter(comparison.Right, root);
+        if (areColumns) root = AskingAround([comparison.Left, comparison.Right], root);
+
         var left  = Side(comparison.Left, comparison.Right);
         var right = Side(comparison.Right, comparison.Left);
 
@@ -1043,8 +1052,8 @@ internal static partial class LambdaTranslator
         else if (CharCode(comparison.Right, comparison.Left, root) is { } leftChar)
             left = BesideTheColumns(comparison.Right, leftChar, Literal(leftChar, root), root);
 
-        if (root.Facts.OfTheModel && DependsOnParameter(comparison.Left, root) && DependsOnParameter(comparison.Right, root))
-            RequireComparable(comparison, [(Operand(left, comparison.Left, root), comparison.Left), (Operand(right, comparison.Right, root), comparison.Right)], root);
+        if (areColumns)
+            RequireComparable(comparison, [(Operand(left, Conversions.Unboxed(comparison.Left), root), comparison.Left), (Operand(right, Conversions.Unboxed(comparison.Right), root), comparison.Right)], root);
         return (left, right);
 
         // A value beside a computed operand is written as the operand is: by the wider type's
@@ -1066,26 +1075,32 @@ internal static partial class LambdaTranslator
     // What a database makes of two columns can be another comparison than C#'s by their store types, which
     // only the provider's spelling knows: PostgreSQL reads a timestamp in the session's time zone beside a
     // timestamptz (#731). Each two of the operands are asked, both read from the entity, and
-    // not where the lambda is written: no operand has a store type there.
+    // not where the lambda is written: no operand has a store type there. An operand is asked about without the interface or the object
+    // C# put around it, which hid its store type: a DateTime under IComparable is compared as the column it is (#758).
+    // The spelling is told the others with each two, since advice about two of three columns is wrong for the third.
     private static void RequireComparable(System.Linq.Expressions.Expression node, IReadOnlyList<(SpelledOperand Operand, System.Linq.Expressions.Expression Node)> sides, Scope root)
     {
-        List<SpelledOperand?> columns = [.. sides.Select(side => ColumnOf(side.Operand, side.Node))];
+        List<SpelledOperand> columns = [.. sides.SelectMany(side => ColumnsOf(side.Operand, side.Node)).Select(column => column with { Sql = RawSql.Unmarked(column.Sql) })];
         for (var i = 0; i < columns.Count; i++)
         for (var j = i + 1; j < columns.Count; j++)
-            if (columns[i] is { } left && columns[j] is { } right && root.Spelling.WhyNotCompared(left, right) is { } reason)
+            if (root.Spelling.WhyNotCompared(columns[i], columns[j], [.. columns.Where((_, at) => at != i && at != j)]) is { } reason)
                 throw new NotSupportedException(SchemaKitStrings.ColumnsNotCompared(node, root.Facts.EntityType, reason));
 
         // A ?? whose columns have several store types, two names of one type among them, has none by itself and
-        // would say nothing. It is its first column, as EF Core's query has it: the type of a ?? there is its
-        // first operand's, so (x.Moved ?? x.Day) > x.Due has no query over a timestamp in front of a date, and has
-        // one over the two the other way round.
-        SpelledOperand? ColumnOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
-            => whole.IsValue ? null
+        // would say nothing. It is each of its columns: a database makes one type of the whole and of the other side, so whichever
+        // of them is of another type is converted. Its first alone, whose type EF Core gives the whole, may be one
+        // nobody can judge, a domain or SQL written by hand, with a column behind it that can be (#758).
+        IEnumerable<SpelledOperand> ColumnsOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
+            => whole.IsValue ? []
              : whole.StoreType is null && Conversions.Peel(side).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } chain
-               && Alternatives(chain, root).FirstOrDefault(operand => DependsOnParameter(operand.Node, root)) is { Node: { } first, Sql: var sql }
-                 ? ColumnOf(Operand(sql, first, root), first)
-             : whole;
+                 ? Alternatives(chain, root).SelectMany(operand => ColumnsOf(Operand(operand.Sql, Conversions.Unboxed(operand.Node), root), operand.Node))
+             : [whole];
     }
+
+    // A ?? in a comparison, or in another ??, was asked about by itself, being translated first, and its message named its own
+    // columns alone: (x.Moved ?? x.Due) > x.Closed said the zone of Moved, and with it the comparison still went by the session's (#758).
+    private static Scope AskingAround(IEnumerable<System.Linq.Expressions.Expression> operands, Scope root)
+        => root with { AskedAround = root.AskedAround.Union(operands.Select(operand => Conversions.Peel(operand).Core).Where(core => core.NodeType is ExpressionType.Coalesce)) };
 
     // Where the lambda is written nothing knows how the property is stored. A value the translator
     // has no literal of its own for, or an enum, is written as a mark: the translation at the call
@@ -1462,6 +1477,8 @@ internal static partial class LambdaTranslator
                 // (long?)x.Int ?? 5L is CAST("Int" AS bigint), and (long?)x.Int ?? x.Short has two.
                 // What a database makes of an operand by itself has no facets, so to a store type
                 // with some, numeric(20,0), it is cast beside a wider column too.
+                // One whose columns have one store type is a single operand to the node around it, so its own are asked about here.
+                var isAsked  = root.Facts.OfTheModel && (!root.AskedAround.Contains(coalesce) || StoreType(coalesce, root) is not null);
                 var operands = Alternatives(coalesce, root).Select(operand => (operand.Node, operand.Sql, Widened: Widened(operand.Node, null, root))).ToList();
                 var said     = operands.Any(operand => operand.Widened is null && DependsOnParameter(operand.Node, root));
                 //
@@ -1474,7 +1491,7 @@ internal static partial class LambdaTranslator
                         : DependsOnParameter(operand.Node, root)
                             ? Operand(operand.Sql, Conversions.Unconverted(operand.Node), root)
                             : Operand(BesideTheColumns(coalesce, Evaluate(operand.Node), operand.Sql, root), operand.Node, root))];
-                if (root.Facts.OfTheModel) RequireComparable(coalesce, [.. written.Zip(operands, (operand, from) => (operand, from.Node))], root);
+                if (isAsked) RequireComparable(coalesce, [.. written.Zip(operands, (operand, from) => (operand, from.Node))], root);
 
                 // One that stands alone is a column beside nothing.
                 if (written is [var only]) return only.Sql;

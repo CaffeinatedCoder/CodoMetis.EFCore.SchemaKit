@@ -412,6 +412,18 @@ internal static class Conversions
     }
 
     /// <summary>
+    /// What is under the conversions to a type the value already is, <c>object</c>, <c>ValueType</c>, an interface or its own
+    /// <c>Nullable&lt;T&gt;</c>, however many there are: C# puts the value into a box there and makes no other value of it. A conversion to another type is kept, and what is under it with it.
+    /// </summary>
+    internal static Expression Unboxed(Expression node)
+    {
+        while (Converted(node) is { } operand && node.Type.IsAssignableFrom(Nullable.GetUnderlyingType(operand.Type) ?? operand.Type))
+            node = operand;
+
+        return node;
+    }
+
+    /// <summary>
     /// What is under the conversions around the node that no provider's query writes anything
     /// for: one between a type and its <c>Nullable&lt;T&gt;</c>, in either direction, and C#'s
     /// promotion of a narrow integer to <c>int</c>, which the compiler adds to every operator over

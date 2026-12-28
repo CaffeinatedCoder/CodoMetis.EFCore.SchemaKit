@@ -311,7 +311,7 @@ public abstract class SqlSpelling
     /// its <see cref="SpelledOperand.StoreType" />, for a member of a JSON document its
     /// <see cref="SpelledOperand.MemberStoreType" />, and its C# type; both store types are null for what only the
     /// database works out, and such an operand is to be let through. A <c>??</c> whose columns all have one store type
-    /// is asked about as a whole, and one over several as its first column, whose type EF Core's query gives the whole.
+    /// is asked about as a whole, and one over several by each of its columns, with whatever it is compared with.
     /// </para>
     /// <para>
     /// The answer is one or more whole sentences, the reason and the way out, for whoever builds the
@@ -321,7 +321,11 @@ public abstract class SqlSpelling
     /// </remarks>
     /// <param name="left">The operand on the left, or the earlier one of a <c>??</c>.</param>
     /// <param name="right">The other.</param>
-    public virtual string? WhyNotCompared(SpelledOperand left, SpelledOperand right) => null;
+    /// <param name="others">
+    /// What stands beside the two in the same comparison and in every <c>??</c> of it, what only the database can judge included. The
+    /// answer is about the two. What it proposes has to be right with these as well: advice for two of three columns leaves the third.
+    /// </param>
+    public virtual string? WhyNotCompared(SpelledOperand left, SpelledOperand right, IReadOnlyList<SpelledOperand> others) => null;
 
     /// <summary>C#'s <c>a ?? b</c>, and a chain of it, <c>a ?? b ?? c</c>: the first of the operands that is not null.</summary>
     /// <remarks>

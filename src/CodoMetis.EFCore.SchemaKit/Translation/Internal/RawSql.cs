@@ -68,6 +68,10 @@ internal static class RawSql
         return Open + sql + Close;
     }
 
+    /// <summary>The translator's text for a person, who never sees the marks.</summary>
+    public static string Unmarked(string translated)
+        => translated.Replace(Open.ToString(), "", StringComparison.Ordinal).Replace(Close.ToString(), "", StringComparison.Ordinal);
+
     /// <summary>
     /// The translator's text as a template: what stands between the marks as SQL written by hand,
     /// everything else as the package's own text, and each <c>{Path}</c> of either as a column.

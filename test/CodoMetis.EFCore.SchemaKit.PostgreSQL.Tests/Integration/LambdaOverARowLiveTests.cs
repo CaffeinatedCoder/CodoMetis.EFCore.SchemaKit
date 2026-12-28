@@ -316,6 +316,97 @@ public sealed partial class LambdaOverARowLiveTests
         }
     }
 
+    public sealed class Crossing
+    {
+        public int Id { get; set; }
+        public DateTime Due { get; set; }
+        public DateTime Local { get; set; }
+
+        /// <summary>In a domain over <c>timestamp</c>.</summary>
+        public DateTime LocalNote { get; set; }
+
+        /// <summary>In a domain over <c>timestamptz</c>.</summary>
+        public DateTime DueNote { get; set; }
+    }
+
+    /// <summary>
+    /// A record of the page (#758): nothing in a model says what a domain is over, so a domain over <c>timestamp</c> beside a <c>timestamptz</c> is taken inside
+    /// <c>Sql.Unchecked</c>, and so is one over <c>timestamptz</c> beside a <c>timestamp</c>. Either is compared by the time zone of the session, and the guard keeps
+    /// other rows for another client. EF Core's query has the guard's rows in each zone for the first, and there is none for the second. By a zone
+    /// named in SQL, and with both properties in one column type, a guard keeps what C# says.
+    /// </summary>
+    [TestMethod]
+    public void A_domain_over_a_moment_is_compared_by_the_sessions_time_zone()
+    {
+        Expression<Func<Crossing, bool>> isLate = x => x.LocalNote > x.Due;
+        var midnight = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        // Due is 5 hours after, at and 9 hours before the midnight in UTC that the other columns hold.
+        Crossing[] rows = [.. new[] { 5, 0, -9 }.Select((hours, at) => new Crossing { Id = at + 1, Due = midnight.AddHours(hours), DueNote = midnight.AddHours(hours), LocalNote = midnight, Local = DateTime.SpecifyKind(midnight, DateTimeKind.Unspecified) })];
+        const string InCSharp = "3";
+        Assert.AreEqual(InCSharp, string.Join(",", rows.Where(isLate.Compile()).Select(row => row.Id)));
+
+        CollectionAssert.AreEqual(new[] { "3", "2,3", "" }, Kept(x => Sql.Unchecked(x.LocalNote > x.Due), isLate));
+        CollectionAssert.AreEqual(new[] { "3", "2,3", "" }, Kept(x => Sql.Unchecked(x.Local > x.DueNote)));
+        CollectionAssert.AreEqual(new[] { InCSharp, InCSharp, InCSharp }, Kept(x => Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")));
+        CollectionAssert.AreEqual(new[] { InCSharp, InCSharp, InCSharp }, Kept(x => Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")));
+
+        // Both properties in one column type, which is a timestamp with time zone and no domain any more. It is measured, and needs no marker.
+        foreach (var row in rows) row.Local = midnight;
+        CollectionAssert.AreEqual(new[] { InCSharp, InCSharp, InCSharp }, Kept(isLate, isLate, isOneType: true));
+        CollectionAssert.AreEqual(new[] { InCSharp, InCSharp, InCSharp }, Kept(x => x.Local > x.DueNote, x => x.Local > x.DueNote, isOneType: true));
+
+        using (var bare = Leaving.Context(options => options.UseNpgsql(Contexts.Offline), Table))
+            Assert.ThrowsExactly<NotSupportedException>(() => bare.Set<Crossing>().Where(x => x.Local > x.DueNote).ToQueryString());
+
+        List<string> Kept(Expression<Func<Crossing, bool>> when, Expression<Func<Crossing, bool>>? asked = null, bool isOneType = false)
+        {
+            using var database = new LiveDatabase();
+            using var connection = database.Open();
+            connection.Execute("CREATE DOMAIN local_moment AS timestamp; CREATE DOMAIN zoned_moment AS timestamptz");
+            using (var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
+                   {
+                       Columns(modelBuilder);
+                       modelBuilder.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+                       modelBuilder.Entity<Crossing>().DeclarePostgres(pg => [pg.DeleteGuard("rc_late", when: when)]);
+                   }))
+            {
+                context.Database.EnsureCreated();
+                context.AddRange(rows.AsEnumerable<object>());
+                context.SaveChanges();
+            }
+
+            return [.. new[] { "UTC", "America/New_York", "Asia/Tokyo" }.Select(zone =>
+            {
+                connection.Execute($"SET TIME ZONE '{zone}'");
+                connection.Execute("BEGIN; DO $$ DECLARE i int; BEGIN FOR i IN 1..3 LOOP BEGIN DELETE FROM crossings WHERE \"Id\" = i; EXCEPTION WHEN check_violation THEN NULL; END; END LOOP; END $$");
+                var kept = string.Join(",", connection.Column("SELECT \"Id\"::text FROM crossings ORDER BY 1"));
+                connection.Execute("ROLLBACK");
+                if (asked is not null)
+                {
+                    using var bare = Leaving.Context(options => options.UseNpgsql(connection), Columns);
+                    Assert.AreEqual(kept, string.Join(",", bare.Set<Crossing>().Where(asked).Select(x => x.Id).Order().ToList()), $"EF Core's query in {zone}");
+                }
+
+                return kept;
+            })];
+
+            void Columns(ModelBuilder modelBuilder)
+            {
+                Table(modelBuilder);
+                if (isOneType)
+                    foreach (var name in new[] { nameof(Crossing.Local), nameof(Crossing.LocalNote), nameof(Crossing.DueNote) }) modelBuilder.Entity<Crossing>().Property(name).HasColumnType("timestamp with time zone");
+            }
+        }
+
+        static void Table(ModelBuilder modelBuilder) => modelBuilder.Entity<Crossing>(crossings =>
+        {
+            crossings.ToTable("crossings").Property(x => x.Id).ValueGeneratedNever();
+            crossings.Property(x => x.Local).HasColumnType("timestamp without time zone");
+            crossings.Property(x => x.LocalNote).HasColumnType("local_moment");
+            crossings.Property(x => x.DueNote).HasColumnType("zoned_moment");
+        });
+    }
+
     public sealed class Lease
     {
         public int Id { get; set; }

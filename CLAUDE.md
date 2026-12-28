@@ -1791,15 +1791,25 @@ what is still missing: `[SchemaFunction]`).
   entity; it answers the reason and the way out, or null, which is the default and SQL Server's, whose
   filter takes no two columns. PostgreSQL's
   answers for a `timestamp with time zone` beside one without and beside a `date` (#742, decided by the maintainer the same day), by any
-  name of the types, a member of a document by its stated type, a `DateOnly` under `object` too. A `??` over several store types, two
-  names of one among them, has none of its own and is asked about as its first column, whose type EF Core gives the whole; its
-  operands were asked about beside each other before. EF Core's query is the oracle of the first pair: it has none, without
+  name of the types, a schema or quotes included, a member of a document by its stated type, a `DateOnly` under `object` too. **A `??` over several
+  store types, two names of one among them, has none of its own and is asked about by each of its columns** (#758): its first alone, whose type
+  EF Core gives the whole, may be a domain or SQL written by hand, which say nothing. That refuses no `??` whose known columns are all on one
+  side, since its operands were asked about beside each other before (`A_coalesce_is_asked_about_by_each_of_its_columns`). **An interface and
+  `ValueType` around either side are looked through as `object` is** (`Conversions.Unboxed`), for this question alone
+  (`Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object`): every other rule that asks for the store type of a `??` still finds none under
+  an interface (`IsCast`, #763). A domain by itself is taken, inside `Sql.Unchecked` alone
+  since #715: nothing in a model says what it is over, and EF Core's query goes by the session's zone as the guard does. It is a point of the
+  page (`A_domain_over_a_moment_is_compared_by_the_sessions_time_zone`). EF Core's query is the oracle of the first pair: it has none, without
   Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
   of #715 the pair would be a point on the page; it is refused since a guard lets rows through and who deletes decides which, and its
   message does not say that there is no query. The two grids hold both statements
   (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
   `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
-  makes a `timestamp with time zone` of it first, by the session's. A null test of a `??` of the two is written over each and is taken, `== null`,
+  makes a `timestamp with time zone` of it first, by the session's. **It is said of every column that stands there and has no zone, and of what nobody can judge
+  with a condition** (`PgStrings.WayOutOfTheSessionsTimeZone`): of two columns alone, the advice led to a model that builds and still goes by the session. So the
+  spelling is told the `others` with each two, and the outermost node asks, a comparison about the columns of each `??` in it
+  (`Scope.AskedAround`). `Both_ways_out_keep_the_rows_CSharp_says_whatever_else_stands_beside_the_two` follows both ways as the message has them, for each `??` of one to
+  three columns in three zones; a model that builds shows nothing of that. A null test of a `??` of the two is written over each and is taken, `== null`,
   and `HasValue` over it is refused.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database

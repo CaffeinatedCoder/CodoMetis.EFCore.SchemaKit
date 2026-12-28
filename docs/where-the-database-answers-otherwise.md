@@ -91,6 +91,14 @@ true for.
   the row, and in C# the two are different.
 - **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
   moment, and `==` is true for them in C#. PostgreSQL calls them two values.
+- **A domain over a `timestamp` beside a `timestamp with time zone` is compared in the time zone of the session.**
+  Your model does not say what type a domain is over, so `Sql.Unchecked(x.LocalNote > x.Due)` builds. PostgreSQL then
+  reads `LocalNote` in the time zone of the client. A row guard keeps a row for a client in UTC and lets it go for one
+  in Tokyo, and your query answers the same way. Name the zone of the column that has none, here the one in the domain:
+  `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`. Over a `timestamp with time zone` it is the other way round. Beside a
+  `DueNote` in such a domain the plain `timestamp` is read in the client's time zone, and EF Core has no query for the two. Write
+  `Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")`. In both cases you can also give the two properties one column type
+  in place of the domain, `HasColumnType("timestamp with time zone")`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.
