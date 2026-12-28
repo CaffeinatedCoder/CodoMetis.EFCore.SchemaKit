@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 
 namespace CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
@@ -264,6 +266,12 @@ internal static class SchemaKitStrings
 
     public static string LiteralRefusedByMapping(string entity, string path, string reason)
         => $"A value compared with '{path}' on {entity} cannot be written as that column stores it: {reason}";
+
+    public static string NoOrderThatLasts(string entity, string path, Type collection, Type ordered)
+        => $"'{path}' on {entity} is compared with what {Article(TypeName(collection))} {TypeName(collection)} holds, in the order of hash codes. Those are not known to be the same in every process: .NET makes " +
+           "a string's anew in each. So the declaration could be another one at each build, and the next migration would drop its object and create it again. Sql.Unchecked changes nothing about that. " +
+           $"Use a {TypeName(ordered)} in its place, and for the property where its type holds none, and fill it in an order of your own: a copy has the order of what it was copied from. " +
+           $"Or write the comparison as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
     public static string ReadThroughAnotherMember(string lambda, string member, string entityType)
         => $"The lambda '{lambda}' reads {member}, which {entityType} implements otherwise than as its own public property of that " +
@@ -567,6 +575,14 @@ internal static class SchemaKitStrings
 
     private static string Article(string word) => !word.StartsWith("UInt", StringComparison.Ordinal) && !word.StartsWith("Uri", StringComparison.Ordinal) && word[0] is 'A' or 'E' or 'I' or 'O' or 'U' or 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
 
+    public static string ValueDoesNotComeBack(object node, string entityType, string path, string storeType, TranslationFacts.Cut cut)
+        => $"'{node}' on {entityType} compares '{path}' with a value that does not come back from its column, a '{storeType}'. Its converter makes {Article(TypeName(cut.To))} {TypeName(cut.To)} of " +
+           $"{Invariant(cut.Held)}, and {(cut.Reason is null ? $"a row saved with it is read back with {Invariant(cut.Back) ?? "null"}" : $"reading that back fails: {cut.Reason.TrimEnd().TrimEnd('.')}")}. " +
+           "Store the property in a type that holds the value, with HasConversion<T>() or HasColumnType(…). Or put Sql.Unchecked(…) around the comparison: the declaration then means what the " +
+           "same lambda means in an EF Core query on the database.";
+
+    private static string? Invariant(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture);
+
     public static string OrderOfAnEnum(object node, string entityType, string path, string reason)
         => $"'{node}' on {entityType} orders by '{path}'. {reason} Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same " +
            "lambda means in an EF Core query on the database, which orders as the database does.";
@@ -669,8 +685,22 @@ internal static class SchemaKitStrings
     private static string TypeName(Type type)
         => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?"
          : type.IsArray ? TypeName(type.GetElementType()!) + "[]"
-         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>"
+         : type.IsGenericType ? GenericName(type)
          : type.Name;
+
+    // A type inside a generic one has that one's arguments ahead of its own, and none in its name: ImmutableDictionary<String, String>.Builder (#778).
+    private static string GenericName(Type type)
+    {
+        List<string> names = [];
+        var arguments = type.GetGenericArguments();
+        for (var one = type; one is { IsGenericType: true }; one = one.DeclaringType)
+        {
+            var own = (one.DeclaringType?.GetGenericArguments().Length ?? 0)..one.GetGenericArguments().Length;
+            names.Insert(0, one.Name.Split('`')[0] + (own.Start.Value == own.End.Value ? "" : $"<{string.Join(", ", arguments[own].Select(TypeName))}>"));
+        }
+
+        return string.Join(".", names);
+    }
 
     public static string MemberOfScalarNotTranslated(System.Linq.Expressions.Expression member, string name, Type owner)
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +

@@ -68,6 +68,8 @@ public sealed class GoldenCorpusTests
         [
             pg.BTree(x => x.Data + "a"), pg.BTree(x => x.Data + x.Code), pg.BTree(x => x.Bits + "1"), pg.BTree(x => x.Words + "a"), pg.BTree(x => x.Asked + "a"), pg.BTree(x => x.Pairs + "a"),
             pg.BTree(x => x.Body + "1"), pg.BTree(x => "1" + (x.Body + x.Code)), pg.BTree(x => x.Body + x.Doc), pg.BTree(x => x.Code + x.Papers.J), pg.BTree(x => x.Tags + x.Code),
+            // With a cast of EF Core's query: a number beside that member (#747), and a string and a class the lambda converts to object (#757).
+            pg.BTree(x => x.Total + x.Papers.J), pg.BTree(x => x.Doc + (object)x.Doc), pg.BTree(x => (object)x.Doc + "1"), pg.BTree(x => x.Doc + (object)x.Sheet), pg.BTree(x => x.Code + (object)x.Path), pg.BTree(x => x.Code + (object)x.Doc), pg.BTree(x => x.Doc + '9'),
         ]));
     }
 

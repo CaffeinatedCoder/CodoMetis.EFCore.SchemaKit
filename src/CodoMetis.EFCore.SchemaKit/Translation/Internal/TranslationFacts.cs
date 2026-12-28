@@ -74,6 +74,19 @@ internal abstract class TranslationFacts
     /// </summary>
     public virtual Type? StoredAs(string path) => null;
 
+    /// <summary>
+    /// What becomes of a value in the column of a property, where it does not come back as it was: with <c>HasConversion&lt;short&gt;()</c> the <c>int</c> 70000 is 4464. Null for a
+    /// value that comes back, for a column no number is converted for, and where the lambda is written.
+    /// </summary>
+    public virtual Cut? CutOf(string path, object value) => null;
+
+    /// <summary>A value that does not come back from its column.</summary>
+    /// <param name="Held">The value, or what stands for it: the number in a value object, the element of a list.</param>
+    /// <param name="To">The type it is converted to.</param>
+    /// <param name="Back">What a row saved with it is read back with; null where reading it back throws.</param>
+    /// <param name="Reason">What was thrown.</param>
+    public sealed record Cut(object Held, Type To, object? Back, string? Reason);
+
     /// <summary>Why the order a database has for an enum it has a type for may be another than C#'s, by the provider's word; null for any other property.</summary>
     public virtual string? WhyNotOrdered(string path, SqlSpelling spelling) => null;
 
@@ -215,7 +228,23 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        return Written(property, path, mapping => (mapping.GenerateSqlLiteral(held), mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held));
+        return Written(property, path, mapping =>
+        {
+            var stored = mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held;
+            // Behind a converter the model states is what that one made, which may have put the parts in order. The provider's own writes them as it is
+            // handed them, a set as its JSON: also behind the model's, and where the model states the type to convert to and no converter.
+            RequireAnOrder(property, path, property.GetValueConverter() is { } own ? own.ConvertToProvider(held) : held, mapping);
+            return (mapping.GenerateSqlLiteral(held), stored);
+        });
+    }
+
+    // Sql.Unchecked lifts nothing here: it says what a pair of types means, and this is no question of that. No snapshot is asked, since
+    // it holds the text and a lambda is bound on the context's own model alone (#771).
+    // An element behind a converter the model states for the elements is that one's to order, as the whole is behind its own.
+    private void RequireAnOrder(IReadOnlyProperty property, string path, object? value, CoreTypeMapping mapping)
+    {
+        if (HashOrder.Of(value, property.GetElementType()?.GetValueConverter() is null ? mapping : null) is var (collection, ordered))
+            throw new NotSupportedException(SchemaKitStrings.NoOrderThatLasts(entityType.ShortName(), path, collection, ordered));
     }
 
     // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
@@ -267,6 +296,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return Written(property, path, mapping =>
         {
             var member = stored.Of(held);
+            RequireAnOrder(property, path, member, mapping);
             return (mapping.GenerateProviderValueSqlLiteral(member), member);
         });
     }
@@ -504,6 +534,80 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
                && (list.IsAssignableFrom(typeof(List<>).MakeGenericType(of)) || list.IsAssignableTo(typeof(IList<>).MakeGenericType(of)) && !list.IsAssignableTo(typeof(IReadOnlySet<>).MakeGenericType(of)))
                    ? of
                    : null;
+    }
+
+    // A condition holds what C# says of a row that was read back, and such a row has what the converter made of its column. A value that does
+    // not come back through it is written as another one, and the condition was true of the rows that hold that: 70000 of an int with
+    // HasConversion<short>() is 4464 (#766). Both ways are the converter's own, and nothing here converts a number by itself, whose answer is the runtime's (#625).
+    // Asked are EF Core's converters and the provider's between two numbers, behind a value object too; what a converter
+    // somebody wrote makes of a number is its author's word. Of an enum any cast to a number is asked, theirs as well.
+    public override Cut? CutOf(string path, object value)
+    {
+        var (property, member) = Scalar(path);
+
+        // The value is the member's, and nothing makes a value object of it: what the column holds is made of the member, and the way back is the converter's.
+        if (member is not null)
+            return IsEnum(member.Type) && Held(value, member.Type) is { } own && Mapping(property)?.Converter is { } storing && IsNumber(storing.ProviderClrType)
+                ? Asked(own, storing.ProviderClrType, () => member.Of(own), stored => Read(storing, storing.ConvertFromProvider(stored)))
+                : null;
+
+        if (Mapping(property) is not { } mapping) return null;
+
+        // A converter on the property makes something else of the whole list.
+        if (mapping.ElementTypeMapping?.Converter is { } each && !StatesAConverter(path) && value is System.Collections.IEnumerable elements)
+            return elements.Cast<object?>().Where(element => element is not null)
+                .Select(element => Of(element!, mapping.ElementTypeMapping.ClrType, each, property.GetElementType()?.GetValueConverter(), property.GetElementType()?.GetProviderClrType()))
+                .FirstOrDefault(cut => cut is not null);
+
+        return mapping.Converter is { } converter && Held(value, property.ClrType) is { } held ? Of(held, property.ClrType, converter, property.GetValueConverter(), property.GetProviderClrType()) : null;
+
+        static Cut? Of(object held, Type type, ValueConverter converter, ValueConverter? stated, Type? provider)
+        {
+            if (!IsNumber(converter.ProviderClrType)) return null;
+
+            // What HasConversion<T>() has made of the two types, and otherwise the converter somebody wrote.
+            var isOfEFCore = stated is null || stated.GetType() is { IsGenericType: true } made && made.GetGenericTypeDefinition() == typeof(CastingConverter<,>);
+            var to         = isOfEFCore ? stated?.ProviderClrType ?? provider ?? converter.ProviderClrType : converter.ProviderClrType;
+
+            Func<object?, object?>? own = IsEnum(Conversions.Peel(converter.ConvertToProviderExpression.Body).Core.Type)                ? value => Read(converter, value)
+                                        : isOfEFCore                                                                                  ? IsNumber(type) ? value => value : null
+                                        : IsNumber(stated!.ProviderClrType) && Bare(stated.ProviderClrType) != Bare(converter.ProviderClrType) ? stated.ConvertToProvider
+                                        :                                                                                               null;
+            return own?.Invoke(held) is { } number ? Asked(number, to, () => converter.ConvertToProvider(held), stored => own(converter.ConvertFromProvider(stored))) : null;
+        }
+
+        static Cut? Asked(object own, Type to, Func<object?> stored, Func<object?, object?> back)
+        {
+            // Reading a value back runs the consumer's code, which may refuse what the column makes of it.
+            try
+            {
+                var written = stored();
+                return own is decimal exact && written is double or float && IsWrittenAs(exact, written) ? null
+                     : back(written) is var read && own.Equals(read)                                    ? null
+                     :                                                                                    new Cut(own, Bare(to), read, null);
+            }
+            catch (Exception thrown)
+            {
+                return new Cut(own, Bare(to), null, (thrown is TargetInvocationException { InnerException: { } inner } ? inner : thrown).Message);
+            }
+        }
+
+        // A decimal in a column of floats comes back by its digits too, 0.1 for 0.1m. By the conversion back alone .NET 11 makes 0.1000000000000000055511151231 of
+        // that double, where .NET 10 made 0.1, and 96 of 100 amounts of money would be refused, the pair in all but name (#766). What the conversion does give
+        // back, that number itself, is found by its row as any other.
+        static bool IsWrittenAs(decimal exact, object written)
+            => decimal.TryParse(((IFormattable)written).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var digits) && digits == exact;
+
+        // The enum a converter stores, of a value of the property: the property itself, or the member of a value object.
+        static object? Read(ValueConverter converter, object? value)
+        {
+            var conversion = converter.ConvertToProviderExpression;
+            return value is null ? null : System.Linq.Expressions.Expression.Lambda(Conversions.Peel(conversion.Body).Core, conversion.Parameters).Compile().DynamicInvoke(value);
+        }
+
+        static Type Bare(Type type) => Nullable.GetUnderlyingType(type) ?? type;
+        static bool IsEnum(Type type) => Bare(type).IsEnum;
+        static bool IsNumber(Type type) => !IsEnum(type) && Conversions.IsNumber(type);
     }
 
     // C# orders an enum by its numbers. What the column holds is asked, so that the member of a value object that is

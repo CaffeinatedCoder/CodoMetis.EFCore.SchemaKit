@@ -162,7 +162,7 @@ public sealed class ValueGridTests
         ("an array of JSON", (_, store) => store is "jsonb[]", "Nobody has asked what a document in an array is equal to."),
         ("an array of networks or of addresses with one", (type, store) => store is "cidr[]" or "macaddr[]" || store is "inet[]" && ElementOf(type) != typeof(IPAddress), "Nobody has asked."),
         ("an array of bits, of a text search's documents, of places in the log, or of pairs", (_, store) => store is "bit varying[]" or "tsvector[]" or "pg_lsn[]" or "hstore[]", "Nobody has asked."),
-        ("an ImmutableDictionary", (type, store) => store is "hstore" && type != typeof(Dictionary<string, string>), "It hands out its pairs in another order in each process, so the text of the literal would differ from build to build."),
+        ("an ImmutableDictionary", (type, store) => store is "hstore" && type != typeof(Dictionary<string, string>), "It hands out its pairs in another order in each process, so a value of one is refused inside Sql.Unchecked too (#771, HashOrderTests)."),
         ("an array of ltree whose elements can be null", (type, store) => store is "ltree[]" && HasNullableElements(type), "Nobody has asked."),
         ("a collection EF Core does not track", (type, store) => store.EndsWith("[]", StringComparison.Ordinal) && !type.IsArray && !MappedByDefault.IsTracked(type, PgValueGrid.Instance.Context) && !IsAList(type), "A set, a queue, a stack or a linked list: EF Core throws before it saves a row with one."),
         ("a set or a queue of ranges", (type, store) => store.EndsWith("multirange", StringComparison.Ordinal) && !type.IsArray && !IsAList(type), "Npgsql throws for a value of one."),
