@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -47,6 +48,39 @@ public sealed class Ticket : IArchived
 public sealed class TicketSettings
 {
     public int Level { get; set; }
+}
+
+/// <summary>A type whose own conversion to a text makes a null of an empty one.</summary>
+public readonly record struct Slip(string Text)
+{
+    public static implicit operator string?(Slip slip) => slip.Text.Length == 0 ? null : slip.Text;
+}
+
+/// <summary>A type whose own conversion to a text makes one of a null.</summary>
+public sealed record Label(string Text)
+{
+    public static implicit operator string(Label? label) => label?.Text ?? "none";
+}
+
+/// <summary>A value object C# makes of a text, and a null of an empty one.</summary>
+public sealed record Code(string Value)
+{
+    public static implicit operator Code?(string text) => text.Length == 0 ? null : new Code(text);
+}
+
+/// <summary>A value object C# makes of a text, of a null too.</summary>
+public sealed record Email(string Value)
+{
+    public static implicit operator Email(string? text) => new(text ?? "nobody");
+}
+
+/// <summary>An entity whose columns are value objects with an operator of their own (#764).</summary>
+public sealed class Parcel
+{
+    public int Id { get; set; }
+    public int QueueId { get; set; }
+    public Code? Code { get; set; }
+    public Email? Mail { get; set; }
 }
 
 /// <summary>A context whose model the test hands it: one model for each context.</summary>
@@ -116,6 +150,19 @@ internal static class Tickets
             {
                 var tickets = Table(modelBuilder);
                 configure?.Invoke(tickets);
+            },
+            connection);
+
+    /// <summary>A table of value objects with one index on it, whose condition is <paramref name="where" />.</summary>
+    public static TicketDb Parcels(Expression<Func<Parcel, bool>> where, string? connection = null)
+        => Of(
+            modelBuilder =>
+            {
+                var parcels = modelBuilder.Entity<Parcel>();
+                parcels.ToTable("Parcels");
+                parcels.Property(x => x.Code).HasConversion(code => code!.Value, value => new Code(value)).HasMaxLength(40);
+                parcels.Property(x => x.Mail).HasConversion(mail => mail!.Value, value => new Email(value)).HasMaxLength(40);
+                parcels.DeclareSqlServer(ss => [ss.Nonclustered(x => x.QueueId, where: where, name: "IX_filtered")]);
             },
             connection);
 

@@ -382,6 +382,59 @@ public sealed class SqlServerFilterTests
     }
 
     /// <summary>
+    /// A value is the one the lambda compares with (#764): what an operator of the consumer's own makes, and
+    /// not what it is handed. A null made of a text is a null test with the value on either side, and
+    /// a value made of a null comes first where it is written first.
+    /// </summary>
+    [TestMethod]
+    public void A_value_an_operator_makes_is_what_the_filter_asks()
+    {
+        var empty = "";
+        string? none = null;
+
+        foreach (var where in new Expression<Func<Parcel, bool>>[] { x => empty == x.Code, x => x.Code == empty, x => Sql.Unchecked(empty) == x.Code })
+        {
+            using var context = Tickets.Parcels(where);
+            StringAssert.EndsWith(Tickets.Unwrapped(context.First().Sql().Single()), " WHERE [Code] IS NULL", where.ToString());
+        }
+
+        using (var turned = Tickets.Parcels(x => x.Mail == none))
+            StringAssert.EndsWith(Tickets.Unwrapped(turned.First().Sql().Single()), " WHERE [Mail] = N'nobody'");
+
+        foreach (var where in new Expression<Func<Parcel, bool>>[] { x => none == x.Mail, x => Sql.Unchecked(none) == x.Mail })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => SqlServerSchema.Where(where)).Message, "has the value first");
+    }
+
+    /// <summary>
+    /// What an operator of the consumer's own throws where the filter asks it is what arrives, and no
+    /// verdict on the form: here from the second call on, since the translator asks it first (#648, #764).
+    /// </summary>
+    [TestMethod]
+    public void What_an_operator_throws_while_the_filter_asks_it_is_not_swallowed()
+    {
+        var once = new Once();
+        Expression<Func<Ticket, bool>> where = x => once == x.Tag;
+
+        var thrown = Assert.ThrowsExactly<System.Reflection.TargetInvocationException>(() => SqlServerSchema.Where(where));
+        Assert.AreEqual("asked again", Assert.IsInstanceOfType<FormatException>(thrown.InnerException).Message);
+
+        // The premise: the translator alone asks it once, and takes the lambda.
+        _ = Predicate.Of((Expression<Func<Ticket, bool>>)(x => new Once() == x.Tag), SqlServerSchema.Spelling);
+    }
+
+    private sealed class Once
+    {
+        private bool _asked;
+
+        public static implicit operator string(Once once)
+        {
+            if (once._asked) throw new FormatException("asked again");
+            once._asked = true;
+            return "a";
+        }
+    }
+
+    /// <summary>
     /// What only the model says is refused at the diff, of the context's own model, on either
     /// side of it (#411): a comparison that keeps its null rows with an <c>OR</c>, a column cast
     /// to a wider type, a negation that becomes an <c>OR</c> or a <c>CASE</c>. The model
