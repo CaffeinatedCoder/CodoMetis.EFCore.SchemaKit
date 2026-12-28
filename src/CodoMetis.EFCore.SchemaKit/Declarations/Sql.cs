@@ -47,7 +47,8 @@ public static class Sql
     /// </para>
     /// <para>
     /// It is also the way to take <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over an enum the database has a type for, which it
-    /// orders by the labels as they were created there.
+    /// orders by the labels as they were created there. And it takes a comparison with a value that the property's converter does not give back as it was, 70000 of
+    /// an <c>int</c> with <c>HasConversion&lt;short&gt;()</c>.
     /// </para>
     /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It

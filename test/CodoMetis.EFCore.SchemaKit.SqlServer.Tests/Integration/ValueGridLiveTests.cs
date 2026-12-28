@@ -95,7 +95,7 @@ public sealed class ValueGridLiveTests
         /// Each condition over a column no list has, beside EF Core's query for its lambda: the rows the column holds, how many were compared, how many
         /// have no query and how many the server rejects.
         /// </summary>
-        public (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(Action<string> differ)
+        public (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(Action<string> differ, Action<ValueGrid.Answered>? answered = null)
         {
             using var context = SqlServerValueGrid.Of(modelBuilder => SqlServerValueGrid.Instance.Configure(column, modelBuilder), connection);
             Create(context);
@@ -124,7 +124,9 @@ public sealed class ValueGridLiveTests
                 else compared++;
                 var (wanted, thrown) = column.True(cell, _rows);
                 string Without(IEnumerable<string> rows) => string.Join(" ", rows.Where(id => !thrown.Contains(int.Parse(id, CultureInfo.InvariantCulture))));
-                if (ValueGrid.AgainstTheQuery(column, cell, kind, Without(found), queried is null ? null : Without(queried.Split(' ', StringSplitOptions.RemoveEmptyEntries)), wanted) is { } line) differ(line);
+                string? InOrder(string? rows) => rows is null ? null : Without(rows.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                if (ValueGrid.AgainstTheQuery(column, cell, kind, Without(found), InOrder(queried), wanted) is { } line) differ(line);
+                answered?.Invoke(new ValueGrid.Answered(column, cell, kind, Without(found), InOrder(queried), InOrder(column.Queried(cell, context, inAVariable: true).Rows), wanted));
             }
 
             return (string.Join(" ", _rows.Select(column.IdOf)), compared, noQuery, rejected);

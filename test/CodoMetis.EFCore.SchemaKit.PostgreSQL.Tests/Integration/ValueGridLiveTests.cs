@@ -117,10 +117,10 @@ public sealed class ValueGridLiveTests
         /// Each condition over a column no list has, beside EF Core's query for its lambda: the rows the column holds, how many were compared, how many
         /// have no query and how many the server rejects.
         /// </summary>
-        public static (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(NpgsqlConnection connection, ValueGrid.Column column, Action<string> differ)
-            => new Judge(connection, column).AgainstTheQuery(differ);
+        public static (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(NpgsqlConnection connection, ValueGrid.Column column, Action<string> differ, Action<ValueGrid.Answered>? answered = null)
+            => new Judge(connection, column).AgainstTheQuery(differ, answered);
 
-        private (string, int, int, int) AgainstTheQuery(Action<string> differ)
+        private (string, int, int, int) AgainstTheQuery(Action<string> differ, Action<ValueGrid.Answered>? answered)
         {
             var provider = PgValueGrid.WithNodaTime;
             var answers = ValueGrid.Write(provider, column);
@@ -152,6 +152,10 @@ public sealed class ValueGridLiveTests
                     var (wanted, thrown) = column.True(cell, _rows);
                     string Without(string rows) => string.Join(" ", rows.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(id => !thrown.Contains(int.Parse(id))));
                     if (ValueGrid.AgainstTheQuery(column, cell, kind, Without(found), queried is null ? null : Without(queried), wanted) is { } line) differ(line);
+                    if (answered is null) continue;
+                    var variable = column.Queried(cell, context, inAVariable: true).Rows;
+                    Reopen();
+                    answered(new ValueGrid.Answered(column, cell, kind, Without(found), queried is null ? null : Without(queried), variable is null ? null : Without(variable), wanted));
                 }
             }
 

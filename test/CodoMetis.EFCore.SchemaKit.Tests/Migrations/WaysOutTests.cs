@@ -97,6 +97,12 @@ public sealed class WaysOutTests
     private static WayOut Unmeasured(string says, Expression<Func<Ware, bool>> followed, string writes)
         => new("SchemaKitStrings.PairNotMeasured", says) { Refused = Both(Where(x => x.S == "a"), OfAName), Before = Both(Wares, OfAName), Followed = Both(Where(followed), OfAName), Writes = writes };
 
+    private static void OfASmallint(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.Mood).HasColumnType("smallint");
+
+    // A value that its column cuts (#766).
+    private static WayOut Reaching(string says, Action<ModelBuilder> followed, string writes)
+        => new("SchemaKitStrings.ValueDoesNotComeBack", says) { Refused = Both(Where(x => x.Mood == Mood.Wild), OfASmallint), Before = Both(Wares, OfASmallint), Followed = followed, Writes = writes };
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
     private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
@@ -252,6 +258,9 @@ public sealed class WaysOutTests
         // A type by a name its package does not know is one it has not measured (#715).
         Unmeasured("Put Sql.Unchecked(…) around that part of the lambda", x => Sql.Unchecked(x.S == "a"), "WHERE \"S\" = 'a';"),
         Unmeasured("Or write that part as SQL with the property's path", x => Sql.Raw<bool>("{S} = 'a'"), "WHERE \"S\" = 'a';"),
+        Reaching("Store the property in a type that holds the value, with HasConversion<T>() or HasColumnType(…)", Both(Where(x => x.Mood == Mood.Wild), m => m.Entity<Ware>().Property(x => x.Mood).HasColumnType("integer")), "WHERE \"Mood\" = 65536;"),
+        Reaching("with HasConversion<T>()", Both(Where(x => x.Mood == Mood.Wild), m => m.Entity<Ware>().Property(x => x.Mood).HasConversion<long>()), "WHERE \"Mood\" = 65536;"),
+        Reaching("Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same lambda means", Both(Where(x => Sql.Unchecked(x.Mood == Mood.Wild)), OfASmallint), "WHERE \"Mood\" = 0;"),
         // PostgreSQL's package says which enum that is, and its tests follow its own way.
         new("SchemaKitStrings.OrderOfAnEnum", "Or put Sql.Unchecked(…) around the comparison")
         {
