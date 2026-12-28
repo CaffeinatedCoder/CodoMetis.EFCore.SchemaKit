@@ -252,6 +252,8 @@ public sealed class ValueThatDoesNotComeBackTests
             Refused<int>(Provider.Npgsql, p => p.HasConversion<short>(), x => x.P == limit));
         // Npgsql keeps a byte in a smallint, and the byte is what cuts.
         StringAssert.Contains(Refused<short>(Provider.Npgsql, p => p.HasConversion<byte>(), x => x.P == 256), "a 'smallint'. Its converter makes a Byte of 256, and a row saved with it is read back with 0.");
+        // And a ushort in an integer, by a converter of its own behind the one that cuts.
+        StringAssert.Contains(Refused<int>(Provider.Npgsql, p => p.HasConversion<ushort>(), x => x.P == 65536), "a 'integer'. Its converter makes a UInt16 of 65536, and a row saved with it is read back with 0.");
         StringAssert.Contains(Refused<Box<decimal>>(Provider.Npgsql, p => p.HasConversion(v => v.Value, v => new Box<decimal>(v)).HasColumnType("bigint"), Is(new Box<decimal>(5.5m))), "makes an Int64 of 5.5, and a row saved with it is read back with 5.");
     }
 
