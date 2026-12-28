@@ -24,6 +24,8 @@ public sealed class ConcatenationStoreTypeTests
     /// <summary>The first operand alone, and only where the second is no text either.</summary>
     [TestMethod]
     [DataRow("jsonb")]
+    [DataRow("pg_catalog.jsonb")]
+    [DataRow("\"jsonb\"")]
     [DataRow("json")]
     [DataRow("JSON")]
     [DataRow("xml")]
@@ -37,7 +39,7 @@ public sealed class ConcatenationStoreTypeTests
         Assert.AreEqual("(({Total}::text || {Doc}) || {Code})", Stored(storeType, x => x.Total + (x.Doc + x.Code)));
         Assert.AreEqual("((7::text || {Doc}) || {Code})", Stored(storeType, x => 7 + (x.Doc + x.Code)));
         // Two jsonb the server merges, by an operator of the type's own (#688).
-        var cast = storeType == "jsonb" ? "" : "::text";
+        var cast = storeType.Contains("jsonb", StringComparison.Ordinal) ? "" : "::text";
         Assert.AreEqual($"({{Doc}}{cast} || {{Other}})", Stored(storeType, x => x.Doc + x.Other));
         Assert.AreEqual($"(({{Doc}}{cast} || {{Other}}) || {{Code}})", Stored(storeType, x => x.Doc + (x.Other + x.Code)));
         IsCastInFrontOfANumber(storeType);
@@ -131,7 +133,7 @@ public sealed class ConcatenationStoreTypeTests
                 extra.Property(x => x.Raw).HasColumnType("json");
                 extra.Property(x => x.Raw2).HasColumnType("json");
             });
-            letter.DeclarePostgres(pg => [pg.BTree(key, name: "ix")]);
+            letter.DeclarePostgres(pg => [pg.BTree(key.InMarker(), name: "ix")]);
         }));
         return ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Letter))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString();
     }
@@ -200,9 +202,6 @@ public sealed class ConcatenationStoreTypeTests
     [DataRow("name")]
     [DataRow("email")]
     [DataRow("ext.mood")]
-    // By another name than PostgreSQL's own a type is not known, and the server's to reject beside a number.
-    [DataRow("pg_catalog.jsonb")]
-    [DataRow("\"jsonb\"")]
     [DataRow("jsonb[]")]
     public void A_string_that_is_a_text_to_the_server_has_no_cast(string storeType)
     {

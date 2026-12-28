@@ -38,6 +38,6 @@ internal static class SqlServerKeyTypeRows
         new("national text", 1919, 1999), new("NVARCHAR(MAX)", 1919), new("nvarchar ( max )", 1919), new("Xml", 1977),
 
         // Refused by the server alone.
-        new("dbo.Endless", 1919, LeftToTheServer: true), new("[nvarchar](max)", 1919, LeftToTheServer: true), new("sys.geography", 1978, LeftToTheServer: true),
+        new("dbo.Endless", 1919, LeftToTheServer: true), new("[nvarchar](max)", 1919), new("sys.geography", 1978), new("[sys].[nvarchar](max)", 1919), new("\"xml\"", 1977),
     ];
 }

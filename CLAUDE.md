@@ -1664,7 +1664,10 @@ what is still missing: `[SchemaFunction]`).
   PostgreSQL compares with a `real` as double precision, true of no row holding `0.1f`.
   `NpgsqlSpelling` writes it as the double it is, `0.10000000149011612`, and `5.5f` as `5.5`
   as before. EF Core's query writes `0.1`, so it is no oracle for such a row: the rows a unique
-  index refuses are (`FloatLiteralTests`).
+  index refuses are (`FloatLiteralTests`). **Where C# reads the float back as another value, the mapping writes it**
+  (#761, `ReadsBackAsAnother`): a `double` of 0.1 in a `real` comes back as 0.10000000149011612, which is not 0.1, and with
+  the float's digits the condition was true of that row, where C# and the query say it is not
+  (`A_condition_over_a_column_of_floats_is_true_of_the_rows_that_read_back_as_the_value`).
 - **A literal of the mapping's that the server reads as another value is the spelling's to put right,
   `SqlSpelling.ColumnLiteral`** (#665). Npgsql writes minus (one day, 02:03:04) with the sign on the days
   alone, `INTERVAL '-1 02:03:04'`, 79016 seconds back and not 93784, and `NpgsqlSpelling` writes
@@ -2057,6 +2060,56 @@ what is still missing: `[SchemaFunction]`).
   which rows an entry is about. A store type without its facets is one column, and three that hold no fraction of a
   second stand beside it: EF Core cuts SQL Server's literal to the column's precision, and Npgsql cuts none. Not in it: a property the consumer gives a converter, which is
   `ConvertedPropertyTests`' subject, and the text of a date in a concatenation that is compared, which is refused.
+- **A value or a second operand beside a column is taken only for a pair of store type and C# type that grid has measured** (#715,
+  decided by the maintainer on 2026-12-27). Any other is refused when the lambda is bound (`RequireMeasured`,
+  `LambdaTranslator.Measured.cs`), behind every other rule for the node, so a snapshot is never asked. What the marker lifts is asked there of
+  `OutsideTheMarker` and nowhere else. Asked are the
+  columns that are compared, stand in a `??` or are joined, and a flag by itself where a value is written beside it; not a null test, a key that is one property, a column
+  inside a function, and no member of a JSON document (#726, #732). A `??` of which one operand is written is that operand, `(x.Zone ?? "") == home`. SQL
+  by hand takes the question from the one operand beside it, and never from two others in the same chain
+  (`A_spelling_is_asked_about_each_column_that_stands_beside_something`). The provider's spelling holds the list,
+  `SqlSpelling.IsMeasured`, which says "taken" by default (`A_spelling_that_says_nothing_takes_every_column`). It is handed the
+  type of what the column holds, `ModelFacts.StoredAs`: a stated converter's, an enum's and one the type has wherever it stands are
+  looked through, and of one the provider chose for the store type alone, a `double`'s in a `real`, the property's type is asked, since that one may cut (#713). The same of an array's elements, but for the converter a type has by itself: a `ulong[]` is in a
+  `numeric(20,0)[]`, where a `decimal[]` is cut.
+- **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
+  `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
+  type of the base library, which reflection finds and nobody has written down: a list of six was `ArrayOf`'s own held to itself, and an
+  `ObservableCollection<T>` was refused. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
+  PostgreSQL's package reads what is an `IList<T>` and no set as its array (`ArrayOf`), whose text Npgsql wrote in every cell asked, and so does `StoredAs` for an
+  enum's elements. A path and a polygon are lists of points and stay themselves. Any other collection is refused, and EF Core is asked that it throws when it tracks one (`IsTracked`). What is refused there is on a written list, on the page and in
+  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process.
+- **The list is the grid's columns, and nobody edits it without them.**
+  `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a
+  listed pair is wrong in silence but for what a page says. So a pair is added as a column first, with every server's file, and the list last. **Each cell is
+  declared inside `Sql.Unchecked`,** or a pair could not be measured before it is on the list; `HoldUnmarked` asks each column once more without it.
+  A pair is on the list exactly where it is a column and no cell of it is wrong in silence but for what a page says; **an open issue excuses none.** So the
+  grid has columns that are on no list, `IsCut`: a pair the provider converts though the column does not hold every value, an `int` in a `smallint`, where 65536 is
+  0. They are refused by default, stay in the grid to show why, and get no issue (decided by the maintainer on 2026-12-27; #715 has them all). A `uint` in an `integer`
+  is on the list: as many numbers as the column has, and no order is taken through that converter.
+  A length, a precision and a scale are a family, for a scalar: the grid has each such type with one. An array has none, since Npgsql's literal
+  of a `numeric(10,2)[]` is cast to that and cut, but for the two a `ulong[]` and a `char[]` have by themselves. The grid's own types (`mood`, `note`, `pair`) are on
+  none, since a consumer's `mood` is another type. An enum without a converter is a family by its C# type.
+- **What type a store type is, is asked in one place in each package** (#715, point 8, decided by the maintainer on 2026-12-27): `PgKeyTypes.BareNameOf`, which takes
+  off the schema, whatever it is, the quotes and the facets, and `SqlServerStoreTypes.Read`, which takes off brackets, quotes and `sys` alone, since `dbo.Code` is an
+  alias type. A rule that compares a store type's text by itself is the defect: `ext.ltree` was no `ltree` to most of them. So a type of one's own named like a
+  built-in is read as that on PostgreSQL, which the page says. Two rules ask more: whether it is an enum of the model's, whose schema counts (`IsAnEnum`), and how a
+  member of a document is read, which goes by the name Npgsql knows (`NpgsqlSchemaDialect.IsReadAsJson`). **The provider knows a type by its bare name alone**
+  and takes the C# type's own mapping under any other: a `TIMESTAMPTZ` beside a `pg_catalog.timestamp`. Where that is another text, the pair is on
+  `UnderTheBareNameAlone` and refused. EF Core compares three names by their very text: `DATETIME` in capitals is such another name on SQL Server. **A bare name's
+  text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
+  (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
+  holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
+- **`Sql.Unchecked(…)` lifts that refusal, and the one of an order over an enum type (#720), and no other.** `UncheckedParts` takes it out of
+  the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
+  `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
+  a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:
+  `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
+  (`The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly`). A member read of what is inside is inside, `Sql.Unchecked(x.Tag).Value`. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
+  key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
+- **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
+  packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
+  (there is none); one that is C#'s is right, whatever the query's constant is.
 - **A key over a concatenation is the one cell of that grid whose oracle is EF Core's query** (#688,
   decided by the maintainer on 2026-12-26, #518's line): it has to hold what the query's expression has over the
   rows, and `EXPLAIN` has to take it for the query. Every key over a `string` that the server takes is.
@@ -2458,6 +2511,9 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
+- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
+  is reported as without it. `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
+  a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
 - **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
@@ -2867,6 +2923,13 @@ what is still missing).
   `The_dialect_names_an_operator_as_the_server_stores_it` makes every token of one to three
   operator characters an operator and holds the catalog's name to the dialect's. `!=` is the
   only one. A change to the rule needs the server's word first.
+- **An order over an enum type is refused wherever it stands outside `Sql.Unchecked`** (#720, decided by the maintainer on 2026-12-27, with no
+  exception for labels in the order of the values; `PgStrings.OrderOfTheLabels`). The kernel asks `SqlSpelling.WhyNotOrdered` by the store type
+  alone. The server orders by the labels as they were created, in EF Core's query too, and `MapEnum` creates them in alphabetical order. A member of a
+  document is asked as well: a guard reads one. **No model says which order a database has:** for a type that is there already Npgsql writes nothing for
+  labels in another order, so the migration is empty and the model builds
+  (`Npgsql_writes_nothing_that_puts_the_labels_of_a_type_in_another_order`). So the message shows how to ask the database and tells nobody to declare
+  the labels (`An_order_over_an_enum_type_is_refused_whatever_order_the_model_has_the_labels_in`).
 - **A constraint is named within its table,** so its descriptor's name has no schema and its
   statements qualify the table. It claims the name as a constraint of its table and as a
   relation of the schema, under the package's kinds (`PgNameKinds`, #396).
@@ -4254,8 +4317,7 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   with `max`, `text`, `ntext`, `image`, `xml`, `geography`, `geometry` and SQL Server's other
   names for them. `text`, `ntext` and `image` are no carried column either (Msg 1999), so their
   message does not name `include:`; one that is carried is still the server's to refuse. A type
-  is added with the server's word. Left to it: an alias type, whose base type no model says, a
-  name in brackets or with its schema, and `json` and `vector`, which SQL Server 2022 does not
+  is added with the server's word. Left to it: an alias type, whose base type no model says, and `json` and `vector`, which SQL Server 2022 does not
   have.
 - **What the server refuses for a column's type or option is asked as a grid, and no chosen case**
   (#559, `Harness/TakenGrid.cs`): every store type, every option of a column, every way an index
@@ -4290,8 +4352,8 @@ spelling, the readers for 5.x's indexes, a consumer smoke test, and its place in
   is taken out: say that, and never that no database can be created. A large column the same
   migration drops or gives a length stops no build, and the package takes both
   (`A_large_column_that_goes_in_the_same_migration_stops_no_online_build`). What the model does not
-  show is the server's to refuse, a record: a computed column, an alias type, `[nvarchar](max)`,
-  `sys.geography` (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`). `json` and
+  show is the server's to refuse, a record: a computed column and an alias type
+  (`A_large_column_the_model_does_not_show_is_the_servers_to_refuse`). `json` and
   `vector` are measured by nobody. So `TakenGridLiveTests` asks for each cell in a
   transaction that has written something: asked by itself, the statement was taken, and the grid said
   so. The document's column of a JSON mapping is one of these, though no property has it

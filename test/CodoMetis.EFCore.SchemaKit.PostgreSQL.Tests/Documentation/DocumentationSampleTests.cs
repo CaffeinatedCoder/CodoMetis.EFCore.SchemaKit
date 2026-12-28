@@ -79,6 +79,17 @@ public sealed partial class DocumentationSampleTests
             public string? Note { get; set; }
         }
 
+        public sealed class Shipment
+        {
+            public int Id { get; set; }
+            public string Zone { get; set; } = "";
+            public DateOnly DueOn { get; set; }
+            public bool Open { get; set; }
+            public ShipmentPriority Priority { get; set; }
+        }
+
+        public enum ShipmentPriority { Low, Medium, High }
+
         public sealed class Document
         {
             public int Id { get; set; }

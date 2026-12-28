@@ -490,7 +490,7 @@ internal static class PgOperatorClasses
         var type = storeType.Trim();
         if (type.EndsWith("[]", StringComparison.Ordinal)) return !takes.Contains(Family.Array);
 
-        return WithoutModifiers(type) is { } named && Types.TryGetValue(named, out var family) && !takes.Contains(family);
+        return PgKeyTypes.BareNameOf(type) is var (named, _) && Types.TryGetValue(named, out var family) && !takes.Contains(family);
     }
 
     /// <summary>
@@ -568,7 +568,7 @@ internal static class PgCollations
         if (resolver.Collation(column.Path) is { } own) return string.Equals(stated, own, StringComparison.Ordinal);
 
         return string.Equals(stated, Default, StringComparison.Ordinal)
-               && PgOperatorClasses.WithoutModifiers(resolver.StoreType(column.Path)) is { } type
+               && PgKeyTypes.BareNameOf(resolver.StoreType(column.Path)) is (var type, false)
                && OfTheDefaultCollation.Contains(type);
     }
 }

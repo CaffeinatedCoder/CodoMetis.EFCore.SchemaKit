@@ -302,11 +302,49 @@ public sealed class PgKeyTypeTests
             pg => pg.Exclusion(pg.Equal(x => x.Text).Overlaps(x => x.During), name: "ex_text"),
             pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"));
         Taken("my_note", null, pg => pg.SpGist(x => x.Text, name: "ix_text"));
-        Taken("shop.json", null, pg => pg.BTree(x => x.Text, name: "ix_text"));
         Taken("text", null, pg => pg.Gin(x => x.Text, name: "ix_text"));
         Taken("json", null, pg => pg.BTree(x => Sql.Raw<string>("\"Text\""), name: "ix_text"));
         // By its document's column it would be a jsonb, which has no collation.
         Taken(null, null, pg => pg.BTree([pg.Key(x => x.Content.Kind!).Collate("C")], name: "ix_kind"));
+    }
+
+    /// <summary>
+    /// A type in quotes or with its schema is the type of its bare name (#715): an extension's is often in a schema of its own. So a type of one's
+    /// own that has a built-in's name is read as the built-in, which the package's page says.
+    /// </summary>
+    [TestMethod]
+    [DataRow("pg_catalog.json"), DataRow("\"json\""), DataRow("shop.json"), DataRow("\"shop\".\"json\""), DataRow("ext.lquery"), DataRow("pg_catalog.jsonpath")]
+    public void A_type_by_another_name_is_judged_as_by_its_own(string storeType)
+    {
+        using var context = Papers(storeType, null, pg => pg.BTree(x => x.Text, name: "ix_text"));
+        Assert.AreEqual(storeType, Refused(context).OfType<ColumnTypeNotTaken>().Single().StoreType);
+    }
+
+    /// <summary>
+    /// And by every other rule that asks what type a column is: a class of PostgreSQL's own is judged, the collation a text has anyway is no
+    /// other key, and a type with a GiST class of its own brings no <c>btree_gist</c>.
+    /// </summary>
+    [TestMethod]
+    [DataRow("{0}"), DataRow("pg_catalog.{0}"), DataRow("\"{0}\""), DataRow("\"ext\".\"{0}\"")]
+    public void Every_rule_reads_a_type_by_its_bare_name(string form)
+    {
+        string Named(string type) => form.Replace("{0}", type, StringComparison.Ordinal);
+
+        using var withAClass = Papers(Named("jsonb"), null, pg => pg.BTree([pg.Key(x => x.Text!).Ops(BTreeOpClass.TextPatternOps)], name: "ix_class"));
+        Assert.IsInstanceOfType<OperatorClassNotTaken>(Refused(withAClass).Single());
+
+        StringAssert.EndsWith(Statements(Named("text"), pg => pg.BTree([pg.Key(x => x.Text!).Collate("default")], name: "ix_text")).Single(), "(\"Text\");");
+
+        Func<PgSchema<Paper>, IPgDeclaration<Paper>> overlapping = pg => pg.Exclusion(pg.WithUncheckedOperator(x => x.Text, "&&"), name: "ex_text");
+        Assert.HasCount(1, Statements(Named("ltree"), overlapping));
+        Assert.HasCount(2, Statements(Named("citext"), overlapping));
+    }
+
+    private static List<string> Statements(string type, Func<PgSchema<Paper>, IPgDeclaration<Paper>> declared)
+    {
+        using var context = Papers(type, null, declared);
+        using var bare = Papers(type, null);
+        return [.. context.GetService<IMigrationsModelDiffer>().GetDifferences(bare.Relational(), context.Relational()).OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Select(operation => operation.Sql)];
     }
 
     /// <summary>

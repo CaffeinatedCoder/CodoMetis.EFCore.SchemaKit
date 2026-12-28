@@ -44,7 +44,15 @@ internal static class SqlServerFilters
     /// <exception cref="NotSupportedException">The condition has a form SQL Server takes in no filter.</exception>
     public static void RequireForm(LambdaExpression condition)
     {
-        if (condition.Parameters.Count == 1) Walk(condition.Body, condition, negated: false);
+        if (condition.Parameters.Count == 1) Walk(new Unmarked().Visit(condition.Body), condition, negated: false);
+    }
+
+    // Sql.Unchecked says that nobody has measured a column's type, which is no form of a condition: what is
+    // inside it is held to the forms a filter takes as if it were not there.
+    private sealed class Unmarked : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+            => node.Method is { Name: nameof(Sql.Unchecked), DeclaringType: var type } && type == typeof(Sql) ? Visit(node.Arguments[0]) : base.VisitMethodCall(node);
     }
 
     // The boolean structure, as the kernel's translator walks it: every negation is pushed down
@@ -200,7 +208,7 @@ internal static class SqlServerFilters
             if (column.ComputedColumnSql is not null) return new(SqlServerStrings.FilterReadsAComputedColumn(name), SqlServerStrings.FilterByAnotherColumn);
 
             // The model does not create the table, so the column may be of another type (#405).
-            if (!table.IsExcludedFromMigrations && ClrTypes.Contains(column.StoreType.Trim())) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
+            if (!table.IsExcludedFromMigrations && SqlServerStoreTypes.Read(column.StoreType) is var (type, _) && ClrTypes.Contains(type)) return new(SqlServerStrings.FilterReadsAClrType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
         if (table.IsExcludedFromMigrations) return null;
@@ -213,7 +221,7 @@ internal static class SqlServerFilters
 
         foreach (var (path, name) in paths.Zip(read))
         {
-            if (table.FindColumn(name) is { } column && WithoutEquality.Contains(column.StoreType.Trim()) && Compares(tokens, path))
+            if (table.FindColumn(name) is { } column && SqlServerStoreTypes.Read(column.StoreType) is var (type, _) && WithoutEquality.Contains(type) && Compares(tokens, path))
                 return new(SqlServerStrings.FilterComparesAType(name, column.StoreType), SqlServerStrings.FilterByAnotherColumn);
         }
 
@@ -222,9 +230,9 @@ internal static class SqlServerFilters
 
     // The types whose columns the server reads in no filter (Msg 10619), and those it has no
     // comparison with a value for (Msg 402): asked type by type on SQL Server 2022 (#559,
-    // TakenGridLiveTests). An alias type and a name in brackets are the server's to judge.
+    // TakenGridLiveTests). An alias type is the server's to judge.
     private static readonly FrozenSet<string> ClrTypes = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "hierarchyid", "geography", "geometry");
-    private static readonly FrozenSet<string> WithoutEquality = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "text", "ntext", "national text", "image", "xml");
+    private static readonly FrozenSet<string> WithoutEquality = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "text", "ntext", "image", "xml");
 
     // A column and then a sign of comparison, with the parentheses of the operand between them. SQL
     // written by hand is a token of its own and is not read.

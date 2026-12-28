@@ -19,6 +19,6 @@
     </ItemGroup>
 
     <ItemGroup Condition="'$(SCHEMAKIT_TEST_NPGSQL_EF_VERSION)' != ''">
-        <PackageReference Update="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(SCHEMAKIT_TEST_NPGSQL_EF_VERSION)" />
+        <PackageReference Update="Npgsql.EntityFrameworkCore.PostgreSQL;Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime" Version="$(SCHEMAKIT_TEST_NPGSQL_EF_VERSION)" />
     </ItemGroup>
 </Project>

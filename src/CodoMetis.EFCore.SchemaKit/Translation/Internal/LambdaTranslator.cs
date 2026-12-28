@@ -88,15 +88,15 @@ internal static partial class LambdaTranslator
     {
         ArgumentNullException.ThrowIfNull(lambda);
         ArgumentNullException.ThrowIfNull(spelling);
-        var root = Root(lambda, spelling, facts);
-        new ConversionCheck(root).Check(lambda.Body);
-        new NullInputCheck(root).Visit(lambda.Body);
-        RequireKeyReadAsStored(lambda.Body, root);
+        var (body, root) = Root(lambda, spelling, facts);
+        new ConversionCheck(root).Check(body);
+        new NullInputCheck(root).Visit(body);
+        RequireKeyReadAsStored(body, root);
         System.Linq.Expressions.Expression? endedBy = null;
-        if (DependsOnParameter(lambda.Body, root) && !ReadsTheRow(lambda.Body, root, ref endedBy))
+        if (DependsOnParameter(body, root) && !ReadsTheRow(body, root, ref endedBy))
             throw new NotSupportedException(SchemaKitStrings.KeyReadsNothing(lambda, Conversions.Unconverted(endedBy!)));
 
-        return ByHandAlone(lambda.Body, root) ?? Visit(lambda.Body, root);
+        return ByHandAlone(body, root) ?? Visit(body, root);
     }
 
     // Whether a key that names the entity has anything of the row in it once a ?? has ended at its first
@@ -146,10 +146,11 @@ internal static partial class LambdaTranslator
         }
     }
 
-    // The entity being configured is the one parameter. A lambda over two has no single table.
-    private static Scope Root(LambdaExpression lambda, SqlSpelling spelling, TranslationFacts? facts)
+    // The entity being configured is the one parameter. A lambda over two has no single table. Sql.Unchecked is
+    // taken out here, ahead of every rule, so that the lambda is translated as if it were not there.
+    private static (System.Linq.Expressions.Expression Body, Scope Root) Root(LambdaExpression lambda, SqlSpelling spelling, TranslationFacts? facts)
         => lambda.Parameters.Count == 1
-            ? new Scope(lambda.Parameters[0], facts ?? TranslationFacts.OfTheTypes, spelling)
+            ? (UncheckedParts.Without(lambda.Body, out var inside), new Scope(lambda.Parameters[0], facts ?? TranslationFacts.OfTheTypes, spelling) { Unchecked = inside })
             : throw new NotSupportedException(SchemaKitStrings.LambdaTakesOneParameter(lambda));
 
     /// <summary>The entity parameter, where what the lambda cannot say comes from, and who writes what differs between databases.</summary>
@@ -157,6 +158,9 @@ internal static partial class LambdaTranslator
     {
         /// <summary>The columns, by their paths, that a null test to the left has settled: null in none of the rows that are left to ask.</summary>
         public ImmutableHashSet<string> NotNull { get; init; } = [];
+
+        /// <summary>The members read inside <see cref="Sql.Unchecked{T}" />, by their nodes: no pair of theirs has to be measured.</summary>
+        public IReadOnlySet<System.Linq.Expressions.Expression> Unchecked { get; init; } = ImmutableHashSet<System.Linq.Expressions.Expression>.Empty;
 
         /// <summary>
         /// Whether the column of a path is settled: a member that is its property's whole column is
@@ -207,12 +211,12 @@ internal static partial class LambdaTranslator
     {
         ArgumentNullException.ThrowIfNull(lambda);
         ArgumentNullException.ThrowIfNull(spelling);
-        var root = Root(lambda, spelling, facts);
-        new ConversionCheck(root).Check(lambda.Body);
-        new NullInputCheck(root).Visit(lambda.Body);
-        RequireReadAsStored(lambda.Body, root);
-        new TextCheck(root).Visit(lambda.Body);
-        return ByHandAlone(lambda.Body, root) ?? VisitPredicate(lambda.Body, root with { OfACondition = true }, negated: false);
+        var (body, root) = Root(lambda, spelling, facts);
+        new ConversionCheck(root).Check(body);
+        new NullInputCheck(root).Visit(body);
+        RequireReadAsStored(body, root);
+        new TextCheck(root).Visit(body);
+        return ByHandAlone(body, root) ?? VisitPredicate(body, root with { OfACondition = true }, negated: false);
     }
 
     // SQL written by hand stands in parentheses wherever it is a part of something, since nothing
@@ -805,6 +809,7 @@ internal static partial class LambdaTranslator
                     return NullTest(equality.Right, root, isNull: !notEqual);
 
                 var (left, right) = VisitOperands(equality, root);
+                RequireMeasured(equality, [equality.Left, equality.Right], root);
                 var leftNull      = NullCheck(equality.Left, root, isNull: true);
                 var rightNull     = NullCheck(equality.Right, root, isNull: true);
 
@@ -824,6 +829,7 @@ internal static partial class LambdaTranslator
             case BinaryExpression comparison when ComparisonOperators.ContainsKey(comparison.NodeType):
             {
                 var (left, right) = VisitOperands(comparison, root);
+                RequireMeasured(comparison, [comparison.Left, comparison.Right], root);
                 var op            = ComparisonOperators[comparison.NodeType];
 
                 if (!negated)
@@ -867,6 +873,7 @@ internal static partial class LambdaTranslator
             // as" whether it can be null or not, and an index with the other text served no query,
             // since no planner proves <> 1 from = 0 (#586). The rows are the same.
             case MemberExpression member when IsStoredFlag(member, root) && PathOf(member, root) is { } flag:
+                RequireMeasured(member, [member], root);
                 if (negated && (FlagCanBeNull(member, flag, root) || !root.Facts.IsColumn(flag)))
                 {
                     var isNotTrue = $"{{{flag}}} <> {OfTheMapping(root.Facts.Literal(flag, true), flag, root) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
@@ -875,8 +882,13 @@ internal static partial class LambdaTranslator
 
                 return $"{{{flag}}} = {OfTheMapping(root.Facts.Literal(flag, !negated), flag, root) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
+            // Where a boolean is no condition by itself the spelling writes a value beside the column.
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
-                return root.Spelling.Condition(Visit(member, root), negated);
+            {
+                var column = Visit(member, root);
+                if (root.Spelling.Condition(column, negated: false) != column) RequireMeasured(member, [member], root);
+                return root.Spelling.Condition(column, negated);
+            }
         }
 
         // A captured flag: bake it in.
@@ -1434,6 +1446,7 @@ internal static partial class LambdaTranslator
                         ? SchemaKitStrings.MembersJoinedAsJson(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].MemberStoreType))])
                         : SchemaKitStrings.JoinedAsNoText(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].StoreType))]))));
 
+                RequireMeasured(concat, nodes, root);
                 return root.Spelling.Concatenation(operands);
             }
 
@@ -1461,7 +1474,12 @@ internal static partial class LambdaTranslator
                             ? Operand(operand.Sql, Conversions.Unconverted(operand.Node), root)
                             : Operand(BesideTheColumns(coalesce, Evaluate(operand.Node), operand.Sql, root), operand.Node, root))];
                 if (root.Facts.OfTheModel) RequireComparable(coalesce, [.. written.Zip(operands, (operand, from) => (operand, from.Node))], root);
-                return written is [var only] ? only.Sql : root.Spelling.Coalesce(written);
+
+                // One that stands alone is a column beside nothing.
+                if (written is [var only]) return only.Sql;
+
+                RequireMeasured(coalesce, operands.Select(operand => operand.Node), root);
+                return root.Spelling.Coalesce(written);
             }
 
             case ConstantExpression constant:

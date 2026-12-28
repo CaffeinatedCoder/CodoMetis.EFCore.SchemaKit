@@ -12,6 +12,9 @@ public interface ILabelled
     string Tag { get; }
 }
 
+/// <summary>An enum in a type of PostgreSQL's, which has an order of its own for it (#720).</summary>
+public enum CabinRank { Low, Medium, High }
+
 public sealed class Cabin : ILabelled
 {
     public int Id { get; set; }
@@ -38,6 +41,9 @@ public sealed class Cabin : ILabelled
     /// <summary>A generated column, of the models that say what it is generated from.</summary>
     public string? Shout { get; set; }
 
+    /// <summary>In an enum type of PostgreSQL's.</summary>
+    public CabinRank Rank { get; set; }
+
     public FolderContent Content { get; set; } = new();
 
     string ILabelled.Tag => T;
@@ -51,7 +57,7 @@ public sealed class Cabin : ILabelled
 [TestClass]
 public sealed class WaysOutTests
 {
-    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit());
+    private static void Npgsql(DbContextOptionsBuilder<ModelOf> options) => options.UseNpgsql(Contexts.Offline, o => { o.UseSchemaKit(); o.MapEnum<CabinRank>("cabin_rank"); });
 
     internal static void Cabins(ModelBuilder modelBuilder)
     {
@@ -237,6 +243,10 @@ public sealed class WaysOutTests
         {
             Refused = Both(OnShout, Generated(stored: false)), Before = Cabins, Followed = Declared(pg => pg.BTree(x => x.T.ToUpper(), name: "ix")), Writes = "((upper(\"T\")));", Provider = OnPostgres18,
         },
+
+        // ── The order of an enum type (#720) ──
+        Row("OrderOfTheLabels", "Compare the property with each value you mean by ==", Where(x => x.Rank > CabinRank.Low), Where(x => x.Rank == CabinRank.Medium || x.Rank == CabinRank.High),
+            "WHERE (\"Rank\" = 'medium'::cabin_rank OR \"Rank\" = 'high'::cabin_rank);"),
 
         // ── A line break inside a quote ──
         Row("LineBreakInAQuote", "Write that SQL on one line, with the text as an escape string",

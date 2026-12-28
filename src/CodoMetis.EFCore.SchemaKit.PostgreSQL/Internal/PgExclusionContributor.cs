@@ -125,11 +125,8 @@ internal sealed class PgExclusionContributor(SchemaContributorDependencies depen
 
     internal static bool HasGistOperatorClass(string storeType)
     {
-        var parenthesis = storeType.IndexOf('(');
-        var type = (parenthesis < 0 ? storeType : storeType[..parenthesis]).Trim();
-
-        // An array, of ranges too, ends in "[]" and is in neither set: no array has such a class.
-        return type.EndsWith("range", StringComparison.OrdinalIgnoreCase) || GistTypes.Contains(type);
+        // An array, of ranges too, has no such class.
+        return PgKeyTypes.BareNameOf(storeType) is (var type, false) && (type.EndsWith("range", StringComparison.OrdinalIgnoreCase) || GistTypes.Contains(type));
     }
 
     // No DROP CONSTRAINT IF EXISTS in front, as 5.x wrote it to adopt a constraint that was there

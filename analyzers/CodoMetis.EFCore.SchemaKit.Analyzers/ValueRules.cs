@@ -27,6 +27,7 @@ internal static class ValueRules
     /// <summary>The type of the object a value is, without its <c>Nullable&lt;T&gt;</c>, where the code says it, and whether the value can be null.</summary>
     public static (ITypeSymbol? Type, bool CanBeNull) Of(IOperation value)
     {
+        value = Operations.Marked(value);
         if (value.ConstantValue is { HasValue: true, Value: var constant })
             return constant is null ? (null, true) : (OfType(value.Type).Type, false);
 
@@ -77,10 +78,10 @@ internal static class ValueRules
     }
 
     /// <summary>What <see cref="Of" /> says of each value one can be, and of any other value the one.</summary>
-    public static IEnumerable<(ITypeSymbol? Type, bool CanBeNull)> Choices(IOperation value) => value switch
+    public static IEnumerable<(ITypeSymbol? Type, bool CanBeNull)> Choices(IOperation value) => (value = Operations.Marked(value)) switch
     {
         { ConstantValue.HasValue: true } => [Of(value)],
-        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true, Operand: IConditionalOperation or ICoalesceOperation or IConversionOperation } box => Choices(box.Operand),
+        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Operations.Marked(box.Operand) is IConditionalOperation or ICoalesceOperation or IConversionOperation => Choices(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Choices(choice.WhenTrue).Concat(Choices(otherwise)),
 
         // An operator on the left side makes one type of both.
@@ -93,10 +94,10 @@ internal static class ValueRules
     };
 
     /// <summary>The constants a value can be: of both sides of a <c>?:</c>, in a box, and of any other value the one it is; null for one that is none.</summary>
-    public static IEnumerable<object?> Constants(IOperation value) => value switch
+    public static IEnumerable<object?> Constants(IOperation value) => (value = Operations.Marked(value)) switch
     {
         { ConstantValue.HasValue: true } => [Constant(value)],
-        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true, Operand: IConditionalOperation or IConversionOperation } box => Constants(box.Operand),
+        IConversionOperation { Conversion.IsUserDefined: false, IsTryCast: false, Type.IsReferenceType: true } box when Operations.Marked(box.Operand) is IConditionalOperation or IConversionOperation => Constants(box.Operand),
         IConditionalOperation { WhenFalse: { } otherwise } choice => Constants(choice.WhenTrue).Concat(Constants(otherwise)),
         _ => [Constant(value)],
     };
@@ -169,7 +170,7 @@ internal static class ValueRules
     /// that is none, and for a null.
     /// </summary>
     public static object? Constant(IOperation value)
-        => value.ConstantValue is { HasValue: true, Value: var constant } ? constant
+        => (value = Operations.Marked(value)).ConstantValue is { HasValue: true, Value: var constant } ? constant
          : value is IConversionOperation { Conversion: { IsImplicit: true, IsUserDefined: false }, Type: { } to } conversion && TypeRules.IsNullable(to) && Constant(conversion.Operand) is { } inner
              ? As(inner, TypeRules.Underlying(to))
 

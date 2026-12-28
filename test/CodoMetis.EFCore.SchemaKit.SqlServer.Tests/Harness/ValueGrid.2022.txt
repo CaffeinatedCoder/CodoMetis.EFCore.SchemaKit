@@ -169,3 +169,175 @@ datetime2(0) DateTime: every value
 datetimeoffset(0) DateTimeOffset: every value
 time(0) TimeOnly: every value
 time(0) TimeSpan: 1 4 9 10 11 14
+smallint Byte: every value
+int Byte: every value
+int SByte: every value
+int Int16: every value
+bigint Byte: every value
+bigint SByte: every value
+bigint Int16: every value
+bigint UInt16: every value
+bigint Int32: every value
+decimal(18,2) Byte: every value
+decimal(18,0) Byte: every value
+decimal(18,2) SByte: every value
+decimal(18,0) SByte: every value
+decimal(18,2) Int16: every value
+decimal(18,0) Int16: every value
+decimal(18,2) UInt16: every value
+decimal(18,0) UInt16: every value
+decimal(18,2) Int32: every value
+decimal(18,0) Int32: every value
+decimal(18,2) UInt32: every value
+decimal(18,0) UInt32: every value
+decimal(18,2) Int64: 1 2
+decimal(18,0) Int64: 1 2
+decimal(18,0) Decimal: every value
+tinyint SByte: every value
+smallint UInt16: every value
+int UInt32: every value
+bigint UInt64: every value
+float Single: 1 2 3 4 5 6
+tinyint Boolean: every value
+smallint Boolean: every value
+int Boolean: every value
+char(1) Boolean: every value
+varchar(10) Boolean: every value
+char(36) Guid: every value
+varchar(50) Guid: every value
+nvarchar(50) Guid: every value
+tinyint Int16: every value
+tinyint Int16 | C == 2 [index]: true of 2, not of none
+tinyint Int16 | C == 3 [index]: true of 1 3 5, not of none
+tinyint Int16 | C == 4 [index]: true of 4, not of none
+tinyint Int16 | C == 5 [index]: true of 1 3 5, not of none
+tinyint Int16 | N != 2 [index]: true of 1 3 4 5 6, not of 1 2 3 4 5 6
+tinyint Int16 | N != 3 [index]: true of 2 4, not of 1 2 3 4 5 6
+tinyint Int16 | N != 4 [index]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+tinyint Int16 | N != 5 [index]: true of 2 4, not of 1 2 3 4 5 6
+tinyint Int32: every value
+tinyint Int32 | C == 2 [index]: true of 2, not of none
+tinyint Int32 | C == 3 [index]: true of 1 3 5, not of none
+tinyint Int32 | C == 4 [index]: true of 4, not of none
+tinyint Int32 | C == 5 [index]: true of 1 3 5, not of none
+tinyint Int32 | N != 2 [index]: true of 1 3 4 5 6, not of 1 2 3 4 5 6
+tinyint Int32 | N != 3 [index]: true of 2 4, not of 1 2 3 4 5 6
+tinyint Int32 | N != 4 [index]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+tinyint Int32 | N != 5 [index]: true of 2 4, not of 1 2 3 4 5 6
+smallint Int32: every value
+smallint Int32 | C == 3 [index]: true of 1 3 5, not of none
+smallint Int32 | C == 4 [index]: true of 4, not of none
+smallint Int32 | C == 5 [index]: true of 1 3 5, not of none
+smallint Int32 | N != 3 [index]: true of 2 4, not of 1 2 3 4 5 6
+smallint Int32 | N != 4 [index]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+smallint Int32 | N != 5 [index]: true of 2 4, not of 1 2 3 4 5 6
+smallint UInt32: every value
+smallint UInt32 | C == 4 [index]: true of 1 4, not of none
+smallint UInt32 | N != 4 [index]: true of 2 3, not of 1 2 3 4 5
+int Int64: every value
+int Int64 | C == 3 [index]: true of 1 3 5, not of none
+int Int64 | C == 4 [index]: true of 4, not of none
+int Int64 | C == 5 [index]: true of 1 3 5, not of none
+int Int64 | N != 3 [index]: true of 2 4, not of 1 2 3 4 5 6
+int Int64 | N != 4 [index]: true of 1 2 3 5 6, not of 1 2 3 4 5 6
+int Int64 | N != 5 [index]: true of 2 4, not of 1 2 3 4 5 6
+int Decimal: 1 2 3 4 5 6
+int Decimal | C == 2 [index]: true of 2, not of none
+int Decimal | C == 3 [index]: true of 3, not of none
+int Decimal | C == 4 [index]: true of 4 5 6, not of none
+int Decimal | C == 5 [index]: true of 4 5 6, not of none
+int Decimal | C == 6 [index]: true of 4 5 6, not of none
+int Decimal | N != 2 [index]: true of 1 3 4 5 6 10, not of 1 2 3 4 5 6 10
+int Decimal | N != 3 [index]: true of 1 2 4 5 6 10, not of 1 2 3 4 5 6 10
+int Decimal | N != 4 [index]: true of 1 2 3 10, not of 1 2 3 4 5 6 10
+int Decimal | N != 5 [index]: true of 1 2 3 10, not of 1 2 3 4 5 6 10
+int Decimal | N != 6 [index]: true of 1 2 3 10, not of 1 2 3 4 5 6 10
+float Decimal: every value
+float Decimal | C == 4 [index]: true of 4, not of none
+float Decimal | C == 5 [index]: true of 5, not of none
+float Decimal | C == 6 [index]: true of 6, not of none
+float Decimal | C == 7 [index]: true of 7 9, not of none
+float Decimal | C == 8 [index]: true of 8, not of none
+float Decimal | N != 4 [index]: true of 1 2 3 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+float Decimal | N != 5 [index]: true of 1 2 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+float Decimal | N != 6 [index]: true of 1 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+float Decimal | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 9 10
+float Decimal | N != 8 [index]: true of 1 2 3 4 5 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal: every value
+real Decimal | C == 4 [index]: true of 4, not of none
+real Decimal | C == 5 [index]: true of 5, not of none
+real Decimal | C == 6 [index]: true of 6, not of none
+real Decimal | C == 7 [index]: true of 7 9, not of none
+real Decimal | C == 8 [index]: true of 8, not of none
+real Decimal | C == 9 [index]: true of 7 9, not of none
+real Decimal | N != 4 [index]: true of 1 2 3 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal | N != 5 [index]: true of 1 2 3 4 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal | N != 6 [index]: true of 1 2 3 4 5 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal | N != 8 [index]: true of 1 2 3 4 5 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+real Decimal | N != 9 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 9 10
+real Double: 1 2 3 6
+real Double | C == 3 [index]: true of 3, not of none
+real Double | C == 6 [index]: true of 1 6, not of none
+real Double | N != 3 [index]: true of 1 2 6 10, not of 1 2 3 6 10
+real Double | N != 6 [index]: true of 2 3, not of 1 2 3 6 10
+bigint Double: every value
+bigint Double | C == 2 [index]: true of 2, not of none
+bigint Double | C == 3 [index]: true of 1 3 6 7, not of none
+bigint Double | C == 4 [index]: true of 4 9, not of none
+bigint Double | C == 5 [index]: true of 5 8, not of none
+bigint Double | C == 6 [index]: true of 1 3 6 7, not of none
+bigint Double | N != 2 [index]: true of 1 3 4 5 6 7 8 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 3 [index]: true of 2 4 5 8 9, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 4 [index]: true of 1 2 3 5 6 7 8 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 5 [index]: true of 1 2 3 4 6 7 9 10, not of 1 2 3 4 5 6 7 8 9 10
+bigint Double | N != 6 [index]: true of 2 4 5 8 9, not of 1 2 3 4 5 6 7 8 9 10
+money Double: 1 2 3 6
+money Double | C == 3 [index]: true of none, not of 3
+money Double | C == 6 [index]: true of 1 6, not of none
+money Double | N != 3 [index]: true of 1 2 3 6 10, not of 1 2 6 10
+money Double | N != 6 [index]: true of 2 3, not of 1 2 3 6 10
+money Single: 1 2 3 6
+money Single | C == 3 [index]: true of none, not of 3
+money Single | C == 6 [index]: true of 1 6, not of none
+money Single | N != 3 [index]: true of 1 2 3 6 10, not of 1 2 6 10
+money Single | N != 6 [index]: true of 2 3, not of 1 2 3 6 10
+money Single | literal 3 [select]: and not the parameter
+[varchar](10) String: 1 2 3 4 5 6 7 8
+[varchar](10) String | C == 2 [index]: true of 2 3 5, not of 2
+[varchar](10) String | C == 3 [index]: true of 2 3 5, not of 3
+[varchar](10) String | C == 5 [index]: true of 2 3 5, not of 5
+[varchar](10) String | C == 7 [index]: true of 7, not of none
+[varchar](10) String | member == 2 [index]: true of 2 3 5, not of 2
+[varchar](10) String | member == 3 [index]: true of 2 3 5, not of 3
+[varchar](10) String | member == 5 [index]: true of 2 3 5, not of 5
+[varchar](10) String | member == 7 [index]: 10611
+[varchar](10) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 3 4 5 6 7 8 10
+[varchar](10) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 4 5 6 7 8 10
+[varchar](10) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 6 7 8 10
+[varchar](10) String | N != 7 [index]: true of 1 2 3 4 5 6 8 10, not of 1 2 3 4 5 6 7 8 10
+[varchar](10) String | literal 7 [select]: is "l", as the parameter is
+[varchar](10) String | literal member 7 [select]: is "l", as the parameter is
+sys.nvarchar(50) String: 1 2 3 4 5 6 7 8
+sys.nvarchar(50) String | C == 2 [index]: true of 2 3 5, not of 2
+sys.nvarchar(50) String | C == 3 [index]: true of 2 3 5, not of 3
+sys.nvarchar(50) String | C == 5 [index]: true of 2 3 5, not of 5
+sys.nvarchar(50) String | member == 2 [index]: true of 2 3 5, not of 2
+sys.nvarchar(50) String | member == 3 [index]: true of 2 3 5, not of 3
+sys.nvarchar(50) String | member == 5 [index]: true of 2 3 5, not of 5
+sys.nvarchar(50) String | N != 2 [index]: true of 1 4 6 7 8 10, not of 1 3 4 5 6 7 8 10
+sys.nvarchar(50) String | N != 3 [index]: true of 1 4 6 7 8 10, not of 1 2 4 5 6 7 8 10
+sys.nvarchar(50) String | N != 5 [index]: true of 1 4 6 7 8 10, not of 1 2 3 4 6 7 8 10
+sys.nvarchar(50) String | literal 8 [select]: is "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", as the parameter is
+sys.nvarchar(50) String | literal 9 [select]: is "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", as the parameter is
+[sys].[money] Decimal: every value
+[sys].[money] Decimal | literal 4 [select]: is 1.2346, and not the parameter
+[sys].[money] Decimal | literal 9 [select]: 8115
+"decimal"(18,2) Decimal: 1 2 3 4 5 6 7 8
+"decimal"(18,2) Decimal | literal 2 [select]: is -6, as the parameter is
+"decimal"(18,2) Decimal | literal 3 [select]: is 6, as the parameter is
+"decimal"(18,2) Decimal | literal 4 [select]: is 1, as the parameter is
+"decimal"(18,2) Decimal | literal 5 [select]: is 1, as the parameter is
+"decimal"(18,2) Decimal | literal 6 [select]: is 1, as the parameter is
+"decimal"(18,2) Decimal | literal 7 [select]: is 10000000000000000, as the parameter is
+"decimal"(18,2) Decimal | literal 8 [select]: is -10000000000000000, as the parameter is

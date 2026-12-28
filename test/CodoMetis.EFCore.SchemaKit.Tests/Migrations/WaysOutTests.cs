@@ -92,6 +92,11 @@ public sealed class WaysOutTests
 
     private static void JsonTitle(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().ComplexProperty(x => x.Papers, p => p.Property(x => x.Title).HasColumnType("json"));
 
+    private static void OfAName(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasColumnType("\"char\"");
+
+    private static WayOut Unmeasured(string says, Expression<Func<Ware, bool>> followed, string writes)
+        => new("SchemaKitStrings.PairNotMeasured", says) { Refused = Both(Where(x => x.S == "a"), OfAName), Before = Both(Wares, OfAName), Followed = Both(Where(followed), OfAName), Writes = writes };
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
     private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
@@ -244,6 +249,15 @@ public sealed class WaysOutTests
         Condition("TextOfAnIntegerStoredOtherwise", "Compare the property by itself", x => x.S + x.Cents == "a5", x => x.Cents == 5, "\"Cents\" = 5.0"),
         Condition("TextOfAnIntegerStoredOtherwise", "or write its text as SQL with the property's path",
             x => x.S + x.Cents == "a5", x => x.S + Sql.Raw<string>("trunc({Cents})::text") == "a5", "(\"S\" || coalesce((trunc(\"Cents\")::text), '')) = 'a5'"),
+        // A type by a name its package does not know is one it has not measured (#715).
+        Unmeasured("Put Sql.Unchecked(…) around that part of the lambda", x => Sql.Unchecked(x.S == "a"), "WHERE \"S\" = 'a';"),
+        Unmeasured("Or write that part as SQL with the property's path", x => Sql.Raw<bool>("{S} = 'a'"), "WHERE \"S\" = 'a';"),
+        // PostgreSQL's package says which enum that is, and its tests follow its own way.
+        new("SchemaKitStrings.OrderOfAnEnum", "Or put Sql.Unchecked(…) around the comparison")
+        {
+            Refused = Where(x => x.Mood > Mood.Calm), Before = Wares, Followed = Where(x => Sql.Unchecked(x.Mood > Mood.Calm)), Writes = "WHERE \"Mood\" > 'calm'::mood;",
+            Provider = options => options.UseNpgsql("Host=nowhere", o => { o.UseSchemaKit(); o.MapEnum<Mood>("mood"); }),
+        },
         // PostgreSQL's package says which types those are, and its tests follow the way to the rows (#688).
         new("SchemaKitStrings.JoinedAsNoText", "Write the text of each as SQL with the property's path")
         {

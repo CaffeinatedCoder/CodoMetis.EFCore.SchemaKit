@@ -50,7 +50,7 @@ public sealed class MoneyLiteralTests
         using var context = Context(modelBuilder =>
         {
             modelBuilder.Entity<Purse>().Property(x => x.Note).HasColumnType(note);
-            modelBuilder.Entity<Purse>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: condition)]);
+            modelBuilder.Entity<Purse>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: condition.InMarker())]);
         });
         return context.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context)).Sql().Single(sql => sql.StartsWith("CREATE TRIGGER", StringComparison.Ordinal));
     }
@@ -118,7 +118,7 @@ public sealed class MoneyLiteralTests
         using var context = Context(modelBuilder =>
         {
             modelBuilder.Entity<Purse>().Property(x => x.Rest).HasColumnType("cash_amount");
-            modelBuilder.Entity<Purse>().DeclarePostgres(pg => [pg.DeleteGuard("rc_domain", when: x => x.Rest.Value > 5.5m), pg.DeleteGuard("rc_two", when: x => (x.Owed ?? x.Exact) > 5.5m)]);
+            modelBuilder.Entity<Purse>().DeclarePostgres(pg => [pg.DeleteGuard("rc_domain", when: x => Sql.Unchecked(x.Rest.Value > 5.5m)), pg.DeleteGuard("rc_two", when: x => (x.Owed ?? x.Exact) > 5.5m)]);
         });
         var written = string.Join("\n", context.GetServiceOf<IMigrationsModelDiffer>().GetDifferences(null, Leaving.Own(context)).Sql());
         StringAssert.Contains(written, "WHEN (OLD.\"Rest\" > 5.5)");

@@ -49,8 +49,9 @@ public sealed class ValueGridLiveTests
         Task.WaitAll([.. Enumerable.Range(0, Workers).Select(_ => Task.Factory.StartNew(() => ValueGrid.Invariant(() =>
         {
             using LiveDatabase database = new();
-            using var connection = database.Open();
-            connection.Execute(string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension};")) + TakenGrid.OwnTypes + SetUp);
+            using var source = PgValueGrid.WithEnums(database.ConnectionString + ";Search Path=public,ext");
+            using var connection = source.OpenConnection();
+            connection.Execute("CREATE SCHEMA ext;" + string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension}{(extension is "ltree" ? " SCHEMA ext" : "")};")) + TakenGrid.OwnTypes + SetUp);
             connection.ReloadTypes();
             while (columns.TryDequeue(out var column))
             {
@@ -79,8 +80,21 @@ public sealed class ValueGridLiveTests
         Assert.IsTrue(failures.IsEmpty, string.Join("\n", failures));
     }
 
+    /// <summary>Each other name the grid has for a type is that type to the server (#715), an extension's in a schema of its own too.</summary>
+    [TestMethod]
+    public void Every_other_name_of_a_type_is_the_type()
+    {
+        using LiveDatabase database = new();
+        using var connection = database.Open();
+        connection.Execute("CREATE SCHEMA ext; SET search_path = public, ext;" + string.Concat(TakenGrid.Extensions.Select(extension => $"CREATE EXTENSION {extension} SCHEMA ext;")));
+
+        var names = PgValueGrid.Columns.Value.Where(column => column.Twin is null).SelectMany(column => PgValueGrid.OtherNames(column).Select(name => (Own: PgValueGrid.Unfaceted(column.Store), Other: PgValueGrid.Unfaceted(name)))).Distinct().ToList();
+        Assert.IsGreaterThan(80, names.Count, "The premise: the names of a grid.");
+        Assert.AreEqual("", string.Join("\n", names.Where(name => connection.Column($"SELECT coalesce((to_regtype('{name.Own}') = to_regtype('{name.Other}'))::text, 'no type')").Single() is not "true")));
+    }
+
     // Which rows a guard keeps: every delete by itself, undone with the rest.
-    private const string SetUp =
+    internal const string SetUp =
         """
         SET TIME ZONE 'UTC';
         CREATE FUNCTION kept() RETURNS text LANGUAGE plpgsql AS $$
@@ -97,8 +111,71 @@ public sealed class ValueGridLiveTests
         """;
 
     /// <summary>One column: its table with a row for each value, and each object on it in a transaction that is rolled back.</summary>
-    private sealed class Judge(NpgsqlConnection connection, ValueGrid.Column column)
+    internal sealed class Judge(NpgsqlConnection connection, ValueGrid.Column column)
     {
+        /// <summary>
+        /// Each condition over a column no list has, beside EF Core's query for its lambda: the rows the column holds, how many were compared, how many
+        /// have no query and how many the server rejects.
+        /// </summary>
+        public static (string Rows, int Compared, int NoQuery, int Rejected) AgainstTheQuery(NpgsqlConnection connection, ValueGrid.Column column, Action<string> differ)
+            => new Judge(connection, column).AgainstTheQuery(differ);
+
+        private (string, int, int, int) AgainstTheQuery(Action<string> differ)
+        {
+            var provider = PgValueGrid.WithNodaTime;
+            var answers = ValueGrid.Write(provider, column);
+            Reopen();
+            using var context = PgValueGrid.Of(modelBuilder => provider.Configure(column, modelBuilder), connection, withNodaTime: true);
+            Create(context);
+            var (compared, noQuery, rejected) = (0, 0, 0);
+            foreach (var ((cell, kind), written) in answers.Where(answer => !answer.Key.Cell.IsKey && !answer.Value.IsRefused))
+            {
+                using (var transaction = connection.BeginTransaction())
+                {
+                    string found;
+                    try
+                    {
+                        connection.Execute(written.Statement!);
+                        found = Found(kind, provider.NameIn(written.Statement!)!);
+                    }
+                    catch (PostgresException)
+                    {
+                        rejected++;
+                        continue;
+                    }
+
+                    transaction.Rollback();
+                    var (queried, _) = column.Queried(cell, context);
+                    Reopen();
+                    if (queried is null) noQuery++;
+                    else compared++;
+                    var (wanted, thrown) = column.True(cell, _rows);
+                    string Without(string rows) => string.Join(" ", rows.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(id => !thrown.Contains(int.Parse(id))));
+                    if (ValueGrid.AgainstTheQuery(column, cell, kind, Without(found), queried is null ? null : Without(queried), wanted) is { } line) differ(line);
+                }
+            }
+
+            return (string.Join(" ", _ids), compared, noQuery, rejected);
+        }
+
+        private void Create(DbContext context)
+        {
+            connection.Execute("DROP TABLE IF EXISTS rows; DROP TYPE IF EXISTS priority, grade; DROP FUNCTION IF EXISTS codometis_row_constraint()");
+            var model = context.GetService<IDesignTimeModel>().Model;
+            foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()), model))
+                connection.Execute(command.CommandText);
+            if (PgValueGrid.IsOfItsOwn(column)) connection.ReloadTypes();
+
+            Fill(context);
+            _ids = [.. _rows.Select(column.IdOf)];
+        }
+
+        // The rows a guard keeps, or an index covers, as the server holds the condition.
+        private string Found(string kind, string name)
+            => kind is "guard"
+                ? connection.Column("SELECT kept()").Single()
+                : string.Join(" ", connection.Column($"SELECT r.\"Id\"::text FROM rows r WHERE {connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{name}'::regclass").Single()} ORDER BY r.\"Id\""));
+
         private IReadOnlyList<object> _rows = [];
         private List<int> _ids = [];
 
@@ -108,14 +185,9 @@ public sealed class ValueGridLiveTests
             Reopen();
             if (answers.Values.All(answer => answer.IsRefused)) return ([ValueGrid.Refused(column), .. OwnOperator()], 0);
 
-            connection.Execute("DROP TABLE IF EXISTS rows; DROP FUNCTION IF EXISTS codometis_row_constraint()");
             using var context = PgValueGrid.Of(modelBuilder => PgValueGrid.Instance.Configure(column, modelBuilder), connection);
+            Create(context);
             var model = context.GetService<IDesignTimeModel>().Model;
-            foreach (var command in context.GetService<IMigrationsSqlGenerator>().Generate(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel()), model))
-                connection.Execute(command.CommandText);
-
-            Fill(context);
-            _ids = [.. _rows.Select(column.IdOf)];
             var held = _ids.Where(id => id <= column.Values.Count).ToList();
             List<string> lines = [ValueGrid.Holds(column, held), .. OwnOperator()];
 
@@ -234,9 +306,7 @@ public sealed class ValueGridLiveTests
             {
                 if (cell.IsKey) return Keys(cell, name!, connection.Column($"SELECT pg_get_indexdef('{name}'::regclass, 1, false)").Single(), query);
 
-                var found = kind is "guard"
-                    ? connection.Column("SELECT kept()").Single()
-                    : string.Join(" ", connection.Column($"SELECT r.\"Id\"::text FROM rows r WHERE {connection.Column($"SELECT pg_get_expr(indpred, indrelid) FROM pg_index WHERE indexrelid = '{name}'::regclass").Single()} ORDER BY r.\"Id\""));
+                var found = Found(kind, name!);
                 var (wanted, thrown) = column.True(cell, _rows);
                 return ValueGrid.Wrong(string.Join(" ", found.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(id => !thrown.Contains(int.Parse(id)))), wanted);
             }

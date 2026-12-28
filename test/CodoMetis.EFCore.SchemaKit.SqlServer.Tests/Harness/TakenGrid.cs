@@ -113,10 +113,11 @@ internal static class TakenGrid
             };
         }
 
+        // In the marker: what the server takes is asked of a rowversion too, whose values nobody measured.
         private static Expression<Func<Row<T>, bool>> Is(Func<Expression, Expression, Expression> comparison, object? value)
         {
             var row = Expression.Parameter(typeof(Row<T>), "x");
-            return Expression.Lambda<Func<Row<T>, bool>>(comparison(Expression.Property(row, nameof(Row<T>.C)), Expression.Constant(value, typeof(T))), row);
+            return Expression.Lambda<Func<Row<T>, bool>>(comparison(Expression.Property(row, nameof(Row<T>.C)), Expression.Constant(value, typeof(T))), row).InMarker();
         }
     }
 

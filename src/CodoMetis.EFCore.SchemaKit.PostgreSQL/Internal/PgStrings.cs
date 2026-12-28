@@ -77,6 +77,11 @@ internal static class PgStrings
         => $"Npgsql saves {ValueText.Of(value)} into a column of the type '{storeType}' as {held}, which is another number. Compare it with {held}, "
            + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";
 
+    /// <summary>The order PostgreSQL has for an enum is its labels', and only the database says which that is.</summary>
+    public static string OrderOfTheLabels(string storeType)
+        => $"PostgreSQL orders the enum '{storeType}' by its labels in the order they were created, which need not be the order of the values in C#: MapEnum creates them in alphabetical "
+           + $"order. SELECT enum_range(NULL::{storeType}) shows the order your database has. Compare the property with each value you mean by ==.";
+
     /// <summary>What to write by hand is a comparison with the one value, and of an array there is none.</summary>
     public static string TwoNumbers(object value, string storeType, string brief, string exact, bool isElement)
         => $"A row of a column of the type '{storeType}' holds {brief} or {exact} for {ValueText.Of(value)}, and no one literal is equal to both. HasData, a default and Npgsql before .NET 11 "

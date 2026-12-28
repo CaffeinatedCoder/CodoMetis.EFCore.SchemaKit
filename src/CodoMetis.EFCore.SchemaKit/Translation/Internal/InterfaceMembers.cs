@@ -23,12 +23,13 @@ internal static class InterfaceMembers
         var clrType = entityType.ClrType;
         if (!parameter.Type.IsInterface || !parameter.Type.IsAssignableFrom(clrType)) return;
 
+        // Without the marker: Sql.Unchecked(x).Tag reads the member of x, and the marker does not lift this.
         new Reads(parameter, property =>
         {
             if (!IsPublicPropertyOf(clrType, property))
                 throw new InvalidOperationException(SchemaKitStrings.ReadThroughAnotherMember(
                     lambda.ToString(), $"{property.DeclaringType!.Name}.{property.Name}", entityType.DisplayName()));
-        }).Visit(lambda.Body);
+        }).Visit(UncheckedParts.Without(lambda.Body, out _));
     }
 
     private static bool IsPublicPropertyOf(Type clrType, PropertyInfo member)

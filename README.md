@@ -343,6 +343,51 @@ Good to know:
 - **A namespace named `Sql` in your project hides the class.** Add
   `using Sql = CodoMetis.EFCore.SchemaKit.Sql;` inside your namespace.
 
+## A column type nobody has measured
+
+A condition or a key means what C# says about your lambda. We checked that against PostgreSQL and SQL
+Server for the column types your properties get when you state none, lists and arrays of numbers, texts, dates
+and enums among them, and for the usual other pairs, such as an `int` in a `bigint` or a `Guid` in a `text`.
+
+For any other pair your model fails to build (`NotSupportedException`) when you put a value or a second
+property beside the column. The message names the property and both types. A domain is such a column
+type, and so are the types of NodaTime, PostGIS and pgvector, and a few arrays, such as one of JSON or of
+points. So is a column type you state that does not hold what your property does: an `int` with
+`HasColumnType("smallint")`, where 65536 is stored as 0. Put `Sql.Unchecked(…)` around that part of the lambda to use
+it all the same:
+
+```csharp
+modelBuilder.Entity<Shipment>().Property(x => x.Zone).HasColumnType("zone_name");
+modelBuilder.Entity<Shipment>().DeclarePostgres(pg =>
+[
+    pg.BTree(x => x.DueOn, where: x => Sql.Unchecked(x.Zone == "north") && x.Open, name: "ix_shipment_north"),
+]);
+```
+
+Inside `Sql.Unchecked` your condition means what the same lambda means in an EF Core query on your
+database. Often that is what C# says too, but nobody has checked it. For example, PostgreSQL finds a
+NodaTime `Period` of one month equal to one of 30 days, in your query and in your index.
+
+Good to know:
+
+- **Put it around the part it is for,** the comparison, the `??` or the `+` with that column. The rest of
+  the lambda, `x.Open` above, keeps the meaning C# gives it.
+- **It changes nothing in your migrations.** The SQL is the same with it and without it, so adding it to
+  a lambda you already have makes no migration.
+- **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=`.
+  PostgreSQL has an order of its own for such an enum, and inside `Sql.Unchecked` you take that order.
+  [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)
+  has the details.
+- **Everything else that is rejected stays rejected inside it,** such as a value your column cuts.
+- **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
+  `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is
+  taken for that one, whatever schema it is in. The provider maps a few pairs otherwise under such a
+  name, such as a `DateTime` in a `pg_catalog.timestamp`, and those fail to build.
+- **You need it for less than you may think.** A test for null, a key that is one property, SQL of your
+  own and a member of a JSON document work without it.
+- **Or write that part as SQL,** `Sql.Raw<bool>("{Zone} = 'north'")`. SchemaKit then checks nothing and
+  rebuilds the object around a renamed column.
+
 ## Ranges of CodoMetis.ValueRanges
 
 [CodoMetis.ValueRanges](https://www.nuget.org/packages/CodoMetis.ValueRanges.EFCore.PostgreSQL)

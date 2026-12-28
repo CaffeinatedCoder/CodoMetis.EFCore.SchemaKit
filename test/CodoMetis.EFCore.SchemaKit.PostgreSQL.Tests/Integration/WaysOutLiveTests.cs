@@ -26,7 +26,7 @@ public sealed class WaysOutLiveTests
         {
             WaysOutTests.Out.Apply(
                 way,
-                (options, connection) => options.UseNpgsql(connection, o => o.UseSchemaKit()),
+                (options, connection) => options.UseNpgsql(connection, o => { o.UseSchemaKit(); o.MapEnum<CabinRank>("cabin_rank"); }),
                 () =>
                 {
                     LiveDatabase database = new();

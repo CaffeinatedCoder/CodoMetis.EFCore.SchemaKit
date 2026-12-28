@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace CodoMetis.EFCore.SchemaKit;
 
@@ -249,6 +250,45 @@ public abstract class SqlSpelling
     /// </remarks>
     /// <param name="operands">The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed.</param>
     public virtual IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands) => [];
+
+    /// <summary>
+    /// Whether the package has measured what its database makes of a value, or of a second operand, beside a column of this
+    /// store type and this C# type. True unless a spelling says otherwise, so a spelling that says nothing takes every
+    /// column as before.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked when the model is finalized, in a condition and in a key that is an expression, of each column that is compared, stands in a
+    /// <c>??</c> or is joined in a concatenation, behind every other rule. A null test is not asked about, nor a key that is one property, nor
+    /// what stands beside SQL written by hand, nor a member of a JSON document. Where the answer is false the kernel refuses
+    /// the lambda with the property and both types named, and with the ways out: <see cref="Sql.Unchecked{T}" />, which takes
+    /// the pair with the meaning of EF Core's query, and SQL written by hand.
+    /// </para>
+    /// <para>
+    /// A package answers from a list it holds to a server, and says of a type it has not asked about that it has not: such a
+    /// condition applies without an error where it means something else than the lambda.
+    /// </para>
+    /// </remarks>
+    /// <param name="column">
+    /// The column. Its <see cref="SpelledOperand.StoreType" /> is never null, and its <see cref="SpelledOperand.Type" /> is the C# type of the
+    /// values in the column: the property's, and behind a converter that the model states or the type always has what that converter writes, a <c>string</c> for an
+    /// enum stored as its name. Of a converter the provider chose for the store type alone it is the
+    /// property's type: a <c>double</c> in a <c>real</c>.
+    /// </param>
+    public virtual bool IsMeasured(SpelledOperand column) => true;
+
+    /// <summary>
+    /// Why the order the database has for the values of an enum it has a type for may be another than C#'s, and what to do about it; null where it
+    /// orders them alike, which is what this says unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Asked when the model is finalized, for <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over a column that holds an enum as
+    /// itself, and neither as its number nor as its name. The answer is for the type and not for one model of it, since a model does not say
+    /// which order a database that has the type already has. It is one or more whole sentences for whoever builds the model. The kernel names
+    /// the lambda ahead of it, and <see cref="Sql.Unchecked{T}" /> behind it, which takes the comparison as it is.
+    /// </remarks>
+    /// <param name="storeType">The column's store type, the enum type as the model names it.</param>
+    public virtual string? WhyNotOrdered(string storeType) => null;
 
     /// <summary>
     /// Why the database does not compare two operands as C# does, by what each is stored as; null where it

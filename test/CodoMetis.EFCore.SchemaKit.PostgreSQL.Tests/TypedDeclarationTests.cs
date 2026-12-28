@@ -1,3 +1,4 @@
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -415,6 +416,19 @@ public sealed class TypedDeclarationTests
         StringAssert.Contains(
             Assert.ThrowsExactly<InvalidOperationException>(() => Design<KeyOnJournal>()).Message,
             "reads IArchivable.ArchivedOn, which Journal implements otherwise than as its own public property of that name");
+    }
+
+    /// <summary><c>Sql.Unchecked</c> lifts no question of whose member is read (#715): around the entity it hid the member from the check, and the index read the other property's column.</summary>
+    [TestMethod]
+    public void The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly()
+    {
+        foreach (var condition in new System.Linq.Expressions.Expression<Func<IArchivable, bool>>[]
+                 { x => x.ArchivedOn == null, x => Sql.Unchecked(x).ArchivedOn == null, x => Sql.Unchecked(x.ArchivedOn) == null, x => Sql.Unchecked(Sql.Unchecked(x).ArchivedOn == null) })
+        {
+            using var context = Leaving.Context(options => options.UseNpgsql(Contexts.Offline, o => o.UseSchemaKit()),
+                m => m.Entity<Ledger>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix", Where = PgSchema.Where(condition).Predicate }]));
+            StringAssert.Contains(Assert.ThrowsExactly<InvalidOperationException>(() => context.Model, condition.ToString()).Message, "reads IArchivable.ArchivedOn, which Ledger implements otherwise");
+        }
     }
 
     // ---- a lambda written for another entity type (#452) ---------------------------------------------

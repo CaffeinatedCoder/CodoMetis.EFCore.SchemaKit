@@ -153,7 +153,7 @@ public sealed class IntervalLiteralTests
                 rota.Property(x => x.Over).HasConversion(v => v.Value, v => new Overtime(v)).HasColumnType("shift_length");
                 rota.Property(x => x.Many).HasColumnType("shift_length[]");
                 rota.Property(x => x.Between).HasColumnType("intervalrange");
-                rota.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition, name: "ix")]);
+                rota.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: condition.InMarker(), name: "ix")]);
             });
         });
         return Statement(context, "INDEX");
