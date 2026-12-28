@@ -30,10 +30,10 @@ public sealed class CastInTheQueryKeyGridLiveTests
 
         return
         [
-            .. new[] { "T", "NT", "V", "B", "NB", "J", "X", "L", "I", "M", "Je", "Jd", "Data", "Four", "Pairs", "Tags" }.Select(name => (name, ArrayKeyGridLiveTests.Of(name), Text(name))),
+            .. new[] { "T", "NT", "V", "B", "NB", "J", "X", "L", "I", "M", "Je", "Jd", "Data", "Four", "Pairs" }.Select(name => (name, ArrayKeyGridLiveTests.Of(name), Text(name))),
             ("Plain", ArrayKeyGridLiveTests.Of("Doc.Plain"), "(\"Doc\" ->> 'Plain')"), ("Json", ArrayKeyGridLiveTests.Of("Doc.Json"), "(\"Doc\" -> 'Json')::text"),
             ("1", Expression.Constant("1"), "'1'::text"), ("7", Expression.Constant(7), "'7'::text"), ("c", Expression.Constant('c'), "'c'::text"),
-            .. new[] { "T", "V", "Ci", "B", "NB", "J", "X", "L", "Q", "S", "Jd", "Data", "Pairs", "Tags" }.Select(name => ($"(object){name}", ByHand(name), Text(name))),
+            .. new[] { "T", "V", "Ci", "B", "NB", "J", "X", "L", "Q", "S", "Jd", "Data", "Pairs" }.Select(name => ($"(object){name}", ByHand(name), Text(name))),
             ("(object)Json", ByHand("Doc.Json"), "(\"Doc\" -> 'Json')::text"),
             // A value the lambda converts, and two joined that it converts as one.
             ("(object)1", Expression.Convert(Expression.Constant("1"), typeof(object)), "'1'::text"),
@@ -57,8 +57,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
     /// that moved has no reason here, or a rejection would become a wrong index without a word.
     /// </summary>
     private static string? WhyAnotherValue(List<string> names)
-        => names.Contains("(object)Tags")        ? "#756: the text of an array is no key, and an array the lambda converts stays one"
-         : names.Contains(AsOne)     ? "#781: two joined that the lambda converts as one"
+        => names.Contains(AsOne)                 ? "#781: two joined that the lambda converts as one"
          : names.Contains("(object)Q")           ? "#769: no model says what a domain is over"
          : names is ["Jd", _, "NT" or "NB" or "(object)NB"] or [_, "Jd", "NT" or "NB" or "(object)NB"] ? "behind a class the query does not coalesce, and is NULL where the key has the others"
          :                                         null;
@@ -132,14 +131,14 @@ public sealed class CastInTheQueryKeyGridLiveTests
                 }
 
                 if (query is null || IsRejected(inTheQuery!)) continue;
-                if (IsRejected(holds) && !names.Contains("Tags") && !names.Contains("(object)Tags"))
+                if (IsRejected(holds))
                 {
                     if (IsRejectedThoughTheQueryRuns(names)) rejectedByName.Add(chain); else wrong.Add($"{chain}: {now} is rejected, {holds}, and the query has {query}, {inTheQuery}");
                 }
                 else if (holds == inTheQuery)
                 {
                     served++;
-                    // An xml that can be null is coalesced with a cast, on purpose (#706), and no index holds the text of an array.
+                    // An xml that can be null is coalesced with a cast, on purpose (#706).
                     if (was != now && Serves(now, query) is false) wrong.Add($"{chain}: {now} does not serve {query}");
                 }
                 else if (!IsRejected(holds) && !isText)
@@ -151,9 +150,9 @@ public sealed class CastInTheQueryKeyGridLiveTests
 
             Assert.IsEmpty(wrong, $"{wrong.Count} of {asked}, {moved} of which moved:\n{string.Join("\n", wrong.Take(80))}");
             Console.WriteLine($"{asked} asked, {moved} moved, {served} as the query, {textOfEach} the text of each where the query is another, {rejectedByName.Count} rejected though the query runs");
-            Assert.IsGreaterThan(25000, asked);
+            Assert.IsGreaterThan(24000, asked);
             Assert.IsGreaterThan(4500, moved);
-            Assert.HasCount(4, anotherValue, "A reason no key needs any more is taken off the list.");
+            Assert.HasCount(3, anotherValue, "A reason no key needs any more is taken off the list.");
 
             static bool IsRejected(string answer) => Regex.IsMatch(answer, "^[0-9][0-9A-Z]{4}$");
         }

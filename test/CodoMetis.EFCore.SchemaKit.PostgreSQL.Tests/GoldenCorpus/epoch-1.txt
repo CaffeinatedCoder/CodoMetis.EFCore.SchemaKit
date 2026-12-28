@@ -199,6 +199,8 @@ CREATE INDEX "IX_satchels_DocSheettext" ON satchels ((("Doc" || "Sheet"::text)))
 CREATE INDEX "IX_satchels_Doctext1" ON satchels ((("Doc"::text || '1')));
 CREATE INDEX "IX_satchels_Pairstexta" ON satchels ((("Pairs"::text || 'a')));
 CREATE INDEX "IX_satchels_TagsCode" ON satchels ((("Tags" || "Code")));
+CREATE INDEX "IX_satchels_TagsNick" ON satchels ((("Tags" || "Nick")));
+CREATE INDEX "IX_satchels_TotaltextCodecoalesceNickTags" ON satchels ((((("Total"::text || "Code") || coalesce("Nick", '')) || "Tags")));
 CREATE INDEX "IX_satchels_TotaltextPapersJ" ON satchels ((("Total"::text || ("Papers" -> 'J'))));
 CREATE INDEX "IX_satchels_Wordstexta" ON satchels ((("Words"::text || 'a')));
 

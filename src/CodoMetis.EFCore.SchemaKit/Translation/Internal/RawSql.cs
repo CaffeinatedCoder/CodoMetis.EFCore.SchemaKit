@@ -30,6 +30,9 @@ internal static class RawSql
     /// <summary>Whether what the marker stands for can be NULL, which only its type says.</summary>
     public static bool CanBeNull(Expression marker) => !marker.Type.IsValueType || Nullable.GetUnderlyingType(marker.Type) is not null;
 
+    /// <summary>Text for a person that may hold translated SQL, without the marks in it.</summary>
+    public static string Shown(string text) => string.Concat(text.Where(character => character is not (Open or Close)));
+
     /// <summary>The SQL of a marker call, between the marks.</summary>
     /// <param name="marker">The call.</param>
     /// <param name="readsAParameter">Whether a node reads a parameter of a lambda, or holds a marker.</param>

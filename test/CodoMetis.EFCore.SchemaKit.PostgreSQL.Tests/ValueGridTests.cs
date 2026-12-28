@@ -46,8 +46,8 @@ public sealed class ValueGridTests
         new("a string of a type of one's own, or an ltree behind a number", "#673", (cell, column, _) => cell.IsJoined && (IsOnesOwn(column) && (cell.Code is "42883" || cell.Code is "22P02" && IsNullable(cell)) || column.Store is "ltree" && cell.Place.Contains("number + ", StringComparison.Ordinal) && cell.Code is "42883")),
         // Decided on 2026-12-26: refused in a condition, and a key keeps the text of EF Core's query, one the server rejects for both included.
         new("a literal that is no JSON beside a jsonb, in a key and in its query", "#688", (cell, column, _) => IsStringWithItsOwnOperator(column) && cell.IsJoined && cell.IsKey && cell.Word is "22P02, as the query is" && !IsNullable(cell)),
-        // Decided on 2026-12-26 too: an array beside a text is joined as one, in the query as well. One of texts takes the text, and one of anything else is rejected both ways.
-        new("an array of no texts beside a text, in a key and in its query", "#705", (cell, column, _) => column.Store.EndsWith("[]", StringComparison.Ordinal) && cell.IsJoined && cell.IsKey && cell.Word is "42883, as the query is"),
+        // Refused without Sql.Unchecked, inside which each cell is, as EF Core's query has it: an array of no texts takes no text, and one that can be null no empty text.
+        new("an array beside a text, in a key and in its query", "#756", (cell, column, _) => column.Store.EndsWith("[]", StringComparison.Ordinal) && cell.IsJoined && cell.IsKey && (cell.Word is "42883, as the query is" or "22P02, as the query is")),
         new("a key whose query EF Core writes otherwise", PackagePage, (cell, column, _) => cell.IsKey && cell.IsJoined && IsAnotherQuery(cell, column)),
         new("a text that no index holds", "#698", (cell, column, _) => !IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
         new("the text of an enum or a composite type", "#673", (cell, column, _) => IsOnesOwn(column) && cell.IsJoined && cell.Code is "42P17"),
@@ -72,14 +72,14 @@ public sealed class ValueGridTests
 
     // What the servers' files say is joined as something else than a text, but for a string.
     private static bool HasItsOwnOperator(ValueGrid.Column column)
-        => column.Store is "bytea" or "jsonb" or "bit(4)" or "bit varying(6)" or "bit varying" or "tsvector" or "tsquery" or "hstore" && column.Clr != typeof(string) || column.Store.EndsWith("[]", StringComparison.Ordinal);
+        => column.Store is "bytea" or "jsonb" or "bit(4)" or "bit varying(6)" or "bit varying" or "tsvector" or "tsquery" or "hstore" && column.Clr != typeof(string);
 
     // The key is C#'s text, and Npgsql gives the other operand the column's type: it leaves the null of the first out, writes that of
     // another as an empty value of the type, and joins two of the type before the text. A JsonElement it casts, and there the query is right.
     private static bool IsAnotherQuery(ValueGrid.Judged cell, ValueGrid.Column column)
         => (cell.Word.EndsWith("in the query", StringComparison.Ordinal) || cell.Word.StartsWith("serves no query", StringComparison.Ordinal)) && cell.Place["key ".Length..] switch
         {
-            "C + text"                                                 => HasItsOwnOperator(column) && column.Clr != typeof(JsonElement) && !column.Clr.IsArray || column.Store is "bytea" or "macaddr" or "macaddr8" || column.Clr == typeof(IPAddress) || column.Clr == typeof(JsonDocument),
+            "C + text"                                                 => HasItsOwnOperator(column) && column.Clr != typeof(JsonElement) || column.Store is "bytea" or "macaddr" or "macaddr8" || column.Clr == typeof(IPAddress) || column.Clr == typeof(JsonDocument),
             // An ltree in front of a number was rejected until #673, and holds C#'s text since, where the query joins with a dot.
             "C + (number + text)" or "C + number" or "N + (number + text)" or "N + number" when column.Clr == typeof(string)
                                                                        => column.Store is "ltree" || column.Store is "xml" && IsNullable(cell),
@@ -135,7 +135,8 @@ public sealed class ValueGridTests
     [TestMethod]
     public void A_pair_that_is_not_on_the_list_is_refused_without_the_marker()
     {
-        var wrong = ValueGrid.HoldUnmarked(PgValueGrid.Instance, PgValueGrid.Columns.Value, column => column.Store is not ("mood" or "note" or "pair") && !PgValueGrid.IsCut(column));
+        var wrong = ValueGrid.HoldUnmarked(PgValueGrid.Instance, PgValueGrid.Columns.Value, column => column.Store is not ("mood" or "note" or "pair") && !PgValueGrid.IsCut(column),
+            isNotJoined: column => column.Store.EndsWith("[]", StringComparison.Ordinal));
         Assert.AreEqual("", wrong);
     }
 

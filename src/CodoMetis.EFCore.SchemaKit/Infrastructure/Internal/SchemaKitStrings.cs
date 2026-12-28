@@ -581,6 +581,14 @@ internal static class SchemaKitStrings
         => $"'{node}' on {entityType} orders by '{path}'. {reason} Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same " +
            "lambda means in an EF Core query on the database, which orders as the database does.";
 
+    public static string NotJoined(object concatenation, string entityType, string reason)
+        => $"A key over {entityType} reads '{concatenation}'. {reason} Or put Sql.Unchecked(…) around the key: it then is what the same lambda is in an EF Core query, " +
+           "and the database can use the index for that query. If that query fails on your database, write the key as SQL with the properties' paths, Sql.Raw<string>(\"… {Name} …\").";
+
+    public static string NotJoinedInAQuery(object concatenation, string entityType, string reason)
+        => $"A key over {entityType} reads '{concatenation}'. {reason} Sql.Unchecked(…) makes a key what the same lambda is in an EF Core query, and SchemaKit knows of no such query " +
+           "for this one. Write the key as SQL with the properties' paths, Sql.Raw<string>(\"… {Name} …\").";
+
     public static string RawFromTheEntity(System.Linq.Expressions.Expression marker)
         => $"The SQL of '{marker}' is read from the entity. Sql.Raw<T> takes text: a column is written into it as its property path " +
            "in braces, {Name}.";
