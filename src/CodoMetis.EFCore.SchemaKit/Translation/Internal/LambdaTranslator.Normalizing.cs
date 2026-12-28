@@ -43,7 +43,10 @@ internal static partial class LambdaTranslator
         HashSet<string> written = [];
         var ended = false;
 
-        foreach (var operand in Coalesced(coalesce, root))
+        // Whoever wants the operands asks about their columns, those of a ?? inside one among them.
+        var chain = Coalesced(coalesce, root).ToList();
+        root = AskingAround(chain, root);
+        foreach (var operand in chain)
         {
             // An operand that is not kept is written too: what the translator has no SQL for is
             // refused wherever it stands in the lambda.

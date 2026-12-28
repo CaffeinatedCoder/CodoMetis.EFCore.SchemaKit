@@ -85,9 +85,11 @@ true for.
 - **A domain over a `timestamp` beside a `timestamp with time zone` is compared in the time zone of the session.**
   Your model does not say what type a domain is over, so `Sql.Unchecked(x.LocalNote > x.Due)` builds. PostgreSQL then
   reads `LocalNote` in the time zone of the client. A row guard keeps a row for a client in UTC and lets it go for one
-  in Tokyo, and your query answers the same way. A domain over a `timestamp with time zone` beside a `timestamp`
-  does this too, and EF Core has no query for it. Give both properties one column type, `HasColumnType("timestamp with time zone")`, or
-  name the zone in SQL: `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`.
+  in Tokyo, and your query answers the same way. Name the zone of the column that has none, here the one in the domain:
+  `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`. Over a `timestamp with time zone` it is the other way round. Beside a
+  `DueNote` in such a domain the plain `timestamp` is read in the client's time zone, and EF Core has no query for the two. Write
+  `Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")`. In both cases you can also give the two properties one column type
+  in place of the domain, `HasColumnType("timestamp with time zone")`.
 - **A value your converter rounds covers the row with the rounded one.** With `HasConversion<float>()` a
   `double` of 16777217 is saved as 16777216, and `x => x.Ratio == 16777217` is true for that row, in your
   query as well. Compare with a value a `float` holds, or store the property as a `double`.

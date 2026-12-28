@@ -1805,7 +1805,11 @@ what is still missing: `[SchemaFunction]`).
   message does not say that there is no query. The two grids hold both statements
   (`Two_columns_are_refused_exactly_where_one_has_a_time_zone`,
   `A_coalesce_of_two_columns_is_refused_exactly_where_one_of_the_three_has_a_time_zone`). The way out casts the date to a `timestamp`: `date AT TIME ZONE`
-  makes a `timestamp with time zone` of it first, by the session's. A null test of a `??` of the two is written over each and is taken, `== null`,
+  makes a `timestamp with time zone` of it first, by the session's. **It is said of every column that stands there and has no zone, and of what nobody can judge
+  with a condition** (`PgStrings.WayOutOfTheSessionsTimeZone`): of two columns alone, the advice led to a model that builds and still goes by the session. So the
+  spelling is told the `others` with each two, and the outermost node asks, a comparison about the columns of each `??` in it
+  (`Scope.AskedAround`). `Both_ways_out_keep_the_rows_CSharp_says_whatever_else_stands_beside_the_two` follows both ways as the message has them, for each `??` of one to
+  three columns in three zones; a model that builds shows nothing of that. A null test of a `??` of the two is written over each and is taken, `== null`,
   and `HasValue` over it is refused.
 - **An operand of `+` in a condition is a string, an integer, a `Guid` or a `char`** (#518,
   `TextCheck`, decided by the maintainer on 2026-12-22 for every provider): the text a database
