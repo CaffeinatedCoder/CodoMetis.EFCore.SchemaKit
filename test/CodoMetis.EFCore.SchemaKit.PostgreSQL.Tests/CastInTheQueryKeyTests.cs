@@ -192,7 +192,7 @@ public sealed class CastInTheQueryKeyTests
 
     /// <summary>
     /// A record. With a captured null the query has the cast, <c>"Path"::text || ''</c>, and with the null written into the lambda it has none, where
-    /// C# and the value are the same. Both are one lambda here, whose captured values are constants, so the index of the second serves no query.
+    /// C# and the value are the same. Both are one lambda here, whose captured values are constants, so the index of the second serves no query. Accepted by the maintainer on 2026-12-28.
     /// </summary>
     [TestMethod]
     public void A_null_written_into_the_lambda_is_the_one_it_captured()

@@ -1969,7 +1969,7 @@ what is still missing: `[SchemaFunction]`).
   loud rejection, `x.Doc + (object)"1" + x.Total` as `[1, 1]5` for `1` and for `[1]`. For the same reason a key that converts two joined as one, `(object)(x.Doc + x.Doc) + "1"`, is told of no cast at all
   (`HoldsTwoCastAsOne`, #781): the query casts the two as one, where the spelling has them in one row, and beside a text the key holds C#'s value today and the query's is another.
   **A `null` written into the lambda is the one it captured,** a constant (`A_null_written_into_the_lambda_is_the_one_it_captured`, a record): the query casts what stands beside the second alone, so
-  `(object)x.Path + null` served its query until this and holds the same texts now.
+  `(object)x.Path + null` served its query until this and holds the same texts now. Accepted by the maintainer on 2026-12-28, with nothing built to tell the two apart. No other key that served a query moved.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one
   group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
