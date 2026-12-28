@@ -153,6 +153,10 @@ internal static class AnalyzerGrid
         return verdicts;
     }
 
+    /// <summary>What the analyzer reports of one row under PostgreSQL's marker, of a row too long for C# to make an assembly of.</summary>
+    public static async Task<IReadOnlyList<string>> Reported(Row row, string entity, string model)
+        => [.. (await Compilation(Tree([row], model), entity, Markers[0], overflowChecks: false).WithAnalyzers([new DeclarationLambdaAnalyzer()]).GetAnalyzerDiagnosticsAsync()).Select(d => d.Id)];
+
     /// <summary>A consumer's source compiled against the shipped assemblies, and what the analyzer reports in it.</summary>
     public static async Task<(Assembly Assembly, IReadOnlyList<Diagnostic> Reported)> Consumer(string source)
     {
@@ -298,7 +302,8 @@ internal static class AnalyzerGrid
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: overflowChecks));
     }
 
-    private static readonly Lazy<List<MetadataReference>> References = new(
+    /// <summary>What a consumer references, and the shipped assemblies.</summary>
+    internal static readonly Lazy<List<MetadataReference>> References = new(
         () => ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
              .Split(Path.PathSeparator)
              .Append(typeof(KeyTarget).Assembly.Location)

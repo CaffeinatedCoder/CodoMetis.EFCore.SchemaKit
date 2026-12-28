@@ -2494,7 +2494,8 @@ refusal stays, for a compiler that runs no analyzer.
   has run it, so `(x.Made ?? x.Made) == "a"` compares a `Made`. The code decides the type; whether it is a
   null, the operator's signature says (`ValueRules.MakesANull`), the one signature trusted here: a
   return type annotated as no null, `[return: …]` attributes included, and for a value that can be null
-  only when the parameter takes one. `Made(string s)` handed a variable, `Made?` and code without
+  only when the parameter takes one. `[return: NotNullIfNotNull]` says what becomes of a null also on a
+  type that promises a value. `Made(string s)` handed a variable, `Made?` and code without
   annotations are passed over, and so is a text or an object an operator makes of a struct that is no
   constant: every struct has a default no constructor made, and `string(Slug s) => s._v` hands out a
   null for it. The type is the one the operator says, and what it hands out may be a derived one, so
@@ -2507,13 +2508,28 @@ refusal stays, for a compiler that runs no analyzer.
   `Sql.Unchecked` anywhere in it, a call the compiler folds nothing around, and behind a box or a
   `Nullable<T>`. `x.Small ?? (double)Sql.Unchecked(float.PositiveInfinity)` was refused by the factory and not
   reported, and so were a sign, an operator, a `?:` whose condition holds the marker, and the text of
-  `Sql.Raw(Sql.Unchecked("…"))`. It evaluates a node at a time as an expression tree, which is what the factory
+  `Sql.Raw(Sql.Unchecked("…"))`. Numbers are evaluated a node at a time as an expression tree, as the factory
   does, so there is no second table of C#'s arithmetic. Every rule asks it (`ValueRules.Constant`,
-  `IsDecidedNull`), and none reads `ConstantValue` of a value by itself. Not decided: what C# throws for, an
-  integer made of a number it cannot hold, which C# leaves open, and the text of a number, the culture's.
+  `IsDecidedNull`), and none reads `ConstantValue` of a value by itself.
+- **It keeps the type of the object beside the value, since an enum is its number there** (`Folded`): an `as` and
+  a comparison under `object` ask the type. Read by the number alone, `5.5 as int?` was 5.5, which is a null, and
+  `(object)5 == (object)5` true, which is two boxes and false: two errors in the build for lambdas the factory
+  takes. A false report is a blocker and a miss is the factory's to refuse, so what is not known is not decided:
+  what C# throws for; an integer made of a number it cannot hold; two texts compared under `object`, which are
+  one object or not; an `as` to a type with a type parameter in it; the text of a number, the culture's; and what
+  is computed with a decimal made of a `double`, whose last digits are the runtime's (#625): 65.00000000000001 is
+  65 on .NET 10 and none on .NET 11. Of such a decimal it is said that it is no whole number, where it is none on
+  both, and it is a constant like any other where it has no more digits than both keep, 65.5.
+- **`FoldingTests` holds the value and the type of each folded form to what C# makes of it,** every constant
+  under everything written around one and beside every other, and at random three deep; what is not decided there
+  has a reason in `IsLeftOpen`. A verdict mostly reads a type, so an operator folded as another passed the grids
+  of verdicts alone. A constant, a form or an operator is one line in its lists.
   `A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it` puts the marker around each
-  part of a form in turn and around all of them (`AtEveryDepth`), so a constant or a form is one line in
-  `Constants`, `Around` or `AroundAlone`.
+  part of a form in turn and around all of them (`AtEveryDepth`), with slots whose verdict a bool decides; there a
+  constant or a form is one line in `Constants`, `Around`, `AroundAlone` or `AroundInFull`.
+- **The left side of a `+` is walked in a loop** (`Folding.Fold`). Descended, a text of a thousand parts with a
+  variable in it ended the compiler with its stack, which is no `AD0001`
+  (`A_long_text_is_walked_and_not_descended`, on a stack of 1 MB).
 - **A key that is a value alone is asked the literal rule as a value beside a property is** (#752, `Check.Literal`):
   `x => Guid.Empty` is `SK2010`, `x => 1` is taken, and under the role `Path` either is `SK2012` alone.
   The slot `V` of `AnalyzerGridTests.KeySlots` has every form of a value there.
