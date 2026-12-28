@@ -2076,11 +2076,12 @@ what is still missing: `[SchemaFunction]`).
   a refusal of the pair, `ModelFacts.CutOf`). With `HasConversion<short>()` 70000 is 4464, and the condition was true of the rows that hold that. Asked are EF Core's converters and the
   provider's between two numbers, behind a value object too, and any cast of an enum to a number; both ways are the converter's own, and what the consumer's code throws on
   the way back is the reason. What a converter somebody wrote makes of a number is its author's word, and a `char`, a moment and a `Guid` are no numbers. **A decimal in a column of
-  floats is asked by its digits:** .NET 11 reads 0.1m back from a `double` as 0.1000000000000000055511151231, where .NET 10 read 0.1, and by the conversion back 96 of 100 amounts of
+  floats comes back by its digits or by the conversion, either is enough:** .NET 11 reads 0.1m back from a `double` as 0.1000000000000000055511151231, where .NET 10 read 0.1, and by the conversion back 96 of 100 amounts of
   money were refused. The database and EF Core's query find that row and C# does not, which is a point of the page. No spelling is asked, `Sql.Unchecked` lifts it, and older rules come
   first: an order, a `??` and an expression over such a property are refused by #315, #338 and #549, so all that is left are `==` and `!=` with a value, and an order over an enum that is a
   value object's member. `Every_value_is_refused_exactly_where_it_does_not_come_back` has every pair of number types with arithmetic as its judge, and `UncheckedPairsLiveTests` the rows:
-  what is taken is true of C#'s, but for the page's points and #749. The analyzer has no rule, since only the model knows a converter.
+  what is taken is true of C#'s, but for the page's points and #749. The analyzer has no rule, since only the model knows a converter. A member of a JSON document is not asked (#726,
+  `A_member_of_a_document_is_not_asked`).
 - **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
   `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection
   type of the base library, which reflection finds and nobody has written down: a list of six was `ArrayOf`'s own held to itself, and an

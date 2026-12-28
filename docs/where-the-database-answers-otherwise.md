@@ -108,7 +108,8 @@ true for.
   `TimeOnly` as well: the document has seven digits of a second, and PostgreSQL compares six.
 - **A value beside such a member is cut to the member's type.** In a row guard, noon on 2 January beside a
   member with the type `date` is true for the whole day, and `1.234m` beside one with the type `money` is
-  true for `1.23`. Compare with a value the type can hold.
+  true for `1.23`. Compare with a value the type can hold. The same goes for a member with
+  `HasConversion<short>()`: `x.Doc.Rank == 70000` is true for `4464`, in your query as well.
 - **If you set `Npgsql.EnableLegacyTimestampBehavior`, a `DateTime` without a kind is written as UTC**
   beside a `timestamp with time zone`, and EF Core reads your rows in local time. Give the value its kind:
   `new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Local)`. The migration then has the offset of the

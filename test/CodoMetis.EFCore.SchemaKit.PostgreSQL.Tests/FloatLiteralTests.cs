@@ -288,9 +288,9 @@ public sealed class FloatLiteralTests
                 .. value == 0.1f ? Array.Empty<Expression<Func<Scale, bool>>>() : [x => x.Tens == value],
             ];
             // By HasConversion<float>(), and by the provider behind a value object, a value that does not come back is refused (#766): what no float is, and for a decimal what no
-            // float has the digits of.
+            // float has the digits of or is read back as.
             var isFloat = value == (float)value;
-            var hasDigits = decimal.Parse(((float)value).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) == amount;
+            var comesBack = decimal.Parse(((float)value).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) == amount || (decimal)(float)amount == amount;
             foreach (var (condition, at) in conditions.Select((condition, at) => (condition, at)))
             {
                 DbContext Declared(Expression<Func<Scale, bool>> where) => Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder =>
@@ -299,7 +299,7 @@ public sealed class FloatLiteralTests
                     modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: where, name: "ix_scale")]);
                 });
 
-                var isRefused = at is 2 or 3 && !isFloat || at is 4 or 5 or 10 or 11 && !hasDigits;
+                var isRefused = at is 2 or 3 && !isFloat || at is 4 or 5 or 10 or 11 && !comesBack;
                 if (isRefused)
                 {
                     StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => _ = Declared(condition).Model, $"{condition} for {value}").Message, "with a value that does not come back from its column, a 'real'");
@@ -381,6 +381,42 @@ public sealed class FloatLiteralTests
             modelBuilder.Entity<Scale>().DeclarePostgres(pg => [pg.Unique(x => x.Tens, where: condition, name: "ux_scale")]);
         });
         Assert.AreEqual(0.1000000000000000055511151231m, read.Amount);
+    }
+
+    public sealed class Filed
+    {
+        public int Id { get; set; }
+        public Page Doc { get; set; } = new();
+    }
+
+    public sealed class Page
+    {
+        public int Rank { get; set; }
+    }
+
+    /// <summary>A record of the page: of a member of a JSON document a value its converter cuts is taken (#726), and finds the row that holds what is left of it, as EF Core's query does.</summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DoNotParallelize]
+    public void A_value_a_members_converter_cuts_finds_the_row_with_what_is_left_as_EF_Cores_query_does()
+    {
+        Expression<Func<Filed, bool>> condition = x => x.Doc.Rank == 70000;
+        using var database = new LiveDatabase();
+        using var context = Leaving.Context(options => options.UseNpgsql(database.ConnectionString, o => o.UseSchemaKit()), modelBuilder => modelBuilder.Entity<Filed>(filed =>
+        {
+            filed.ToTable("filed").ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Rank).HasConversion<short>(); });
+            filed.DeclarePostgres(pg => [pg.Unique(x => x.Doc.Rank, where: condition, name: "ux_filed")]);
+        }));
+        context.Database.EnsureCreated();
+        context.AddRange(new Filed { Doc = new Page { Rank = 4464 } }, new Filed { Doc = new Page { Rank = 5 } }, new Filed { Doc = new Page { Rank = 5 } });
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var rank = 70000;
+        Assert.AreEqual((1, 1), (context.Set<Filed>().Count(condition), context.Set<Filed>().Count(x => x.Doc.Rank == rank)));
+        Assert.AreEqual(0, context.Set<Filed>().AsNoTracking().ToList().Count(condition.Compile()));
+        context.Add(new Filed { Doc = new Page { Rank = 4464 } });
+        Assert.AreEqual("ux_filed", ((PostgresException)Assert.ThrowsExactly<DbUpdateException>(() => context.SaveChanges()).InnerException!).ConstraintName);
     }
 
     private static Scale FindsItsRowAndCSharpDoesNot(Expression<Func<Scale, bool>> condition, Scale first, Scale second, Action<ModelBuilder> model)

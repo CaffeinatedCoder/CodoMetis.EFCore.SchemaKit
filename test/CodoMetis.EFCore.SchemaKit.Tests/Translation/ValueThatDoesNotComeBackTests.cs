@@ -45,7 +45,9 @@ public sealed class ValueThatDoesNotComeBackTests
         TypeCode.UInt64  => [ulong.MinValue, 5ul, 4294967296ul, 9007199254740993ul, ulong.MaxValue],
         TypeCode.Single  => [0.1f, 5f, -5.5f, 16777216f, float.MaxValue, float.NaN],
         TypeCode.Double  => [0.1, 5d, -5.5, 16777217d, double.MaxValue, double.NaN],
-        _                => [0.1m, 5m, 5.00m, 2.5m, 19.99m, 1.234567m, 0.1234567890123456789m, decimal.MaxValue],
+        // Behind the amounts: what .NET 11 reads back for 0.1 and 19.99, a number with an exponent to a double, and two powers of two that have fewer digits there.
+        _                => [0.1m, 5m, 5.00m, 2.5m, 19.99m, 1.234567m, 0.1234567890123456789m, decimal.MaxValue,
+                             0.1000000000000000055511151231m, 19.989999999999998436805981328m, 0.00005m, 9223372036854775808m, 2147483648m],
     };
 
     private const string Lost = "with a value that does not come back from its column";
@@ -85,13 +87,14 @@ public sealed class ValueThatDoesNotComeBackTests
 
     /// <summary>
     /// The judge is arithmetic over whole numbers, and neither the converter nor a cast of the runtime's. An integer keeps its low bits on the way there and on the way back, so 65535 of
-    /// a <c>ushort</c> comes back from an <c>sbyte</c>. A number too large for an integer type is its largest one. A decimal in a column of floats is asked by its digits.
+    /// a <c>ushort</c> comes back from an <c>sbyte</c>. A number too large for an integer type is its largest one. A decimal comes back from a column of floats by its digits, or as the
+    /// decimal nearest to the float, which is what .NET 11 makes of it.
     /// </summary>
     private static bool ComesBack(object value, Type to)
     {
         var from = value.GetType();
-        if (value is decimal exact && to == typeof(double)) return HasTheDigits(double.Parse(Text(exact), CultureInfo.InvariantCulture), exact);
-        if (value is decimal digits && to == typeof(float)) return HasTheDigits(float.Parse(Text(digits), CultureInfo.InvariantCulture), digits);
+        if (value is decimal exact && to == typeof(double) && double.Parse(Text(exact), CultureInfo.InvariantCulture) is var wide) return HasTheDigits(wide, exact) || IsNearest(exact, wide);
+        if (value is decimal digits && to == typeof(float) && float.Parse(Text(digits), CultureInfo.InvariantCulture) is var narrow) return HasTheDigits(narrow, digits) || IsNearest(digits, narrow);
         if (from == typeof(float) && to == typeof(double)) return true;
         if (value is double or float)
         {
@@ -125,6 +128,22 @@ public sealed class ValueThatDoesNotComeBackTests
         static BigInteger Largest((int Bits, bool IsSigned) type) => BigInteger.Pow(2, type.IsSigned ? type.Bits - 1 : type.Bits) - 1;
         static BigInteger Smallest((int Bits, bool IsSigned) type) => type.IsSigned ? -BigInteger.Pow(2, type.Bits - 1) : 0;
         static bool HasTheDigits(IFormattable number, decimal exact) => decimal.TryParse(number.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var read) && read == exact;
+        // The float is a whole number of halves of halves, so times ten to the 28th it is rounded once, and by fewer digits where a decimal has no room for as many.
+        static bool IsNearest(decimal exact, double number)
+        {
+            var bits = BitConverter.DoubleToInt64Bits(Math.Abs(number));
+            var (mantissa, exponent) = ((BigInteger)((bits & 0xFFFFFFFFFFFFF) | 0x10000000000000), (int)(bits >> 52) - 1075);
+            for (var scale = 28; scale >= 0; scale--)
+            {
+                var (above, below) = (mantissa * BigInteger.Pow(10, scale) * BigInteger.Pow(2, Math.Max(exponent, 0)), BigInteger.Pow(2, Math.Max(-exponent, 0)));
+                var rounded = (2 * above + below) / (2 * below);
+                if (rounded >= BigInteger.Pow(2, 96)) continue;
+                return new decimal((int)(uint)(rounded & uint.MaxValue), (int)(uint)((rounded >> 32) & uint.MaxValue), (int)(uint)(rounded >> 64), number < 0, (byte)scale) == exact;
+            }
+
+            return false;
+        }
+
         static string Text(decimal number) => number.ToString(CultureInfo.InvariantCulture);
         static (int Bits, bool IsSigned) IntegerOf(Type type) => Type.GetTypeCode(type) switch
         {
@@ -284,6 +303,7 @@ public sealed class ValueThatDoesNotComeBackTests
         Assert.IsNull(Refused<decimal>(provider, p => p.HasConversion(v => (long)v, v => v), x => x.P == 5.5m));
         Assert.IsNull(Refused<int>(provider, p => p.HasConversion<string>(), x => x.P == 70000));
         Assert.IsNull(Refused<char>(provider, p => p.HasConversion<byte>(), x => x.P == '\u0142'));
+        Assert.IsNull(Refused<string>(provider, p => p.HasConversion<int>(), x => x.P == "007"));
     }
 
     private static int Thrown() => throw new InvalidOperationException();
@@ -317,6 +337,29 @@ public sealed class ValueThatDoesNotComeBackTests
         var (five, zero) = (new Share(5), new Share(65536));
         Assert.IsNull(Refused<Share>(provider, p => p.HasConversion(v => v.Percent, v => new Share(v)).HasColumnType("smallint"), x => x.P == five));
         StringAssert.Contains(Refused<Share>(provider, p => p.HasConversion(v => v.Percent, v => new Share(v)).HasColumnType("smallint"), x => x.P == zero), "makes an Int16 of 65536, and reading that back fails: A share is above 0. Store the property");
+    }
+
+    public sealed class Doc
+    {
+        public int Rank { get; set; }
+    }
+
+    public sealed class Filed
+    {
+        public int Id { get; set; }
+        public Doc Doc { get; set; } = new();
+    }
+
+    /// <summary>A record: a member of a JSON document has no column, and no rule about a value beside a column asks it (#726). The rows are in <c>FloatLiteralTests</c> of the PostgreSQL package.</summary>
+    [TestMethod]
+    public void A_member_of_a_document_is_not_asked()
+    {
+        using var context = Leaving.Context(options => options.UseNpgsql("Host=nowhere", o => o.UseSchemaKit()), modelBuilder => modelBuilder.Entity<Filed>(filed =>
+        {
+            filed.ComplexProperty(x => x.Doc, doc => { doc.ToJson(); doc.Property(x => x.Rank).HasConversion<short>(); });
+            filed.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Doc.Rank == 70000, name: "ix")]);
+        }));
+        Assert.AreEqual("{Doc.Rank} = 4464", Leaving.Own(context).Model.FindEntityType(typeof(Filed))!.FindDeclaration<PgIndex>("ix")!.Where!.Template.ToString());
     }
 
     // ── An enum ──
@@ -398,6 +441,8 @@ public sealed class ValueThatDoesNotComeBackTests
     public void Each_element_of_an_array_is_asked_as_a_value_is()
     {
         Assert.IsNull(RefusedList<int>(list => list.ElementType().HasConversion<short>(), [5, -5]));
+        Assert.IsNull(RefusedList<int?>(list => list.ElementType().HasConversion<short>(), [null, 5]));
+        StringAssert.Contains(RefusedList<int?>(list => list.ElementType().HasConversion<short>(), [null, 70000]), "Int16 of 70000");
         StringAssert.Contains(RefusedList<int>(list => list.ElementType().HasConversion<short>(), [5, 70000]), "a 'smallint[]'. Its converter makes an Int16 of 70000, and a row saved with it is read back with 4464.");
         Assert.IsNull(RefusedList<decimal>(list => list.ElementType().HasConversion<double>(), [0.1m, 19.99m]));
         StringAssert.Contains(RefusedList<decimal>(list => list.ElementType().HasConversion<double>(), [0.1234567890123456789m]), Lost);

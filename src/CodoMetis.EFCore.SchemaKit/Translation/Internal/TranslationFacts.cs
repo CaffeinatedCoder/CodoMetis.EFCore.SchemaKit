@@ -565,9 +565,9 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
             try
             {
                 var written = stored();
-                return own is decimal exact && written is double or float ? IsWrittenAs(exact, written) ? null : new Cut(own, Bare(to), back(written), null)
-                     : back(written) is var read && own.Equals(read)     ? null
-                     :                                                     new Cut(own, Bare(to), read, null);
+                return own is decimal exact && written is double or float && IsWrittenAs(exact, written) ? null
+                     : back(written) is var read && own.Equals(read)                                    ? null
+                     :                                                                                    new Cut(own, Bare(to), read, null);
             }
             catch (Exception thrown)
             {
@@ -575,8 +575,9 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
             }
         }
 
-        // A decimal in a column of floats comes back by its digits, 0.1 for 0.1m. By the conversion back it is the runtime's to say: .NET 11 makes
-        // 0.1000000000000000055511151231 of that double and .NET 10 made 0.1, and 96 of 100 amounts of money would be refused, the pair in all but name (#766).
+        // A decimal in a column of floats comes back by its digits too, 0.1 for 0.1m. By the conversion back alone .NET 11 makes 0.1000000000000000055511151231 of
+        // that double, where .NET 10 made 0.1, and 96 of 100 amounts of money would be refused, the pair in all but name (#766). What the conversion does give
+        // back, that number itself, is found by its row as any other.
         static bool IsWrittenAs(decimal exact, object written)
             => decimal.TryParse(((IFormattable)written).ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out var digits) && digits == exact;
 
