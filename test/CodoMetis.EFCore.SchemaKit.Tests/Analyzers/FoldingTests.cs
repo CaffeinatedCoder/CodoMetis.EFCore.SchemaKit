@@ -177,6 +177,25 @@ public sealed class FoldingTests
         Assert.AreEqual(length, said?.Value is string text ? text.Length : (int?)said?.Value);
     }
 
+    /// <summary>
+    /// With overflow checks C# throws for each of the first four, and Roslyn's operation says of no conversion to or from an
+    /// enum or a <c>Nullable&lt;T&gt;</c> that it is checked: such a one is folded as an unchecked one. A record: no verdict is
+    /// wrong for it, since the factory throws, and the exception named in <see cref="Folding" /> goes when this fails.
+    /// </summary>
+    [TestMethod]
+    [DataRow("(byte)(int?)Sql.Unchecked(300)", (byte)44)]
+    [DataRow("checked((byte)(int?)300)", (byte)44)]
+    [DataRow("(Size)Sql.Unchecked(70000)", (byte)112)]
+    [DataRow("(sbyte)(Size)Sql.Unchecked(200)", (sbyte)-56)]
+    [DataRow("(byte)Sql.Unchecked(300)", null)]
+    [DataRow("(int?)Sql.Unchecked(int.MaxValue) + 1", null)]
+    public void A_checked_conversion_of_an_enum_or_a_nullable_is_folded_as_an_unchecked_one(string form, object? value)
+    {
+        var verdict = Ask([form], overflowChecks: true).Single();
+        Assert.IsTrue(verdict.Threw);
+        Assert.AreEqual(value, verdict.Said?.Value);
+    }
+
     /// <summary>Whether an object is one of a type parameter's types, only the call says.</summary>
     [TestMethod]
     public void An_as_to_a_type_parameter_is_not_decided()

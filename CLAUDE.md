@@ -2556,7 +2556,10 @@ refusal stays, for a compiler that runs no analyzer.
   one object or not; an `as` to a type with a type parameter in it; the text of a number, the culture's; and what
   is computed with a decimal made of a `double`, whose last digits are the runtime's (#625): 65.00000000000001 is
   65 on .NET 10 and none on .NET 11. Of such a decimal it is said that it is no whole number, where it is none on
-  both, and it is a constant like any other where it has no more digits than both keep, 65.5.
+  both, and it is a constant like any other where it has no more digits than both keep, 65.5. One thing C# throws
+  for is folded all the same: Roslyn says of no conversion to or from an enum or a `Nullable<T>` that it is checked,
+  so `checked((byte)(int?)Sql.Unchecked(300))` is 44 here. The factory throws too, so no verdict is wrong for it
+  (`A_checked_conversion_of_an_enum_or_a_nullable_is_folded_as_an_unchecked_one`, a record).
 - **`FoldingTests` holds the value and the type of each folded form to what C# makes of it,** every constant
   under everything written around one and beside every other, and at random three deep; what is not decided there
   has a reason in `IsLeftOpen`. A verdict mostly reads a type, so an operator folded as another passed the grids
@@ -2564,9 +2567,11 @@ refusal stays, for a compiler that runs no analyzer.
   `A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it` puts the marker around each
   part of a form in turn and around all of them (`AtEveryDepth`), with slots whose verdict a bool decides; there a
   constant or a form is one line in `Constants`, `Around`, `AroundAlone` or `AroundInFull`.
-- **The left side of a `+` is walked in a loop** (`Folding.Fold`). Descended, a text of a thousand parts with a
-  variable in it ended the compiler with its stack, which is no `AD0001`
-  (`A_long_text_is_walked_and_not_descended`, on a stack of 1 MB).
+- **The left side of a `+` is walked in a loop** (`Folding.Fold`). Descended, a text of three thousand parts with the
+  marker in it ended the compiler with its stack, which is no `AD0001`
+  (`A_long_text_is_walked_and_not_descended`, on a stack of 1 MB). That is `Folding` alone: `Operations.Reads`
+  descends, once for each operand, and a text of some three thousand ends a compiler there, as it did before
+  (#789).
 - **A key that is a value alone is asked the literal rule as a value beside a property is** (#752, `Check.Literal`):
   `x => Guid.Empty` is `SK2010`, `x => 1` is taken, and under the role `Path` either is `SK2012` alone.
   The slot `V` of `AnalyzerGridTests.KeySlots` has every form of a value there.

@@ -26,6 +26,11 @@ namespace CodoMetis.EFCore.SchemaKit.Analyzers;
 /// <c>double</c> or a <c>float</c>, and one made of a decimal, whose last digits are each runtime's own (#625).
 /// Of such a decimal only that it is no whole number is said, where it is none on any runtime.
 /// </para>
+/// <para>
+/// One overflow that is checked is not seen: of a conversion to or from an enum or a <c>Nullable&lt;T&gt;</c> the
+/// operation does not say that it is checked, so <c>checked((byte)(int?)300)</c> is folded to 44, where C# throws. No
+/// verdict is wrong for it, since the factory throws too.
+/// </para>
 /// </remarks>
 internal static class Folding
 {

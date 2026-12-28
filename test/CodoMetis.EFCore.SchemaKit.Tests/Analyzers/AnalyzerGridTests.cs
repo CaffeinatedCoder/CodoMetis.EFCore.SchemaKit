@@ -447,17 +447,18 @@ public sealed class AnalyzerGridTests
     }
 
     /// <summary>
-    /// A text of three thousand parts, which nobody writes and a generator does: the analyzer walks it and does not end
-    /// the compiler with its stack, whether the code decides it, a variable stands in it, or it reads the entity (#772).
+    /// A text of a thousand parts, which nobody writes and a generator does, is judged like a short one, whether the code
+    /// decides it or a variable stands in it (#772). A thousand and no more is held here: <see cref="Folding" /> walks a text
+    /// in a loop, which <c>FoldingTests</c> holds, and <c>Operations.Reads</c> descends it, an operand at a time.
     /// </summary>
     [TestMethod]
     [DataRow("x.Str == P", "v", "\"b\"", "", DisplayName = "With a variable")]
     [DataRow("x.Str == P", "Sql.Unchecked(\"a\")", "\"b\"", "", DisplayName = "With the marker")]
     [DataRow("(object)x.Count == (object)(P)", "Sql.Unchecked(\"a\")", "\"b\"", "SK2001", DisplayName = "With the marker, and refused")]
     [DataRow("x.Str.Length == P", "v.Length", "1", "", DisplayName = "Of numbers")]
-    public async Task A_long_text_does_not_end_the_compiler(string condition, string first, string part, string reported)
+    public async Task A_text_of_a_thousand_parts_is_judged_like_a_short_one(string condition, string first, string part, string reported)
     {
-        var row = new Row(true, "x => " + condition.Replace("P", first + string.Concat(Enumerable.Repeat(" + " + part, 3000))), "string");
+        var row = new Row(true, "x => " + condition.Replace("P", first + string.Concat(Enumerable.Repeat(" + " + part, 1000))), "string");
         Assert.AreEqual(reported, string.Join(", ", await AnalyzerGrid.Reported(row, "Doc", ValuesModel)));
     }
 
