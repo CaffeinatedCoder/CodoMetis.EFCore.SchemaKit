@@ -1941,9 +1941,8 @@ what is still missing: `[SchemaFunction]`).
   the cast, which keeps them apart, and stay. Asked by the C# type of the first alone it was wrong both ways: `x.Doc + x.Number + x.Tags` is what
   the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and for one of four only with a `string` or a
   `jsonb` in third place and the array in fourth: there a key is what the query has, or the server took it without the three rules' casts too, or rejects it,
-  and what it rejects though the query has it is on a list, 86 chains that were rejected before the rule too: a number behind an array behind a text (`x.Code + x.Tags + x.Total`),
-  what the lambda casts to `object` by hand beside a `jsonb` or a literal (#757), and a member stated `json` beside a number (#747). 42P17 alone
-  is excused without a name, the text of an array. Two more records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), and
+  and what it rejects though the query has it is on a list, 28 chains that were rejected before the rule too: a number behind an array behind a text (`x.Code + x.Tags + x.Total`).
+  42P17 alone is excused without a name, the text of an array. Two more records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), and
   some 390 chains the server takes without the casts of the three rules are not what a query has (#746).
   **It does not close the chain.** The clause asks the types of the first two operands, and the query joins those two only when the string behind them stands
   ahead of the array and is no literal: some 270 chains of four operands, `x.Data + (x.I + (x.Tags + x.T))`, are still an array by a cast alone that no query
@@ -1954,6 +1953,23 @@ what is still missing: `[SchemaFunction]`).
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first
   member's type is told, so one over two spellings of JSON is refused, where one over two columns is told none.
+  **What EF Core's query casts to a text has the cast in a key where the server makes something else without it** (#747 and #757, `CastWhatTheQueryCasts`): what the lambda converts to `object` itself,
+  `(object)x.Doc` and `(object)"1"`, a value in an `object` too, wherever it stands in the chain, and what C# boxes beside a string the older rules are not told of, a member read as JSON and one stored as a
+  `vector`. Beside a text the server makes the same of it, and nothing moves (`Where_the_server_makes_the_same_of_it_there_is_no_cast`); an `ltree` it joins with a dot beside a
+  text too, so that one always has it. Which operands the query casts is the kernel's to say, `SpelledOperand.IsCastInTheQuery`, since only the lambda's groups show it:
+  what is boxed or converted by hand has no type mapping and takes that of what it is joined to, a text beside a string and that one's type beside a class the lambda does
+  not convert, `"Total"::bytea`, or no cast where the two are stored alike, `x.Sheet + x.Doc + (object)x.Doc`; a type of a stated length, a `varchar(20)` or a `bit(4)`, gives way to
+  the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
+  `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
+  `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows and which stands in `Sql.Unchecked` alone (#715), and what stands beside one; by itself a domain over an `ltree` that the lambda converts is written as it was (#769, `A_key_that_moves_has_every_cast_of_the_query`). A `jsonb` column
+  is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree`, a type nobody knows or an array.
+  In front of an array the rule of #727 decides, and an array converted by hand leaves the key as it was, both #756's. `CastInTheQueryKeyGridLiveTests` holds it for
+  every operand beside every other, two and three in a row: a key moved only where the server rejected it or its index served no query, by the planner's word, and holds what the query has, or C#'s text where that is what #706 keeps.
+  One that did not move, is taken and holds another value than a query that runs has its reason there by name, and a key that moved has none: a cast of one operand alone made a silently wrong index of a
+  loud rejection, `x.Doc + (object)"1" + x.Total` as `[1, 1]5` for `1` and for `[1]`. For the same reason a key that converts two joined as one, `(object)(x.Doc + x.Doc) + "1"`, is told of no cast at all
+  (`HoldsTwoCastAsOne`, #781): the query casts the two as one, where the spelling has them in one row, and beside a text the key holds C#'s value today and the query's is another.
+  **A `null` written into the lambda is the one it captured,** a constant (`A_null_written_into_the_lambda_is_the_one_it_captured`, a record): the query casts what stands beside the second alone, so
+  `(object)x.Path + null` served its query until this and holds the same texts now. Accepted by the maintainer on 2026-12-28, with nothing built to tell the two apart. No other key that served a query moved.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one
   group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
@@ -2811,7 +2827,7 @@ what is still missing: a member of a collection's element, an owned type mapped 
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
   `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, one of a
   string that is no text to the server, #673, one lambda of each shape EF Core shortens or casts,
-  #548, a negative interval, #665, and a key over what is no string beside a literal, #705), from the configured model and from its
+  #548, a negative interval, #665, a key over what is no string beside a literal, #705, and one with a cast of the query, #747 and #757), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.

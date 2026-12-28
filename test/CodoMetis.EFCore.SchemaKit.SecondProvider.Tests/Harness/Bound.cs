@@ -47,12 +47,14 @@ internal static class Bound
         => KeyOn<TEntity, TEntity, TValue>(key);
 
     /// <summary>The key, written over <typeparamref name="TLambda" />, as it is declared on the entity type <typeparamref name="TEntity" />.</summary>
-    public static KeyTarget KeyOn<TEntity, TLambda, TValue>(Expression<Func<TLambda, TValue>> key)
+    /// <param name="key">The key.</param>
+    /// <param name="spelling">The spelling, when it is not this project's of SQLite.</param>
+    public static KeyTarget KeyOn<TEntity, TLambda, TValue>(Expression<Func<TLambda, TValue>> key, SqlSpelling? spelling = null)
         where TEntity : class
     {
         using var context = new OneEntity<TEntity>(
             options => options.UseSqlite(Contexts.OfflineSqlite, o => o.UseSchemaKitProbe()),
-            entity => entity.Metadata.Declare([new ProbeSqliteIndex(KeyTarget.Of(key, ProbeSqliteSpelling.Instance)) { Name = "IX_bound" }]));
+            entity => entity.Metadata.Declare([new ProbeSqliteIndex(KeyTarget.Of(key, spelling ?? ProbeSqliteSpelling.Instance)) { Name = "IX_bound" }]));
 
         return context.Entity.GetDeclarations<ProbeSqliteIndex>().Single().Key;
     }
