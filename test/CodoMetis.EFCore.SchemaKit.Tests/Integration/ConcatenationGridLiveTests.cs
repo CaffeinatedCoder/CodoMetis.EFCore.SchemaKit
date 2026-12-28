@@ -139,7 +139,7 @@ public sealed class ConcatenationGridLiveTests
         public override string Literal(object value) => PgSchema.Spelling.Literal(value);
         public override string ConcatenationOperand(SpelledOperand operand) => PgSchema.Spelling.ConcatenationOperand(operand);
         public override string Concatenation(string left, string right) => PgSchema.Spelling.Concatenation(left, right);
-        public override string Concatenation(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Concatenation([.. operands.Select(operand => operand with { StoreType = null })]);
+        public override string Concatenation(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Concatenation([.. operands.Select(operand => operand with { StoreType = null, IsCastInTheQuery = false })]);
         public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Coalesce(operands);
         public override string Condition(string value, bool negated) => PgSchema.Spelling.Condition(value, negated);
         public override string UnlessTrue(string comparison) => PgSchema.Spelling.UnlessTrue(comparison);
@@ -158,6 +158,8 @@ public sealed class ConcatenationGridLiveTests
 
         var operands = Operands();
         var before   = new WithoutTheStoreType();
+        // What a key has for EF Core's query is CastInTheQueryKeyGridLiveTests' to hold (#757).
+        var after    = new JoinedKeys.WithoutTheCastOfTheQuery();
         List<(string Lambda, string Before, string Now, string[] InCSharp)> moved = [];
         var asked = 0;
 
@@ -167,7 +169,7 @@ public sealed class ConcatenationGridLiveTests
         {
             var key = Expression.Lambda<Func<Sheet, string>>(joined, X);
             asked++;
-            var (former, now) = (Written(key, before), Written(key, PgSchema.Spelling));
+            var (former, now) = (Written(key, before), Written(key, after));
             if (former == now) continue;
 
             var compiled = key.Compile(preferInterpretation: true);

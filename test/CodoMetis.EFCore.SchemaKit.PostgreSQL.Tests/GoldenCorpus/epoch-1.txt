@@ -188,10 +188,17 @@ CREATE INDEX "IX_satchels_Askedtexta" ON satchels ((("Asked"::text || 'a')));
 CREATE INDEX "IX_satchels_Bitstext1" ON satchels ((("Bits"::text || '1')));
 CREATE INDEX "IX_satchels_Bodytext1" ON satchels ((("Body"::text || '1')));
 CREATE INDEX "IX_satchels_BodytextDoc" ON satchels ((("Body"::text || "Doc")));
+CREATE INDEX "IX_satchels_CodeDoc" ON satchels ((("Code" || "Doc")));
 CREATE INDEX "IX_satchels_CodePapersJ" ON satchels ((("Code" || ("Papers" -> 'J'))));
+CREATE INDEX "IX_satchels_CodePathtext" ON satchels ((("Code" || "Path"::text)));
 CREATE INDEX "IX_satchels_DataCode" ON satchels ((("Data" || "Code")));
 CREATE INDEX "IX_satchels_Datatexta" ON satchels ((("Data"::text || 'a')));
+CREATE INDEX "IX_satchels_Doc9text" ON satchels ((("Doc" || '9'::text)));
+CREATE INDEX "IX_satchels_DocDoctext" ON satchels ((("Doc" || "Doc"::text)));
+CREATE INDEX "IX_satchels_DocSheettext" ON satchels ((("Doc" || "Sheet"::text)));
+CREATE INDEX "IX_satchels_Doctext1" ON satchels ((("Doc"::text || '1')));
 CREATE INDEX "IX_satchels_Pairstexta" ON satchels ((("Pairs"::text || 'a')));
 CREATE INDEX "IX_satchels_TagsCode" ON satchels ((("Tags" || "Code")));
+CREATE INDEX "IX_satchels_TotaltextPapersJ" ON satchels ((("Total"::text || ("Papers" -> 'J'))));
 CREATE INDEX "IX_satchels_Wordstexta" ON satchels ((("Words"::text || 'a')));
 
