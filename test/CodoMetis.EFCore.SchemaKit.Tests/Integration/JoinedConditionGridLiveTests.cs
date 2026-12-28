@@ -129,8 +129,10 @@ public sealed class JoinedConditionGridLiveTests
         var facts    = new ModelFacts(entity, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         var resolver = context.GetService<SchemaResolverFactory>().Create(entity, new TestGuard.Trigger("Id"));
 
+        // As a condition is written, which has none of the casts a key has for EF Core's query (#757). A condition that is refused has no text of its own.
+        var asACondition = new JoinedKeys.WithoutTheCastOfTheQuery();
         string Written(Expression joined) => resolver.Template(RawSql.Template(
-            UnboundLambda.Of(Expression.Lambda<Func<Folio, string>>(joined, X).InMarker(), PgSchema.Spelling, isPredicate: false).Translate(facts))).ToString();
+            UnboundLambda.Of(Expression.Lambda<Func<Folio, string>>(joined, X).InMarker(), asACondition, isPredicate: false).Translate(facts))).ToString();
 
         string? Refusal(Expression joined)
         {

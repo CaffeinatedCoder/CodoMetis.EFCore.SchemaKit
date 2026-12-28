@@ -12,7 +12,7 @@ internal static partial class LambdaTranslator
 {
     /// <summary>
     /// Refuses a column beside something where the pair of its store type and its C# type is none the provider's package has
-    /// measured. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
+    /// measured, and beside a value its converter makes another one. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
     /// </summary>
     /// <remarks>
     /// Asked of each operand that is a property by itself. One inside a function is that function's input and stands beside
@@ -29,6 +29,11 @@ internal static partial class LambdaTranslator
             if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type
                 && !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType)))
                 throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, root.Spelling.Provider));
+
+            // No row is read back with a value its converter makes another one, whatever has been measured (#766). A member of a JSON document has no column (#726).
+            if (node is BinaryExpression comparison && root.Facts.StoreType(path) is { } cutting && ValueComparison(comparison, root) is var (_, compared, value) && compared == path
+                && root.Facts.CutOf(path, value) is { } cut)
+                throw new NotSupportedException(SchemaKitStrings.ValueDoesNotComeBack(node, root.Facts.EntityType, path, cutting, cut));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)

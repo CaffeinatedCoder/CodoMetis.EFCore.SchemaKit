@@ -83,6 +83,23 @@ public sealed class IsMeasuredTests
         public override bool IsMeasured(SpelledOperand column) => isMeasured(column);
     }
 
+    /// <summary>
+    /// What a converter of EF Core's does to a value is no word of a spelling's: one that says nothing of its columns has a value refused that does not come back (#766), and any other taken.
+    /// </summary>
+    [TestMethod]
+    public void A_value_that_does_not_come_back_is_refused_whatever_the_spelling_says()
+    {
+        static void Cut(EntityTypeBuilder<Crate> crates)
+        {
+            Columns(crates);
+            crates.Property(x => x.Id).HasConversion<ushort>().ValueGeneratedNever();
+        }
+
+        Assert.AreEqual("{Id} = 5", Bound.Where<Crate>(x => x.Id == 5, Cut));
+        Assert.AreEqual("{Id} = 0", Bound.Where<Crate>(x => Sql.Unchecked(x.Id == 65536), Cut));
+        StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Crate>(x => x.Id == 65536, Cut)).Message, "makes a UInt16 of 65536, and a row saved with it is read back with 0.");
+    }
+
     /// <summary>A spelling of another package that never heard of it takes every column, and writes what it wrote.</summary>
     [TestMethod]
     public void A_spelling_that_says_nothing_takes_every_column()

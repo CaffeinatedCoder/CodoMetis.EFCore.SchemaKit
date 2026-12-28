@@ -38,6 +38,15 @@ true for.
 - **If your value converter converts nulls, `== null` is true for no row** and `!= null` for every row.
   A converter with `convertsNulls: true` saves something else for a null, such as an empty text. Compare
   with that, as SQL: `Sql.Raw<bool>("{Nick} = ''")`.
+- **A `decimal` you store with `HasConversion<double>()` is read back with more digits.** You save `0.1m`,
+  and EF Core on .NET 11 reads `0.1000000000000000055511151231m`. `x => x.Price == 0.1m` is true for that
+  row in the database and in your query, and false for the object you read. Round the value after you read
+  it, or leave the conversion out: a `decimal` keeps its digits in a column of its own type. On SQL Server the
+  same goes for `HasConversion<float>()`.
+- **A value that a converter of your own rounds covers the row with the rounded one.** With
+  `HasConversion(v => (float)v, v => v)` a `double` of 16777217 is saved as 16777216, and
+  `x => x.Ratio == 16777217` is true for that row, in your query as well. Compare with a value a `float`
+  holds, or write `HasConversion<float>()`: then your model fails to build for such a value and tells you.
 
 ## On PostgreSQL
 
@@ -82,9 +91,6 @@ true for.
   the row, and in C# the two are different.
 - **A `time with time zone` keeps its zone when it is compared.** `02:03:04+02` and `00:03:04+00` are one
   moment, and `==` is true for them in C#. PostgreSQL calls them two values.
-- **A value your converter rounds covers the row with the rounded one.** With `HasConversion<float>()` a
-  `double` of 16777217 is saved as 16777216, and `x => x.Ratio == 16777217` is true for that row, in your
-  query as well. Compare with a value a `float` holds, or store the property as a `double`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.
@@ -102,7 +108,8 @@ true for.
   `TimeOnly` as well: the document has seven digits of a second, and PostgreSQL compares six.
 - **A value beside such a member is cut to the member's type.** In a row guard, noon on 2 January beside a
   member with the type `date` is true for the whole day, and `1.234m` beside one with the type `money` is
-  true for `1.23`. Compare with a value the type can hold.
+  true for `1.23`. Compare with a value the type can hold. The same goes for a member with
+  `HasConversion<short>()`: `x.Doc.Rank == 70000` is true for `4464`, in your query as well.
 - **If you set `Npgsql.EnableLegacyTimestampBehavior`, a `DateTime` without a kind is written as UTC**
   beside a `timestamp with time zone`, and EF Core reads your rows in local time. Give the value its kind:
   `new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Local)`. The migration then has the offset of the
