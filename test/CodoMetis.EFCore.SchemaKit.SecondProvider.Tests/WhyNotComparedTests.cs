@@ -96,11 +96,13 @@ public sealed class WhyNotComparedTests
         Bound.Where<Span>(x => x.From > (Sql.Raw<DateTime?>("{Until}") ?? x.To), Columns, judge);
         AssertAsked("{From} datetime2 | ({Until}) nothing said", "{From} datetime2 | {To} datetime", "({Until}) nothing said | {To} datetime");
 
-        // Under an interface or ValueType a column is the column it is under object.
-        Bound.Where<Span>(x => (object)x.From == (object)x.To && (IComparable)x.From == (IComparable)x.To && (ValueType)x.From == (ValueType)x.To, Columns, judge);
-        AssertAsked("{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime", "{From} datetime2 | {To} datetime");
-        Bound.Where<Span>(x => ((IFormattable?)x.Until ?? x.Next) == (IFormattable)x.Doc.In, Columns, judge);
-        AssertAsked("{Until} datetime2 | {Next} datetime2", "{Until} datetime2 | {Doc.In} member of datetime2", "{Next} datetime2 | {Doc.In} member of datetime2");
+        // Under object a column is the column it is. An interface is refused outside Sql.Unchecked, and says nothing inside it (#763).
+        Bound.Where<Span>(x => (object)x.From == (object)x.To, Columns, judge);
+        AssertAsked("{From} datetime2 | {To} datetime");
+        Bound.Where<Span>(x => Sql.Unchecked((IComparable)x.From == (IComparable)x.To), Columns, judge);
+        AssertAsked("{From} nothing said | {To} nothing said");
+        Bound.Where<Span>(x => ((object?)x.Until ?? x.Next) == (object)x.Doc.In, Columns, judge);
+        AssertAsked("{Until} datetime2 | {Next} datetime2", "ISNULL({Until}, {Next}) datetime2 | {Doc.In} member of datetime2");
 
         // A cast that makes another value is written, and what it makes has no store type.
         Bound.Where<Span>(x => x.Id == x.Total, Columns, judge);

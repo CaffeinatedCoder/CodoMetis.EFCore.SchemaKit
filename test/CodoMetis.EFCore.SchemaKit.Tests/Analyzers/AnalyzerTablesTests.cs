@@ -25,6 +25,7 @@ public sealed class AnalyzerTablesTests
         string[] rules =
         [
             "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error",
+            "SK2001 SchemaKit.Declaration Error", "SK2001 SchemaKit.Declaration Error",
             "SK2002 SchemaKit.Declaration Error",
             "SK2003 SchemaKit.Declaration Error",
             "SK2004 SchemaKit.Declaration Error",

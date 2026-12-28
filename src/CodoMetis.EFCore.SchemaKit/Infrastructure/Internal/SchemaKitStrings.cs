@@ -641,9 +641,19 @@ internal static class SchemaKitStrings
         => $"The expression '{node}' converts {TypeName(from)} to {TypeName(to)}. A declaration has no spelling for a conversion: " +
            "it would be left out, and the database would read the value as it is stored, so (int)x.Amount == 2 would hold " +
            "for 2 alone where the lambda holds for 2.5 too. Left out are only the conversions that keep every value on every " +
-           "database: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. Compare " +
+           "database: to and from Nullable<T>, to object, and from an integer type to a wider one. Compare " +
            "the property with a value of its own type (x.Amount == 2m, x.Ratio > 0.5f); where the conversion is what is " +
            $"meant: {WriteItAsSql}";
+
+    public static string CastToAnInterface(System.Linq.Expressions.Expression node, Type from, Type to)
+        => $"The expression '{node}' converts {Article(TypeName(from))} {TypeName(from)} to {TypeName(to)}. Two values under such a cast are two references to C#, and the database compares what the columns hold. " +
+           $"Take the cast off. {OrUncheckedAroundTheCast}";
+
+    public static string CastToObjectInAConcatenation(System.Linq.Expressions.Expression node)
+        => $"The expression '{node}' converts what a + joins to object. C# makes the same text with the cast and without it, and a database that joins the column as something else than a text does not. " +
+           $"Take the cast off. {OrUncheckedAroundTheCast}";
+
+    private const string OrUncheckedAroundTheCast = "Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then taken with the meaning EF Core's query gives it on the database, where EF Core has one.";
 
     public static string WidenedByCoalesce(System.Linq.Expressions.Expression node, Type from, Type to)
         => $"C# makes a {TypeName(to)} of the left side of '{node}', which is a {TypeName(from)}, and the database compares it otherwise: " +

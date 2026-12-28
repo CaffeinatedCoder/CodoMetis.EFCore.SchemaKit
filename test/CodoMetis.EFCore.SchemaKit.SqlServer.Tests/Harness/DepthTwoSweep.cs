@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -56,8 +57,8 @@ internal static partial class DepthTwoSweep
             {
                 var name = $"r{i}";
                 taken.Add((i, cases[i].Kind == ParityKind.Filter
-                    ? new SpelledSql(name) { Where = Predicate.Of((Expression<Func<ParityRow, bool>>)lambda, SqlServerSchema.Spelling) }
-                    : new SpelledSql(name) { Value = KeyTarget.Of(lambda, SqlServerSchema.Spelling) }));
+                    ? new SpelledSql(name) { Where = Predicate.Of((Expression<Func<ParityRow, bool>>)lambda.InMarker(), SqlServerSchema.Spelling) }
+                    : new SpelledSql(name) { Value = KeyTarget.Of(lambda.InMarker(), SqlServerSchema.Spelling) }));
             }
             catch (NotSupportedException e)
             {

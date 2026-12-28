@@ -113,7 +113,7 @@ public static class ChainModels
                 pg.BTree(x => x.Branch + (x.TenantId + x.Number)),
                 pg.BTree(x => x.Letter + (x.TenantId + x.Number)),
                 pg.BTree(x => x.Prefix + x.TenantId + x.Year),
-                pg.BTree(x => (object)x.Prefix + (x.TenantId + x.Number)),
+                pg.BTree(x => Sql.Unchecked((object)x.Prefix) + (x.TenantId + x.Number)),
                 pg.BTree(x => x.Number + x.TenantId + x.Year),
                 pg.BTree(x => x.Id, where: x => x.TenantId + (x.Year + x.Number) != "120A"),
 

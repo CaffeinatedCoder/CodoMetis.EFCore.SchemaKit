@@ -101,7 +101,7 @@ public sealed class SqlRawTests
         Assert.AreEqual("({Grade}) = {Grade}", P(x => (char)Sql.Raw<char>("{Grade}") == x.Grade));
         Assert.AreEqual("({Grade}) = 'A'", P(x => (char)Sql.Raw<char>("{Grade}") == 'A'));
         Assert.AreEqual("({Grade}) = 65", P(x => (object)Sql.Raw<char>("{Grade}") == (object)65m));
-        Assert.AreEqual("({Grade}) = 70000", P(x => (IComparable)Sql.Raw<char>("{Grade}") == (IComparable)70000L));
+        Assert.AreEqual("({Grade}) = 70000", P(x => Sql.Unchecked((IComparable)Sql.Raw<char>("{Grade}")) == (IComparable)70000L));
         Assert.AreEqual("({Code} || («ascii(»{Grade}«)»)) = 'a65'", P(x => x.Code + (int)(char)Sql.Raw<char>("ascii({Grade})") == "a65"));
         Assert.AreEqual("coalesce((«ascii(»{Grade}«)»), 0)", E(x => Sql.Raw<char?>("ascii({Grade})") ?? 0));
         StringAssert.Contains(Refused(() => P(x => x.Grade == x.Rank)), "compares a char with a number");

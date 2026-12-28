@@ -104,6 +104,10 @@ internal static class TypeRules
         };
     }
 
+    /// <summary><c>Conversions.IsToAnInterface</c>: an interface, <c>ValueType</c> and <c>Enum</c>, which a value is put into a box for.</summary>
+    public static bool IsAnInterface(ITypeSymbol type)
+        => type.TypeKind == TypeKind.Interface || type.SpecialType is SpecialType.System_ValueType or SpecialType.System_Enum;
+
     public static bool IsEnum(ITypeSymbol? type)
         => type is not null && Underlying(type).TypeKind == TypeKind.Enum;
 

@@ -895,6 +895,11 @@ what only shows when the code runs, such as a variable that holds null:
   the property with a value of its own type
   (`A_text_under_object_beside_a_type_that_is_no_text_is_refused_where_it_is_written`,
   [#636](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/636)).
+- **A cast to an interface, to `ValueType` or to `Enum`,** such as `(IComparable)x.Total == (IComparable)5`, and
+  `(object)` around what a `+` joins, such as `(object)x.Code + "1"`. 5.x left the cast out of the SQL. Take it off
+  your lambda, and you have the SQL you had. To keep it, put that part into `Sql.Unchecked(…)`
+  (`Without_the_cast_and_in_the_marker_it_is_one_text`,
+  [#763](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/763)).
 - **An `==` you wrote on a value object, with a value of another type,** such as `x.Email == "a@b.c"`.
   Only your code knows what that `==` calls equal. If it ignores case, the index would leave out
   `A@B.C`. EF Core has no query for it either. Compare with an object of the type, `x.Email == email`

@@ -14,7 +14,7 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor Conversion = new(
         "SK2001",
         "A declaration has no spelling for this conversion",
-        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object or an interface, and from an integer type to a wider one. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
+        "The lambda converts {0} to {1}. A declaration leaves a conversion out, so the database would read the value as it is stored; only the conversions that keep every value are left out: to and from Nullable<T>, to object, and from an integer type to a wider one. In front of a ?? an integer may also become a floating-point number that holds every value of its type, as int beside double." + Sql,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     // Two more conversions that have no spelling, each with the way out that is its own: the messages of
@@ -36,6 +36,21 @@ internal static class Descriptors
         "SK2001",
         "A declaration has no spelling for a text beside a value of another type under object",
         "The lambda puts a text beside a {0}, which C# takes under object. The database reads the text as a value of the column's type, so the declaration would be about rows that C# finds unequal. Compare the property with a value of its own type." + Sql,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    // The translator's CastCheck (#763): the messages of its CastToAnInterface and CastToObjectInAConcatenation.
+    private const string OrUnchecked = " Take the cast off. Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then taken with the meaning EF Core's query gives it on the database, where EF Core has one.";
+
+    public static readonly DiagnosticDescriptor CastToAnInterface = new(
+        "SK2001",
+        "A declaration takes no cast to an interface",
+        "The lambda converts {0} to {1}. Two values under such a cast are two references to C#, and the database compares what the columns hold." + OrUnchecked,
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor CastToObjectInAConcatenation = new(
+        "SK2001",
+        "A declaration takes no cast to object in a concatenation",
+        "The lambda converts what a + joins to object, {0}. C# makes the same text with the cast and without it, and a database that joins the column as something else than a text does not." + OrUnchecked,
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor EnumConversion = new(

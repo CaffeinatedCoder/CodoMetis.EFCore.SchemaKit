@@ -173,8 +173,8 @@ public sealed partial class KindsTests
     {
         (Expression<Func<KindRow, bool>> Lambda, string Bound)[] rows =
         [
-            (x => ((IEnumerable<char>?)x.NStr ?? x.Str) == (IEnumerable<char>)"a", "coalesce({NStr}, {Str}) = 'a'"),
-            (x => ((IComparable?)x.NStr ?? x.Str) == (IComparable)"a", "coalesce({NStr}, {Str}) = 'a'"),
+            (x => CodoMetis.EFCore.SchemaKit.Sql.Unchecked(((IEnumerable<char>?)x.NStr ?? x.Str) == (IEnumerable<char>)"a"), "coalesce({NStr}, {Str}) = 'a'"),
+            (x => CodoMetis.EFCore.SchemaKit.Sql.Unchecked(((IComparable?)x.NStr ?? x.Str) == (IComparable)"a"), "coalesce({NStr}, {Str}) = 'a'"),
             (x => ((object?)x.NStr ?? x.Bytes) == (object)"A", "coalesce({NStr}, {Bytes}) = 'A'"),
             (x => (object)CodoMetis.EFCore.SchemaKit.Sql.Raw<byte[]>("{Bytes}") == (object)"A", "({Bytes}) = 'A'"),
             (x => (object)(int)CodoMetis.EFCore.SchemaKit.Sql.Raw<char>("{Chr}") == (object)"A", "({Chr}) = 'A'"),

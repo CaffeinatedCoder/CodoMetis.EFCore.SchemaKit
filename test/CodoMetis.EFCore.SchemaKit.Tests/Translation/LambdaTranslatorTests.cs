@@ -394,7 +394,7 @@ public sealed class LambdaTranslatorTests
         Assert.AreEqual(four, E(x => (x.Code + x.Address.City) + (x.Name + "x")), "On both sides.");
         Assert.AreEqual(four, E(x => x.Code + (x.Address.City + (x.Name + "x"))));
         Assert.AreEqual("(({Code} || {Address.City}) || coalesce({Score}::text, ''))", E(x => x.Code + (x.Address.City + x.Score)), "An operand that is no string is cast as before.");
-        Assert.AreEqual(three, E(x => x.Code + (object)(x.Address.City + x.Name)), "Under a conversion to what a string already is.");
+        Assert.AreEqual(three, E(x => CodoMetis.EFCore.SchemaKit.Sql.Unchecked(x.Code + (object)(x.Address.City + x.Name))), "Under a conversion to what a string already is.");
 
         // A concatenation that is an operand of something else is one operand there.
         Assert.AreEqual("({Code} || lower(({Address.City} || coalesce({Name}, ''))))", E(x => x.Code + (x.Address.City + x.Name).ToLower()));

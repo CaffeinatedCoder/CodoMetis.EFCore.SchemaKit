@@ -291,6 +291,19 @@ public sealed class AnalyzerGridTests
         // What a base type declares as T, and a constant cast to the nullable of another number.
         .. Keys("x.Str.Replace(\"a\", x.OfKey.Key)", "x.Str.Replace(\"a\", x.OfName.Name)", "x.Str.Replace(\"a\", x.OfTag.Tag)", "x.Str.Replace(\"a\", x.OfAny.Any)", "x.Str.Replace(\"a\", x.Inner.Note)", "x.Str.Replace(\"a\", x.Inner.Name)"),
         .. Conditions("x.NGrade == (int?)70000L", "x.NGrade == (int?)65L", "x.NGrade == unchecked((int?)4294967361L)", "(int?)x.NStatus == (int?)1L"),
+
+        // A cast to an interface, ValueType or Enum wherever it stands, one the compiler writes included, and what is none (#763).
+        .. Conditions("(IComparable)x.Count == (IComparable)5", "(IComparable)x.Str != (IComparable)\"a\"", "(IComparable)x.NCount != null", "(IFormattable)(ISpanFormattable)x.Count == (IFormattable)(ISpanFormattable)5", "(object)(IComparable)x.Count == (object)5", "(IComparable)(object)x.Str == null",
+            "(ValueType)x.Count == (ValueType)5", "(Enum)x.Status == (Enum)Status.Final", "(Enum)x.NStatus == null", "((Enum)x.NStatus ?? x.Status) == null", "((IComparable)x.NCount ?? 5) == (IComparable)5", "((IComparable)x.NStr ?? x.Str) == (IComparable)\"a\"", "(x.NCount ?? (IComparable)5) == null", "(x.NStr ?? (IComparable)5) == null",
+            "(System.Collections.Generic.IEnumerable<int>)x.List == null", "(System.Collections.Generic.IEnumerable<char>)x.Str == \"a\"", "x.Str + (IComparable)x.Count == \"a\"", "x.Str + (IComparable)5 == \"a\"", "x.Flag && (IComparable)x.Count == null", "!((IComparable)x.Count == null)", "((IComparable)x.Count).CompareTo(5) == 0",
+            "(IComparable)Sql.Raw<int>(\"{Count}\") == (IComparable)5", "(IDoc)x == null", "x.Str == (IComparable)\"a\"", "(IComparable)Sql.Unchecked(x.Count) == (IComparable)5", "Sql.Unchecked((IComparable)x.Count) == (IComparable)5", "Sql.Unchecked((IComparable)x.Count == (IComparable)5) && x.Flag", "Sql.Unchecked((IComparable)x.Count == (IComparable)5) && (IComparable)x.Str != null",
+            "Sql.Unchecked<IComparable>(x.Count) == null", "Sql.Unchecked<IComparable>(x.Str) == null", "x.Str.Replace(\"a\", Sql.Unchecked(x.Str)) == \"b\" && (IComparable)x.Count == null", "(true ? x.Flag : (IComparable)x.Count == null)", "(false ? x.Flag : (IComparable)x.Count == null)", "x.Str.Replace(\"a\", x.Str + (object)x.Str) == \"b\"", "x.Str.Replace(\"a\", x.Str + (IComparable)x.Count) == \"b\"", "x.Str.Replace(\"a\", Sql.Unchecked(x.Str + (object)x.Str)) == \"b\""),
+        .. Keys("(IComparable)x.Count", "(IComparable)x.Str", "(ValueType)x.Count", "(Enum)x.Status", "(object)(IComparable)x.Count", "(IComparable)x.NCount ?? 5", "x.NCount ?? (IComparable)5", "x.NStr ?? (IComparable)5", "x.Str + (IComparable)x.Count", "(System.Collections.Generic.IReadOnlyList<int>)x.List", "Sql.Unchecked((IComparable)x.Count)", "Sql.Unchecked<ValueType>(x.Count)", "Sql.Unchecked((Enum)x.Status)", "(IComparable)5"),
+
+        // A cast to object by hand of what a + joins, a class alone, and of two joined as one; the same cast anywhere else is taken (#763).
+        .. Conditions("(object)x.Str + \"a\" == \"b\"", "x.Str + (object)x.NStr == \"b\"", "(object)(x.Str + x.NStr) + \"a\" == \"b\"", "x.Str + (object)x.Count == \"b\"", "x.Str + (object)(object)x.Count == \"b\"", "x.Str + (object)5 == \"b\"", "x.Str + (object)\"a\" == \"b\"", "x.Str + ((object)x.NStr ?? x.Str) == \"b\"", "x.Str + (object)(x.NStr ?? x.Str) == \"b\"",
+            "x.Str + (object)Sql.Raw<string>(\"{Str}\") == \"b\"", "(object)(x.Str + x.NStr) == \"b\"", "Sql.Unchecked((object)x.Str) + \"a\" == \"b\"", "Sql.Unchecked((object)x.Str + \"a\") == \"b\"", "(object)Sql.Unchecked(x.Str) + \"a\" == \"b\"", "(object)Sql.Unchecked(x.Str + x.NStr) + \"a\" == \"b\""),
+        .. Keys("(object)x.Str + \"a\"", "x.Str + (object)x.NStr", "(object)(x.Str + x.NStr) + \"b\"", "x.Str + (object)x.Count", "x.Str + x.List", "x.Str + (object)x.List", "x.Count + ((object)x.Str + \"a\")", "(x.Str + (object)x.NStr).Length", "(object)x.Str", "(object)x.NStr ?? x.Str", "Sql.Unchecked((object)x.Str) + \"a\"", "x.Str + Sql.Unchecked((object)(x.Str + x.NStr))", "(object)Sql.Unchecked(x.Str) + \"a\""),
     ];
 
     private static IEnumerable<Row> Conditions(params string[] lambdas) => lambdas.Select(lambda => new Row(true, "x => " + lambda));
@@ -500,8 +513,8 @@ public sealed class AnalyzerGridTests
         => Hold(CompiledChoices.Value, "Doc", ShapesModel, overflowChecks, atLeast: 220, refused: 20, taken: 10, AnalyzerGrid.WithoutATable);
 
     /// <summary>
-    /// <c>Sql.Unchecked</c> changes no verdict: what is refused without it is refused and reported inside it, and what is taken is
-    /// neither, under every marker and role (#715).
+    /// <c>Sql.Unchecked</c> lifts a cast to an interface and one to object in a concatenation, which stand inside it, and changes no other
+    /// verdict: what is refused without it is refused and reported inside it, under every marker and role (#715, #763).
     /// </summary>
     [TestMethod]
     [DataRow(false, DisplayName = "Shapes in the marker, without overflow checks")]
@@ -635,6 +648,14 @@ public sealed class AnalyzerGridTests
     [DataRow("PgSchema.Where<Doc>(x => (object)x.Bytes == (object)\"a\")", "SK2001")]
     [DataRow("SqlServerSchema.Where<Doc>(x => (object)x.Bytes == (object)\"a\")", "SK2001")]
     [DataRow("new PgSchema<Doc>().Key(x => (object)x.Bytes ?? \"a\")", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (IComparable)x.Id == (IComparable)5)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => (IComparable)x.Code == (IComparable)x.Id)", "SK2001")]
+    [DataRow("PgSchema.Where<Doc>(x => ((IComparable)x.Id).CompareTo(5) == 0)", "SK2005")]
+    [DataRow("SqlServerSchema.Where<Doc>(x => (IComparable)x.Id == (IComparable)5)", "SK2001")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => (IComparable)x.Id)", "SK2001")]
+    [DataRow("new SqlServerSchema<Doc>().Key(x => (object)x.Code + \"a\")", "SK2012")]
+    [DataRow("new PgSchema<Doc>().Key(x => (object)x.Code + \"a\")", "SK2001")]
+    [DataRow("new PgSchema<Doc>().Key(x => Sql.Unchecked((object)x.Code + \"a\"))", "")]
     public async Task What_is_refused_is_said_by_the_rule_that_knows_it(string declaration, string ids)
     {
         var (_, diagnostics) = await AnalyzerGrid.Consumer(

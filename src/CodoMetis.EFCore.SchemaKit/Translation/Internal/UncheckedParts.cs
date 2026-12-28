@@ -9,7 +9,7 @@ namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
 /// <remarks>
 /// The marker is taken out of the tree before anything reads it, so that what is translated, and every other
 /// refusal, is that of the lambda without it. What it was around is remembered by its nodes, and
-/// one rule asks for them (<c>LambdaTranslator.RequireMeasured</c>).
+/// two rules ask for them: <c>LambdaTranslator.RequireMeasured</c> for the members, and <c>LambdaTranslator.CastCheck</c> for the conversions.
 /// </remarks>
 internal static class UncheckedParts
 {
@@ -19,9 +19,9 @@ internal static class UncheckedParts
     public static bool Is(Expression? node)
         => node is MethodCallExpression { Method: { IsGenericMethod: true } method } && method.GetGenericMethodDefinition() == Marker;
 
-    /// <summary>The body of a lambda without the markers in it, and the members that were read inside one.</summary>
+    /// <summary>The body of a lambda without the markers in it, and the members and the conversions that stood inside one.</summary>
     /// <param name="body">The body.</param>
-    /// <param name="inside">Each member read inside a marker, by its node in what is returned.</param>
+    /// <param name="inside">Each member and each conversion inside a marker, by its node in what is returned.</param>
     public static Expression Without(Expression body, out IReadOnlySet<Expression> inside)
     {
         var visitor = new Visitor();
@@ -44,6 +44,17 @@ internal static class UncheckedParts
             var part = Visit(node.Arguments[0]);
             _depth--;
             return part;
+        }
+
+        // One around the marker, (IComparable)Sql.Unchecked(x.Total), is outside.
+        protected override Expression VisitUnary(UnaryExpression node)
+        {
+            var without = base.VisitUnary(node);
+            if (_depth == 0 || Conversions.Converted(without) is not { } operand) return without;
+
+            var conversion = Expression.MakeUnary(without.NodeType, operand, without.Type, ((UnaryExpression)without).Method);
+            Inside.Add(conversion);
+            return conversion;
         }
 
         // A node of its own for each: a tree built by hand may hold one node inside the marker and beside it. A member read of what

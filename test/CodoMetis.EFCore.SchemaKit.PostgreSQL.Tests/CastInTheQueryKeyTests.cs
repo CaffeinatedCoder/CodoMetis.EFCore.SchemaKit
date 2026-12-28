@@ -17,7 +17,10 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 [TestClass]
 public sealed class CastInTheQueryKeyTests
 {
-    private static string Key(Expression<Func<Satchel, string>> key)
+    /// <summary>The key inside <c>Sql.Unchecked</c>, outside which a cast to <c>object</c> by hand is refused (#763).</summary>
+    private static string Key(Expression<Func<Satchel, string>> key) => Unmarked(key.InMarker());
+
+    private static string Unmarked(Expression<Func<Satchel, string>> key)
     {
         using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix")]);
         return context.Key("ix")[2..^2];
@@ -260,16 +263,27 @@ public sealed class CastInTheQueryKeyTests
         Assert.AreEqual("({Code} || {Mood})", ((KeyTarget.Template)((PgIndex.BTree)context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Letter))!.FindDeclaration<PgIndex>("ix")!).Keys[0].Target).Sql.ToString());
     }
 
-    /// <summary><c>Sql.Unchecked</c> is taken out of a lambda ahead of every rule, so a key has the casts it has without it, wherever it stands (#715).</summary>
+    /// <summary>
+    /// <c>Sql.Unchecked</c> is taken out of a lambda ahead of every rule that writes something, so a key has the casts of the query wherever the marker
+    /// stands (#715). What it is around is what may be converted to <c>object</c> by hand (#763).
+    /// </summary>
     [TestMethod]
-    public void Inside_the_marker_a_key_has_the_casts_it_has_without_it()
-        => Hold(
-            (x => Sql.Unchecked(x.Doc + (object)x.Doc), "\"Doc\" || \"Doc\"::text"),
-            (x => Sql.Unchecked(x.Doc) + (object)Sql.Unchecked(x.Doc), "\"Doc\" || \"Doc\"::text"),
-            (x => x.Doc + Sql.Unchecked((object)x.Doc), "\"Doc\" || \"Doc\"::text"),
-            (x => Sql.Unchecked(x.Total) + x.Papers.J, $"\"Total\"::text || {J}"),
-            (x => x.Doc + x.Sheet, "\"Doc\" || \"Sheet\""),
-            (x => Sql.Unchecked(x.Doc) + Sql.Unchecked(x.Sheet), "\"Doc\" || \"Sheet\""));
+    public void A_key_has_the_casts_it_has_wherever_the_marker_stands()
+    {
+        foreach (var (key, written) in new (Expression<Func<Satchel, string>>, string)[]
+                 {
+                     (x => Sql.Unchecked(x.Doc + (object)x.Doc), "\"Doc\" || \"Doc\"::text"),
+                     (x => x.Doc + Sql.Unchecked((object)x.Doc), "\"Doc\" || \"Doc\"::text"),
+                     (x => Sql.Unchecked(x.Total) + x.Papers.J, $"\"Total\"::text || {J}"),
+                     (x => x.Total + x.Papers.J, $"\"Total\"::text || {J}"),
+                     (x => x.Doc + x.Sheet, "\"Doc\" || \"Sheet\""),
+                     (x => Sql.Unchecked(x.Doc) + Sql.Unchecked(x.Sheet), "\"Doc\" || \"Sheet\""),
+                 })
+            Assert.AreEqual(written, Unmarked(key), key.ToString());
+
+        foreach (var key in new Expression<Func<Satchel, string>>[] { x => x.Doc + (object)x.Doc, x => x.Doc + (object)Sql.Unchecked(x.Doc), x => (object)(x.Doc + x.Doc) + "1", x => (object)Sql.Unchecked(x.Doc + x.Doc) + "1", x => x.Code + (object)x.Code })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Unmarked(key), key.ToString()).Message, "converts what a + joins to object. ");
+    }
 
     /// <summary>
     /// PostgreSQL's planner takes these for the query's expression, so none is written otherwise than it was: beside a text, beside what has
@@ -316,13 +330,13 @@ public sealed class CastInTheQueryKeyTests
                      (x => (object)x.Page + x.Page + x.Code == "a", "((\"Page\"::text || \"Page\") || \"Code\") = 'a'"),
                  })
         {
-            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where, name: "ix")]);
+            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where.InMarker(), name: "ix")]);
             StringAssert.EndsWith(context.Statements().Single(sql => sql.Contains("INDEX ix ", StringComparison.Ordinal)), $" WHERE {written};", where.ToString());
         }
 
         foreach (var where in new Expression<Func<Satchel, bool>>[] { x => (object)x.Doc + "1" == "a", x => x.Doc + (object)x.Doc == "a", x => x.Total + x.Papers.J == "a", x => x.Code + (object)x.Path == "a" })
         {
-            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where, name: "ix")]);
+            using var context = new SatchelContext(pg => [pg.BTree(x => x.Id, where: where.InMarker(), name: "ix")]);
             Assert.ThrowsExactly<NotSupportedException>(() => _ = context.Model, where.ToString());
         }
     }
@@ -337,7 +351,7 @@ public sealed class CastInTheQueryKeyTests
         static PgIndex As(PgIndex.BTree index, string stored) => index with { Keys = [new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders(stored)))] };
 
         using var before = new SatchelContext(pg => [pg.Unique(x => x.Id, name: "ix_doc").Map(index => (PgIndex.BTree)As(index, "({Doc} || {Doc})")), pg.BTree(x => x.Id, name: "ix_sum").Map(index => (PgIndex.BTree)As(index, "({Total} || {Papers.J})"))]);
-        using var now = new SatchelContext(pg => [pg.Unique(x => x.Doc + (object)x.Doc, name: "ix_doc"), pg.BTree(x => x.Total + x.Papers.J, name: "ix_sum")]);
+        using var now = new SatchelContext(pg => [pg.Unique(x => Sql.Unchecked(x.Doc + (object)x.Doc), name: "ix_doc"), pg.BTree(x => x.Total + x.Papers.J, name: "ix_sum")]);
 
         static IRelationalModel Snapshot(DbContext context)
             => context.GetService<IModelRuntimeInitializer>().Initialize(Snapshots.Written(context).Model, designTime: true, validationLogger: null).GetRelationalModel();

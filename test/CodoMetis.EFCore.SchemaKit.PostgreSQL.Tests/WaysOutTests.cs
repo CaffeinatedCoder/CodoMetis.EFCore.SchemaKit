@@ -180,9 +180,9 @@ public sealed class WaysOutTests
             Both(Where(x => x.Due > x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Closed\";"),
         Row("WayOutOfTheSessionsTimeZone", "or say the zone in SQL with the properties' paths",
             Where(x => x.Due > x.Closed), Where(x => Sql.Raw<bool>("{Due} > {Closed} AT TIME ZONE 'UTC'")), "WHERE \"Due\" > \"Closed\" AT TIME ZONE 'UTC';"),
-        // The same pair under an interface (#758).
-        Row("WayOutOfTheSessionsTimeZone", "State one column type for both properties, HasColumnType(\"timestamp with time zone\")", Where(x => (IComparable)x.Due == (IComparable)x.Closed),
-            Both(Where(x => (IComparable)x.Due == (IComparable)x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" = \"Closed\";"),
+        // The same pair under object, which is looked through.
+        Row("WayOutOfTheSessionsTimeZone", "State one column type for both properties, HasColumnType(\"timestamp with time zone\")", Where(x => (object)x.Due == (object)x.Closed),
+            Both(Where(x => (object)x.Due == (object)x.Closed), m => m.Entity<Cabin>().Property(x => x.Closed).HasColumnType("timestamp with time zone")), "WHERE \"Due\" = \"Closed\";"),
         // A date, whose zone is said behind a cast.
         Row("WayOutOfTheSessionsTimeZone", "one column type for both properties", Where(x => x.Due > x.Day),
             Both(Where(x => x.Due > x.Day), m => m.Entity<Cabin>().Property(x => x.Day).HasColumnType("timestamp with time zone")), "WHERE \"Due\" > \"Day\";"),

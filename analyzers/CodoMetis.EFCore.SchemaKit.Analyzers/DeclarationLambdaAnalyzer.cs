@@ -31,7 +31,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get; } =
-        [Descriptors.Conversion, Descriptors.CodeOfAChar, Descriptors.TwoKinds, Descriptors.TextBesideAnotherType, Descriptors.OwnOperator, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
+        [Descriptors.Conversion, Descriptors.CodeOfAChar, Descriptors.TwoKinds, Descriptors.TextBesideAnotherType, Descriptors.CastToAnInterface, Descriptors.CastToObjectInAConcatenation, Descriptors.OwnOperator, Descriptors.EnumConversion, Descriptors.EnumValue, Descriptors.EnumCompared,
          Descriptors.Method, Descriptors.Operator, Descriptors.ScalarMember, Descriptors.RawText, Descriptors.CharCode, Descriptors.Literal, Descriptors.Condition, Descriptors.NullInput, Descriptors.Text, Descriptors.NotTranslated, Descriptors.KeyReadsNothing,
          Descriptors.PathAlone, Descriptors.FilterOr, Descriptors.FilterComputed, Descriptors.FilterTwoProperties, Descriptors.FilterValueFirst];
 
@@ -85,6 +85,10 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             // property alone, that is what to say of it.
             if (!RoleRules.Check(role, lambda.Symbol.Parameters[0], body, context.ReportDiagnostic))
             {
+                // Said only where nothing else is, as the translator asks it last (#763).
+                if (!isReported)
+                    check.Casts(body);
+
                 check.Translated(body, condition);
 
                 // A key that is a value alone is written as a literal too (#752); under a role that takes
@@ -448,6 +452,56 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
                 Texts(child);
         }
 
+        // The translator's CastCheck (#763). What is inside Sql.Unchecked is not looked into, and one around the marker is.
+        public void Casts(IOperation node)
+        {
+            if (Operations.IsUnchecked(node) || !Reads(node) || node is IInvocationOperation raw && Operations.IsRaw(raw))
+                return;
+            if (!ReferenceEquals(Operations.Compiled(node), node))
+            {
+                Casts(Operations.Compiled(node));
+                return;
+            }
+
+            switch (node)
+            {
+                // From one reference to another the compiler writes a conversion only where the code has one.
+                case IConversionOperation { Operand.Type: { } from, Type: { } to } conversion when TypeRules.IsAnInterface(to) && IsInTheTree(conversion):
+                    Report(Descriptors.CastToAnInterface, conversion, from, to);
+                    return;
+
+                case IBinaryOperation { OperatorKind: BinaryOperatorKind.Add, Type.SpecialType: SpecialType.System_String } concatenation:
+                    foreach (var operand in new[] { concatenation.LeftOperand, concatenation.RightOperand })
+                        if (Reads(operand) && ByHand(operand) is { } cast)
+                            Report(Descriptors.CastToObjectInAConcatenation, cast, cast.Syntax.ToString());
+                    break;
+            }
+
+            // A member or a method of the interface itself has no translation, which is another rule's to say.
+            var target = node is IMemberReferenceOperation member ? member.Instance : (node as IInvocationOperation)?.Instance;
+            foreach (var child in node.ChildOperations)
+                Casts(ReferenceEquals(child, target) ? ReadOn(child) : child);
+        }
+
+        private static bool IsInTheTree(IConversionOperation conversion) => !conversion.IsImplicit || conversion.Conversion is { IsReference: false, IsIdentity: false };
+
+        // A conversion to object that the compiler did not add: of a class. A value it joins is made an object by itself.
+        private static IConversionOperation? ByHand(IOperation operand)
+        {
+            while (!Operations.IsUnchecked(operand) && Operations.Compiled(operand) is IConversionOperation conversion)
+            {
+                if (conversion is { Type.SpecialType: SpecialType.System_Object, Operand.Type.IsReferenceType: true } && IsInTheTree(conversion))
+                    return conversion;
+
+                operand = conversion.Operand;
+            }
+
+            return null;
+        }
+
+        private static IOperation ReadOn(IOperation target)
+            => Operations.Compiled(target) is IConversionOperation { Type: { } to } conversion && TypeRules.IsAnInterface(to) ? conversion.Operand : target;
+
         // VisitPredicate: where a condition stands, under &&, || and !, a ?? is no condition. What
         // else it refuses there (a method, an operator) is refused as itself, by Shape.
         public void Condition(IOperation node)
@@ -774,6 +828,8 @@ internal static class Operations
     /// Whether a call is the kernel's <c>Sql.Unchecked</c>, which the translator takes out of the lambda before it reads it
     /// (#715): <see cref="AsCompiled" /> goes through it.
     /// </summary>
+    public static bool IsUnchecked(IOperation node) => node is IInvocationOperation call && IsUnchecked(call);
+
     private static bool IsUnchecked(IInvocationOperation call)
         => call.TargetMethod is { Name: "Unchecked", ContainingType: { Name: "Sql" } sql } && call.Arguments.Length == 1 && sql.ContainingNamespace.ToDisplayString() == Namespace;
 
@@ -867,6 +923,24 @@ internal static class Operations
     public static IOperation AsCompiled(IOperation node)
     {
         while (true)
+            switch (node = Compiled(node))
+            {
+                case IInvocationOperation call when IsUnchecked(call):
+                    node = call.Arguments[0].Value;
+                    break;
+                // The argument itself, which a walk from the inside out meets.
+                case IArgumentOperation { Parent: IInvocationOperation call } part when IsUnchecked(call):
+                    node = part.Value;
+                    break;
+                default:
+                    return node;
+            }
+    }
+
+    /// <summary>The same with <c>Sql.Unchecked</c> left where it stands, for the rule that asks what is inside it (#763).</summary>
+    public static IOperation Compiled(IOperation node)
+    {
+        while (true)
             switch (node)
             {
                 case IUnaryOperation { OperatorKind: UnaryOperatorKind.Plus, OperatorMethod: null } plus:
@@ -874,13 +948,6 @@ internal static class Operations
                     break;
                 case IConditionalOperation { Condition.ConstantValue: { HasValue: true, Value: bool chosen }, WhenFalse: { } otherwise } choice:
                     node = chosen ? choice.WhenTrue : otherwise;
-                    break;
-                case IInvocationOperation call when IsUnchecked(call):
-                    node = call.Arguments[0].Value;
-                    break;
-                // The argument itself, which a walk from the inside out meets.
-                case IArgumentOperation { Parent: IInvocationOperation call } part when IsUnchecked(call):
-                    node = part.Value;
                     break;
                 default:
                     return node;

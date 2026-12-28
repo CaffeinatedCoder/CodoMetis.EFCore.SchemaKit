@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 
 namespace CodoMetis.EFCore.SchemaKit.SecondProvider.Tests;
@@ -133,7 +134,7 @@ public sealed class SpellingParityTests
         {
             var query = context.Set.Where(condition).ToQueryString();
             var theirs = Unqualified(query[(query.IndexOf("WHERE ", StringComparison.Ordinal) + 6)..], @"\[\w+\]\.");
-            var ours = Regex.Replace(Bound.Where(condition), @"\{(\w+)\}", "[$1]");
+            var ours = Regex.Replace(Bound.Where(condition.InMarker()), @"\{(\w+)\}", "[$1]");
 
             Assert.AreEqual(theirs, WithoutOuterParentheses(ours), condition.ToString());
         }
@@ -152,7 +153,7 @@ public sealed class SpellingParityTests
 
             var query = context.Set.Select(key).ToQueryString();
             var theirs = Unqualified(Regex.Match(query, @"SELECT (.*?)\s+FROM ", RegexOptions.Singleline).Groups[1].Value, "\"\\w+\"\\.");
-            var ours = Regex.Replace(((KeyTarget.Template)KeyOf(typed)).Sql.ToString(), @"\{(\w+)\}", "\"$1\"");
+            var ours = Regex.Replace(((KeyTarget.Template)KeyOf(typed.InMarker())).Sql.ToString(), @"\{(\w+)\}", "\"$1\"");
 
             Assert.AreEqual(theirs, ours, key.ToString());
         }

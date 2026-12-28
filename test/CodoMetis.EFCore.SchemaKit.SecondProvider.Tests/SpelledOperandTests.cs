@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.SecondProvider.Tests.SqlServer;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -67,7 +68,7 @@ public sealed class SpelledOperandTests
         [
             (x => x.Code + x.Doc + x.Total == "a", "nvarchar(max), xml, int"),
             (x => x.Short + x.Maybe + x.Count == "a", "nvarchar(20), xml, int"),
-            (x => x.Code + (object)x.Doc == "a", "nvarchar(max), xml"),
+            (x => x.Code + Sql.Unchecked((object)x.Doc) == "a", "nvarchar(max), xml"),
             // The member a converter stores is the column.
             (x => x.Code + x.Tag.Value == "a", "nvarchar(max), xml"),
 
@@ -132,7 +133,7 @@ public sealed class SpelledOperandTests
         static string Cast(Expression<Func<Note, string>> key)
         {
             var spelling = new Listening();
-            _ = Bound.KeyOn<Note, Note, string>(key, spelling);
+            _ = Bound.KeyOn<Note, Note, string>(key.InMarker(), spelling);
             return string.Join(" ", spelling.Told.Select(operand => operand.IsCastInTheQuery ? "cast" : "-"));
         }
 
@@ -196,7 +197,7 @@ public sealed class SpelledOperandTests
             Assert.AreEqual(told, Cast(key), key.ToString());
 
         var inACondition = new Listening();
-        _ = Bound.Where<Paper>(x => x.Code + (object)x.Doc + x.Total == "a", Configure, inACondition);
+        _ = Bound.Where<Paper>(x => x.Code + Sql.Unchecked((object)x.Doc) + x.Total == "a", Configure, inACondition);
         Assert.IsFalse(inACondition.Told.Any(operand => operand.IsCastInTheQuery));
     }
 

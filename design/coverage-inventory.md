@@ -291,7 +291,7 @@ No test uses `Properties<T>().HaveConversion()`, `HaveColumnType()` or `DefaultT
 - Cell: `Due` as `timestamp with time zone`, `Closed` as `timestamp without time zone`, `pg.DeleteGuard("rc_late", when: x => x.Due > x.Closed)`
 - Row: `Due` 12:00Z, `Closed` 11:30, deleted by a session in `America/New_York`. C# compares 12:00 with 11:30 and guards it; the server compares with 16:30Z and deletes it.
 - Since #731, #742 and #758 (2026-12-27) the moments are held by grids: `ComparedMomentsTests` asks every two columns of nine, a `??` of two and of three beside another column, and every two under
-  `object`, `ValueType` and three interfaces, and chosen ones of each on a server in three time zones. A `timestamptz` beside a `timestamp` or a `date` is refused. A domain over one of them by itself is
+  `object`, and under `ValueType` and three interfaces, which are refused for the cast (#763), and chosen ones of each on a server in three time zones. A `timestamptz` beside a `timestamp` or a `date` is refused. A domain over one of them by itself is
   a point of the page. **Still open:** two texts, `citext` or `character(n)` beside `text`, which are taken and answer as EF Core's query does (#729).
 
 **5. A member of a JSON document beside a value** (1×12, 4×12, 7×12, 8×12, 10×12, 12×15, 12×16, 12×24, 12×26). Silent, plausible.
@@ -399,7 +399,7 @@ the array in fourth. The chain is not closed by it: some 270 others of four are 
 [#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756) refuses a key that joins an array by default. For one without an array `ConcatenationGridLiveTests` and `OwnOperatorKeyGridLiveTests`
 have three operands and C#'s text as the oracle. The query is asked of the chains that hold a column the lambda casts to `object` or a `string` member read as JSON
 ([#757](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/757), [#747](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/747)), and of a character or a second operand beside a `jsonb` ([#768](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/768)), by `CastInTheQueryKeyGridLiveTests`, two and three in a row, and of no other. Its two converted as one are a single pair,
-`(object)(x.Doc + x.Doc)`, whose keys are left as they were ([#781](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/781)).
+`(object)(x.Doc + x.Doc)`, whose keys are left as they were ([#781](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/781)). A property converted to `object` by hand is a key inside `Sql.Unchecked` alone ([#763](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/763)).
 - Cell: `pg.BTree(x => x.Data + x.Doc + x.Tags)`, a `byte[]`, a `string` in `jsonb` and a `string[]`
 - Row: `pg_typeof` of the key is `text[]`, and EF Core's query is rejected (42883).
 

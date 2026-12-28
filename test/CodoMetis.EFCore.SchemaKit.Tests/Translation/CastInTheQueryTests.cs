@@ -100,7 +100,7 @@ public sealed class CastInTheQueryTests
                 if (JoinedKeys.InTheQuery(context, key) is not { } query) continue;
 
                 var spelling = new Listening();
-                _ = UnboundLambda.Of(key, spelling, isPredicate: false).Translate(facts);
+                _ = UnboundLambda.Of(key.InMarker(), spelling, isPredicate: false).Translate(facts);
                 var isCastAsOne = query.Contains("CAST(\"B\" || \"T\" AS ", StringComparison.Ordinal);
                 if (isCastAsOne) asOne++;
                 var (told, isCast) = (spelling.Told.Count(operand => operand.IsCastInTheQuery), isCastAsOne ? 0 : Regex.Count(query, @"::text(?!\[)"));

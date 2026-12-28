@@ -90,6 +90,7 @@ internal static partial class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var (body, root) = Root(lambda, spelling, facts);
         new ConversionCheck(root).Check(body);
+        new CastCheck(root).Visit(body);
         new NullInputCheck(root).Visit(body);
         RequireKeyReadAsStored(body, root);
         System.Linq.Expressions.Expression? endedBy = null;
@@ -159,7 +160,7 @@ internal static partial class LambdaTranslator
         /// <summary>The columns, by their paths, that a null test to the left has settled: null in none of the rows that are left to ask.</summary>
         public ImmutableHashSet<string> NotNull { get; init; } = [];
 
-        /// <summary>The members read inside <see cref="Sql.Unchecked{T}" />, by their nodes: no pair of theirs has to be measured.</summary>
+        /// <summary>The members read inside <see cref="Sql.Unchecked{T}" /> and the conversions there, by their nodes: no pair of theirs has to be measured, and no cast is refused for what it is to.</summary>
         public IReadOnlySet<System.Linq.Expressions.Expression> Unchecked { get; init; } = ImmutableHashSet<System.Linq.Expressions.Expression>.Empty;
 
         /// <summary>
@@ -219,6 +220,7 @@ internal static partial class LambdaTranslator
         ArgumentNullException.ThrowIfNull(spelling);
         var (body, root) = Root(lambda, spelling, facts);
         new ConversionCheck(root).Check(body);
+        new CastCheck(root).Visit(body);
         new NullInputCheck(root).Visit(body);
         RequireReadAsStored(body, root);
         new TextCheck(root).Visit(body);
@@ -1053,7 +1055,7 @@ internal static partial class LambdaTranslator
             left = BesideTheColumns(comparison.Right, leftChar, Literal(leftChar, root), root);
 
         if (areColumns)
-            RequireComparable(comparison, [(Operand(left, Conversions.Unboxed(comparison.Left), root), comparison.Left), (Operand(right, Conversions.Unboxed(comparison.Right), root), comparison.Right)], root);
+            RequireComparable(comparison, [(Operand(left, comparison.Left, root), comparison.Left), (Operand(right, comparison.Right, root), comparison.Right)], root);
         return (left, right);
 
         // A value beside a computed operand is written as the operand is: by the wider type's
@@ -1075,8 +1077,7 @@ internal static partial class LambdaTranslator
     // What a database makes of two columns can be another comparison than C#'s by their store types, which
     // only the provider's spelling knows: PostgreSQL reads a timestamp in the session's time zone beside a
     // timestamptz (#731). Each two of the operands are asked, both read from the entity, and
-    // not where the lambda is written: no operand has a store type there. An operand is asked about without the interface or the object
-    // C# put around it, which hid its store type: a DateTime under IComparable is compared as the column it is (#758).
+    // not where the lambda is written: no operand has a store type there. An object C# put around one is looked through (StoreType).
     // The spelling is told the others with each two, since advice about two of three columns is wrong for the third.
     private static void RequireComparable(System.Linq.Expressions.Expression node, IReadOnlyList<(SpelledOperand Operand, System.Linq.Expressions.Expression Node)> sides, Scope root)
     {
@@ -1093,7 +1094,7 @@ internal static partial class LambdaTranslator
         IEnumerable<SpelledOperand> ColumnsOf(SpelledOperand whole, System.Linq.Expressions.Expression side)
             => whole.IsValue ? []
              : whole.StoreType is null && Conversions.Peel(side).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } chain
-                 ? Alternatives(chain, root).SelectMany(operand => ColumnsOf(Operand(operand.Sql, Conversions.Unboxed(operand.Node), root), operand.Node))
+                 ? Alternatives(chain, root).SelectMany(operand => ColumnsOf(Operand(operand.Sql, operand.Node, root), operand.Node))
              : [whole];
     }
 

@@ -96,7 +96,7 @@ public static class NormalizedModels
         public static void Build(ModelBuilder modelBuilder) => Shipped(modelBuilder).DeclarePostgres(pg =>
         [
             pg.BTree(x => x.Id, where: x => x.Total == Sql.Raw<int>("{Count} + 1"), name: Widened),
-            pg.BTree(x => x.Code + (object?)x.Nick),
+            pg.BTree(x => Sql.Unchecked(x.Code + (object?)x.Nick)),
         ]);
     }
 

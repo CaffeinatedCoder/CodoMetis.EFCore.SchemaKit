@@ -28,7 +28,7 @@ internal static class Conversions
     /// compiler writes them without being asked (<c>x.Short == 5</c> arrives as
     /// <c>Convert(x.Short, Int32) == 5</c>), so refusing one would refuse the comparison. A
     /// <c>Nullable&lt;T&gt;</c> on either side is looked through, and a conversion to a type the
-    /// source already is (itself, <c>object</c>, an interface) needs no entry:
+    /// source already is (itself, <c>object</c>, an interface, which is <see cref="IsToAnInterface" />'s to judge) needs no entry:
     /// <see cref="IsSilentConversion" /> is the whole rule.
     /// </summary>
     /// <remarks>
@@ -412,16 +412,11 @@ internal static class Conversions
     }
 
     /// <summary>
-    /// What is under the conversions to a type the value already is, <c>object</c>, <c>ValueType</c>, an interface or its own
-    /// <c>Nullable&lt;T&gt;</c>, however many there are: C# puts the value into a box there and makes no other value of it. A conversion to another type is kept, and what is under it with it.
+    /// Whether a conversion is one to an interface, or to one of the two classes C# makes a box of a value for, <c>ValueType</c> and
+    /// <c>Enum</c>. It keeps the value (<see cref="IsSilentConversion" />), and C# then compares two references; it is taken inside
+    /// <see cref="Sql.Unchecked{T}" /> alone (#763).
     /// </summary>
-    internal static Expression Unboxed(Expression node)
-    {
-        while (Converted(node) is { } operand && node.Type.IsAssignableFrom(Nullable.GetUnderlyingType(operand.Type) ?? operand.Type))
-            node = operand;
-
-        return node;
-    }
+    internal static bool IsToAnInterface(Type to) => to.IsInterface || to == typeof(ValueType) || to == typeof(Enum);
 
     /// <summary>
     /// What is under the conversions around the node that no provider's query writes anything

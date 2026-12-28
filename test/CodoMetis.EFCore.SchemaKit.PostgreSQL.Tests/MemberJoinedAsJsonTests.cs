@@ -27,7 +27,7 @@ public sealed class MemberJoinedAsJsonTests
     {
         Expression<Func<Satchel, bool>>[] conditions =
         [
-            x => x.Papers.J + x.Code == "a", x => x.Code + x.Papers.J == "a", x => x.Papers.J + "a" == "a", x => "a" + x.Papers.J == "a", x => x.Code + (object)x.Papers.J == "a",
+            x => x.Papers.J + x.Code == "a", x => x.Code + x.Papers.J == "a", x => x.Papers.J + "a" == "a", x => "a" + x.Papers.J == "a", x => x.Code + Sql.Unchecked((object)x.Papers.J) == "a",
             x => x.Total + x.Code + x.Papers.J == "a", x => (x.Code + x.Papers.J).Length > 3, x => x.Total > 1 && !(x.Papers.J + x.Code == "a"), x => x.Papers.J + x.Papers.Plain == "a",
         ];
         foreach (var where in conditions)

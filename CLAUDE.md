@@ -1794,10 +1794,10 @@ what is still missing: `[SchemaFunction]`).
   name of the types, a schema or quotes included, a member of a document by its stated type, a `DateOnly` under `object` too. **A `??` over several
   store types, two names of one among them, has none of its own and is asked about by each of its columns** (#758): its first alone, whose type
   EF Core gives the whole, may be a domain or SQL written by hand, which say nothing. That refuses no `??` whose known columns are all on one
-  side, since its operands were asked about beside each other before (`A_coalesce_is_asked_about_by_each_of_its_columns`). **An interface and
-  `ValueType` around either side are looked through as `object` is** (`Conversions.Unboxed`), for this question alone
-  (`Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object`): every other rule that asks for the store type of a `??` still finds none under
-  an interface (`IsCast`, #763). A domain by itself is taken, inside `Sql.Unchecked` alone
+  side, since its operands were asked about beside each other before (`A_coalesce_is_asked_about_by_each_of_its_columns`). Under an interface or
+  `ValueType` the two are refused for the cast (#763), and inside the marker nobody asks: `IsCast` looks through `object` alone, so a guard over
+  such a pair goes by the session's zone there, a record (`Under_an_interface_or_ValueType_two_columns_are_refused_for_the_cast`) and a sentence of the page. The look-through of
+  #758 went with #763. A domain by itself is taken, inside `Sql.Unchecked` alone
   since #715: nothing in a model says what it is over, and EF Core's query goes by the session's zone as the guard does. It is a point of the
   page (`A_domain_over_a_moment_is_compared_by_the_sessions_time_zone`). EF Core's query is the oracle of the first pair: it has none, without
   Npgsql's legacy switch for timestamps. For a `date` it has one, which answers by the session's zone as the guard does, so by the rule
@@ -1963,7 +1963,7 @@ what is still missing: `[SchemaFunction]`).
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first
   member's type is told, so one over two spellings of JSON is refused, where one over two columns is told none.
-  **What EF Core's query casts to a text has the cast in a key where the server makes something else without it** (#747 and #757, `CastWhatTheQueryCasts`): what the lambda converts to `object` itself,
+  **What EF Core's query casts to a text has the cast in a key where the server makes something else without it** (#747 and #757, `CastWhatTheQueryCasts`): what the lambda converts to `object` itself, a property inside `Sql.Unchecked` alone since #763,
   `(object)x.Doc` and `(object)"1"`, a value in an `object` too, wherever it stands in the chain, and what C# boxes beside a string the older rules are not told of, a member read as JSON and one stored as a
   `vector`. Beside a text the server makes the same of it, and nothing moves (`Where_the_server_makes_the_same_of_it_there_is_no_cast`); an `ltree` it joins with a dot beside a
   text too, so that one always has it. Which operands the query casts is the kernel's to say, `SpelledOperand.IsCastInTheQuery`, since only the lambda's groups show it:
@@ -2136,8 +2136,8 @@ what is still missing: `[SchemaFunction]`).
   text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
   (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
-- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720) and the one of a value that does not come back (#766), and no other.** `UncheckedParts` takes it out of
-  the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
+- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720), the one of a value that does not come back (#766) and the two of a cast (#763), and no other.** `UncheckedParts` takes it out of
+  the tree ahead of every rule and remembers the members and the conversions inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
   a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:
   `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
@@ -2230,6 +2230,14 @@ what is still missing: `[SchemaFunction]`).
   asks, ahead of the dispatch, because the dispatch takes a conversion off in eight places. A
   conversion of a captured value is C#'s to do, and its result is written. A row added to the
   table is a claim about every provider.
+- **Two casts that keep the value are refused all the same, outside `Sql.Unchecked`** (#763, `LambdaTranslator.Casts.cs`, decided by the maintainer on
+  2026-12-28). One to an interface, `ValueType` or `Enum` around what reads the entity, wherever it stands: C# compares two references there, and no rule that
+  asks for a store type looked through it, so a `double` in a `numeric` passed #697 under one. EF Core has a query for five collection interfaces and for `Enum`, and they are
+  refused with the rest. And one to `object` by hand of an operand of a `+`, or of two joined as one: of a class, since the compiler writes no conversion of one
+  there, where one of a value is the tree it writes by itself (`A_cast_to_object_by_hand_is_refused_in_a_concatenation_alone`). `(object)` anywhere else is judged by #623, #625 and #643
+  as before. Asked at the call, of the tree alone, behind `ConversionCheck`, so an enum's own refusals keep their words, and a snapshot is never asked. No
+  cast, and taken: a lambda over an interface (#316), a step to a derived class (#85), a value C# has cast, and `x.Code == comparable`, which has no conversion in its tree
+  (`What_is_no_cast_of_the_entity_is_taken`). A member of the interface itself keeps its refusal, which the marker does not lift.
 - **A `??` that widens its left side is taken for the pairs of `Conversions.ExactWidenings` alone**
   (#603, decided by the maintainer on 2026-12-23): an integer of up to 32 bits beside a `double`,
   one of up to 16 bits beside a `float`. The compiler writes such a widening into no node of the
@@ -2558,7 +2566,7 @@ refusal stays, for a compiler that runs no analyzer.
   `[NotNull]` and `[MaybeNull]` go before the annotation, as `NullabilityInfoContext` reads them,
   and what a generic base type declares as `T` can be null unless its constraint says otherwise,
   whatever a derived type closes it with.
-- **`Sql.Unchecked` is nothing to it either** (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
+- **`Sql.Unchecked` is nothing to it either, but for a cast** (#763, `Check.Casts`, which does not look into one; an id of its own it has none, `SK2001`) (#715, `Operations.AsCompiled`, and `Operations.Marked` for a value, whose rules read it as written): what is inside
   is reported as without it. `A_shape_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it` and its twin for a value hold it, and found that
   a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into

@@ -98,7 +98,9 @@ true for.
   `Sql.Raw<bool>("{LocalNote} AT TIME ZONE 'UTC' > {Due}")`. Over a `timestamp with time zone` it is the other way round. Beside a
   `DueNote` in such a domain the plain `timestamp` is read in the client's time zone, and EF Core has no query for the two. Write
   `Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")`. In both cases you can also give the two properties one column type
-  in place of the domain, `HasColumnType("timestamp with time zone")`.
+  in place of the domain, `HasColumnType("timestamp with time zone")`. The same happens when you compare two such columns
+  under an interface inside `Sql.Unchecked`, `(IComparable)x.Closed == (IComparable)x.Due`. Take the casts off, and your model
+  fails to build and tells you.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.

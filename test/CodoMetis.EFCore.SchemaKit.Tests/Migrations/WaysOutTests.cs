@@ -163,6 +163,8 @@ public sealed class WaysOutTests
 
     private static Action<ModelBuilder> Where(Expression<Func<Ware, bool>> where) => Declared(pg => [pg.BTree(x => x.A, where: where, name: "ix")]);
 
+    private const string UncheckedWithTheCast = "Or put Sql.Unchecked(…) around that part of the lambda, the cast included";
+
     private static Action<ModelBuilder> Key(Expression<Func<Ware, string>> key) => Declared(pg => [pg.BTree(key, name: "ix")]);
 
     private static Action<ModelBuilder> Unchecked(Predicate where) => With(m => m.Entity<Ware>().DeclarePostgresUnchecked([new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("A"))]) { Name = "ix", Where = where }]));
@@ -288,6 +290,10 @@ public sealed class WaysOutTests
         Condition("NotFiniteBesideAnInteger", "Give the ?? a number (x.Count ?? 0.5)", x => (x.N ?? double.NaN) > 1, x => (x.N ?? 0.5) > 1, "coalesce(\"N\", 0.5) > 1"),
         Condition("NotFiniteBesideAnInteger", AsSql, x => (x.N ?? double.NaN) > 1, x => Sql.Raw<bool>("coalesce({N}::double precision, 'NaN') > 1"), "coalesce(\"N\"::double precision, 'NaN') > 1"),
         Condition("ConversionNotTranslated", AsSql, x => (int)x.D == 2, x => Sql.Raw<bool>("trunc({D}) = 2"), "trunc(\"D\") = 2"),
+        Condition("CastToAnInterface", "Take the cast off.", x => (IComparable)x.A == (IComparable)5, x => x.A == 5, "\"A\" = 5"),
+        Condition("CastToAnInterface", UncheckedWithTheCast, x => (IComparable)x.A == (IComparable)5, x => Sql.Unchecked((IComparable)x.A == (IComparable)5), "\"A\" = 5"),
+        OfAKey("CastToObjectInAConcatenation", "Take the cast off.", x => x.S + (object?)x.T, x => x.S + x.T, "((\"S\" || coalesce(\"T\", '')))"),
+        OfAKey("CastToObjectInAConcatenation", UncheckedWithTheCast, x => (object)(x.S + x.T) + "a", x => Sql.Unchecked((object)(x.S + x.T)) + "a", "(((\"S\" || coalesce(\"T\", '')) || 'a'))"),
         Condition("MemberOfScalarNotTranslated", AsSql, x => x.At.Year == 2026, 
             x => Sql.Raw<int>("date_part('year', {At} AT TIME ZONE 'UTC')::integer") == 2026, "(date_part('year', \"At\" AT TIME ZONE 'UTC')::integer) = 2026"),
         OfAKey("NullHandedToMethod", "Write the value that is meant: an empty string (\"\") where a text is to be taken out", x => x.S.Replace("a", null), x => x.S.Replace("a", ""), "(replace(\"S\", 'a', ''))"),

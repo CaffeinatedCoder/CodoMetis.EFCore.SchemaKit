@@ -191,13 +191,13 @@ public sealed class VectorKeyTests
         {
             using var database = new LiveDatabase();
             string query;
-            using (var asked = new RackContext(key, database.ConnectionString)) query = asked.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
+            using (var asked = new RackContext(key.InMarker(), database.ConnectionString)) query = asked.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();
             using (var bare = new RackContext(x => x.Title, database.ConnectionString)) bare.Database.EnsureCreated();
             using var connection = database.Open();
             connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"HalfStored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', '[7,8]', 'z', 5, '{p}'); DROP INDEX ix_key; SET enable_seqscan = off; SET enable_bitmapscan = off");
 
             string statement;
-            using (var context = new RackContext(key, database.ConnectionString)) statement = context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal));
+            using (var context = new RackContext(key.InMarker(), database.ConnectionString)) statement = context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal));
             if (code is null)
             {
                 connection.Execute(statement);
@@ -228,7 +228,7 @@ public sealed class VectorKeyTests
     {
         foreach (var (key, written, _) in CastInTheQuery.Append((x => x.Title + (object)x.Stored, "\"Title\" || \"Stored\"", "")))
         {
-            using var context = new RackContext(key, "Host=localhost;Database=schemakit_tests");
+            using var context = new RackContext(key.InMarker(), "Host=localhost;Database=schemakit_tests");
             StringAssert.EndsWith(context.Database.GenerateCreateScript().Split('\n').Single(line => line.Contains(" INDEX ix_key ", StringComparison.Ordinal)).TrimEnd(), $" ON racks ((({written})));", key.ToString());
         }
     }
@@ -240,7 +240,7 @@ public sealed class VectorKeyTests
         foreach (var (key, _, before) in CastInTheQuery)
         {
             using var database = new LiveDatabase();
-            using var context = new RackContext(key, database.ConnectionString);
+            using var context = new RackContext(key.InMarker(), database.ConnectionString);
             context.Database.EnsureCreated();
             using var connection = database.Open();
             connection.Execute("INSERT INTO racks (\"Embedding\", \"Any\", \"Stored\", \"HalfStored\", \"Title\", \"Number\", \"Tags\") VALUES ('[1,2]', '[3]', '[5,6]', '[7,8]', 'z', 5, '{p}'); SET enable_seqscan = off; SET enable_bitmapscan = off");

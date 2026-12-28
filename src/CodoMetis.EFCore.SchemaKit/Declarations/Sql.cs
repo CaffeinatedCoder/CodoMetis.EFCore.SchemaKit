@@ -51,6 +51,10 @@ public static class Sql
     /// an <c>int</c> with <c>HasConversion&lt;short&gt;()</c>.
     /// </para>
     /// <para>
+    /// A cast to an interface, <c>ValueType</c> or <c>Enum</c> is taken here alone, and so is one to <c>object</c> written around what a <c>+</c> joins,
+    /// <c>Sql.Unchecked((object)x.Doc) + "1"</c>. The cast has to stand inside.
+    /// </para>
+    /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It
     /// is translated as if it were not there, so the declaration is the same object with it and without it.
     /// It lifts no other refusal.

@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -408,8 +409,8 @@ internal static class SpellingSweep
         try
         {
             package = row.IsCondition
-                ? Spelled.Condition((Expression<Func<SweptRow, bool>>)row.Lambda, Configure)
-                : Spelled.Value<SweptRow>(row.Lambda, Configure);
+                ? Spelled.Condition((Expression<Func<SweptRow, bool>>)row.Lambda.InMarker(), Configure)
+                : Spelled.Value<SweptRow>(row.Lambda.InMarker(), Configure);
         }
         catch (NotSupportedException refused)
         {

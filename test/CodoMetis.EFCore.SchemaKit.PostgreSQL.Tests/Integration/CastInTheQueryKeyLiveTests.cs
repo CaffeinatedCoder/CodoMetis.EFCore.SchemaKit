@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Text.Json;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -70,7 +71,7 @@ public sealed class CastInTheQueryKeyLiveTests
         using var connection = Satchels(database, Row(1, "[1]"));
         foreach (var (key, before, said, holds) in keys)
         {
-            using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix_key")], database.ConnectionString);
+            using var context = new SatchelContext(pg => [pg.BTree(key.InMarker(), name: "ix_key")], database.ConnectionString);
             var query = context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString();
 
             if (said.Contains(' '))
@@ -116,7 +117,7 @@ public sealed class CastInTheQueryKeyLiveTests
             using var connection = Satchels(database, rows);
             Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => connection.Execute($"CREATE UNIQUE INDEX ix_key ON satchels (({before}))")).SqlState, before);
 
-            using var context = new SatchelContext(pg => [pg.Unique(key, name: "ix_key")], database.ConnectionString);
+            using var context = new SatchelContext(pg => [pg.Unique(key.InMarker(), name: "ix_key")], database.ConnectionString);
             connection.Execute(Statement(context));
             Assert.AreEqual("23505", Assert.ThrowsExactly<PostgresException>(() => connection.Execute("UPDATE satchels SET \"Doc\" = '1' WHERE \"Id\" = 2")).SqlState, key.ToString());
             connection.Execute("UPDATE satchels SET \"Doc\" = '[1, 1]' WHERE \"Id\" = 1");
@@ -179,7 +180,7 @@ public sealed class CastInTheQueryKeyLiveTests
         using var connection = Satchels(database, Row(1, "1"));
         foreach (var key in new[] { written, captured })
         {
-            using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix_key")], database.ConnectionString);
+            using var context = new SatchelContext(pg => [pg.BTree(key.InMarker(), name: "ix_key")], database.ConnectionString);
             connection.Execute(Statement(context));
             Assert.AreEqual("a.b", connection.Column("SELECT \"Path\"::text || '' FROM satchels").Single());
             CollectionAssert.AreEqual(new[] { "a.b" }, context.Set<Satchel>().Select(key).ToArray());

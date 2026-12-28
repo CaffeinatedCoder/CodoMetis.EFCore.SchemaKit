@@ -383,6 +383,9 @@ Good to know:
   numbers. `x.Rank == 5` works without `Sql.Unchecked`. The same goes for an enum with a value that is too
   large for its column. Store the property in a larger type if you need the value. A member of a JSON
   document is not checked.
+- **It is also for a cast to an interface,** `(IComparable)x.Total == (IComparable)5`, and for `(object)` around
+  what you join with `+`, `(object)x.Code + "1"`. Outside it your build fails with `SK2001`. Most of the time you
+  want to take the cast off: `x.Total == 5`.
 - **Everything else that is rejected stays rejected inside it,** such as a time of day beside a `date` column.
 - **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
   `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is

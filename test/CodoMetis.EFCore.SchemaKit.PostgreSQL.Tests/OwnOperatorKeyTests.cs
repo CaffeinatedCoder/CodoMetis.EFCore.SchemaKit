@@ -179,7 +179,7 @@ public sealed class OwnOperatorKeyTests
             (x => x.Bits + (x.Four + x.Code) + x.Tags, "((\"Bits\"::text || \"Four\") || \"Code\") || \"Tags\""),
             // Bits of a stated length, and a string the lambda casts to object by hand.
             (x => x.Total + (x.Four + x.Code) + x.Tags, "((\"Total\"::text || \"Four\") || \"Code\") || \"Tags\""),
-            (x => x.Page + (object)x.Doc + x.Tags, "(\"Page\"::text || \"Doc\") || \"Tags\""),
+            (x => x.Page + Sql.Unchecked((object)x.Doc) + x.Tags, "(\"Page\"::text || \"Doc\") || \"Tags\""),
             (x => x.Code + x.Tags, "\"Code\" || \"Tags\""));
 
         using var context = new SatchelContext(_ => []);

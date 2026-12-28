@@ -234,38 +234,45 @@ public sealed class ComparedMomentsTests
     }
 
     /// <summary>
-    /// Every two columns under what C# puts around them without making another value: <c>object</c>, <c>ValueType</c> and each interface they share
-    /// (#758). Refused exactly where the two are refused by themselves, and otherwise the text that <c>object</c> has. An interface
-    /// hid the store type, and a guard kept other rows for another client; EF Core has no query for any of these.
+    /// Every two columns under what C# puts around them without making another value. Under <c>object</c> they are refused exactly where the two are
+    /// by themselves. Under <c>ValueType</c> and each interface they share they are refused for the cast (#763), whatever the two are, and taken inside
+    /// <c>Sql.Unchecked</c> with the text without it: a record, since a guard over a pair with one time zone then goes by the session's.
+    /// EF Core has no query for one of them.
     /// </summary>
     [TestMethod]
-    public void Under_an_interface_or_ValueType_two_columns_are_what_they_are_under_object()
+    public void Under_an_interface_or_ValueType_two_columns_are_refused_for_the_cast()
     {
         string[] names = [nameof(Errand.Due), nameof(Errand.Later), nameof(Errand.Offset), nameof(Errand.Closed), nameof(Errand.Moved), nameof(Errand.Coarse), nameof(Errand.Day), nameof(Errand.Only), nameof(Errand.CatDue), nameof(Errand.Cat), nameof(Errand.CatDay)];
         Type[] around = [typeof(object), typeof(ValueType), typeof(IComparable), typeof(IFormattable), typeof(ISpanFormattable)];
         var x = Expression.Parameter(typeof(Errand), "x");
         using var bare = Leaving.Context(Npgsql, Tables);
         List<string> wrong = [];
-        var refusals = 0;
+        var (refusals, casts) = (0, 0);
         foreach (var left in names)
         foreach (var right in names)
+        foreach (var type in around)
         {
-            var ofObject = "";
-            foreach (var type in around)
+            var lambda = Expression.Lambda<Func<Errand, bool>>(Expression.Equal(Expression.Convert(Expression.Property(x, left), type), Expression.Convert(Expression.Property(x, right), type)), x);
+            var bound = Bound(lambda.InMarker(), out var refused);
+            if (type == typeof(object))
             {
-                var lambda = Expression.Lambda<Func<Errand, bool>>(Expression.Equal(Expression.Convert(Expression.Property(x, left), type), Expression.Convert(Expression.Property(x, right), type)), x);
-                var bound = Bound(lambda.InMarker(), out var refused);
-                if (type == typeof(object)) ofObject = bound;
-                else if (HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query");
-
                 if (refused is not null) refusals++;
-                if (MixesTimeZones(left, right) != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false) || bound != ofObject) wrong.Add($"{lambda}: {refused ?? bound}");
+                if (MixesTimeZones(left, right) != (refused?.Contains(Reason, StringComparison.Ordinal) ?? false)) wrong.Add($"{lambda}: {refused ?? bound}");
+                continue;
             }
+
+            if (HasQuery(bare, lambda)) wrong.Add($"{lambda}: a query");
+            if (bound is null || !bound.StartsWith($"{{{left}}} = {{{right}}}", StringComparison.Ordinal) && !bound.StartsWith($"({{{left}}} = {{{right}}}", StringComparison.Ordinal)) wrong.Add($"{lambda}: in the marker {refused ?? bound}");
+            _ = Bound(lambda, out var unmarked);
+            if (unmarked?.Contains(TheCast, StringComparison.Ordinal) is true) casts++;
+            else wrong.Add($"{lambda}: without the marker {unmarked ?? "taken"}");
         }
 
         Assert.IsEmpty(wrong, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong.Take(40)));
-        Assert.AreEqual(4 * 7 * 2 * around.Length, refusals);
+        Assert.AreEqual((4 * 7 * 2, 11 * 11 * 4), (refusals, casts));
     }
+
+    private const string TheCast = "Two values under such a cast are two references to C#, and the database compares what the columns hold. Take the cast off. ";
 
     /// <summary>
     /// A <c>??</c> that begins with a column nobody can judge, a domain or SQL written by hand, and has one behind it that can be (#758). It
@@ -322,10 +329,7 @@ public sealed class ComparedMomentsTests
     {
         (Expression<Func<Errand, bool>> Lambda, string Without, string With)[] forms =
         [
-            (x => (IComparable)x.Closed == (IComparable)x.Due, "{Closed} a timestamp", "{Due}"), (x => (ValueType)x.Due != (ValueType)x.Closed, "{Closed} a timestamp", "{Due}"),
-            (x => (IFormattable)x.Day == (IFormattable)x.Due, "{Day} a date", "{Due}"), (x => (IComparable)x.Doc.Local == (IComparable)x.Due, "{Doc.Local} a timestamp", "{Due}"),
-            (x => ((IComparable?)x.Moved ?? (IComparable)x.Closed) == (IComparable)x.Due, "{Moved} a timestamp", "{Due}"),
-            (x => ((IComparable?)x.Moved ?? (IComparable)x.Due) == (IComparable)x.Due, "{Moved} a timestamp", "{Due}"),
+            (x => (object)x.Closed == (object)x.Due, "{Closed} a timestamp", "{Due}"),
             (x => (x.MovedDom ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"), (x => x.Due > (x.MovedDom ?? x.Day), "{Day} a date", "{Due}"),
             (x => (x.MovedDom ?? x.Moved)!.Value > x.Due, "{Moved} a timestamp", "{Due}"), (x => (x.MovedDom ?? x.Moved ?? x.Dom) > x.Due, "{Moved} a timestamp", "{Due}"),
             (x => (x.MovedDom ?? x.Later) == (x.LaterDom ?? x.Closed), "{Closed} a timestamp", "{Later}"),
@@ -333,11 +337,8 @@ public sealed class ComparedMomentsTests
             (x => x.Cat > x.Due, "{Cat} a timestamp", "{Due}"), (x => x.CatDay > x.Due, "{CatDay} a date", "{Due}"), (x => x.CatDue > x.Closed, "{Closed} a timestamp", "{CatDue}"),
             (x => (x.MovedCat ?? x.Closed) > x.Due, "{MovedCat} a timestamp", "{Due}"), (x => (x.MovedDom ?? x.Cat) > x.Due, "{Cat} a timestamp", "{Due}"),
             // A ?? that ends at its column, SQL by hand in front of two, and a member of an entity inside the marker (#715).
+            (x => (object)Sql.Unchecked(x).Closed == (object)x.Due, "{Closed} a timestamp", "{Due}"),
             (x => ((DateTime?)x.Closed ?? x.MovedDom) > x.Due, "{Closed} a timestamp", "{Due}"), (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.MovedDom ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"),
-            (x => (IComparable)Sql.Unchecked(x).Closed == (IComparable)x.Due, "{Closed} a timestamp", "{Due}"),
-            // Under more than one of them.
-            (x => (object)(IComparable)x.Due == (object)(IComparable)x.Closed, "{Closed} a timestamp", "{Due}"),
-            (x => (IFormattable)(ISpanFormattable)x.Due == (IFormattable)(ISpanFormattable)x.Closed, "{Closed} a timestamp", "{Due}"),
         ];
         (string Name, Func<PgSchema<Errand>, Expression<Func<Errand, bool>>, IPgDeclaration<Errand>> Declare)[] routes =
         [
@@ -360,6 +361,17 @@ public sealed class ComparedMomentsTests
             var unmarked = RefusalOf(With(pg => declare(pg, lambda)));
             if (unmarked?.Contains(isUnmeasured ? "has not measured whether the database makes of the two what C# does" : Reason, StringComparison.Ordinal) is not true) wrong.Add($"{name}: {lambda}: without the marker {unmarked ?? "taken"}");
         }
+
+        // Under an interface or ValueType a form is refused for the cast, on every route, one behind the marker included (#763).
+        Expression<Func<Errand, bool>>[] casts =
+        [
+            x => (IComparable)x.Closed == (IComparable)x.Due, x => (ValueType)x.Due != (ValueType)x.Closed, x => (IFormattable)x.Day == (IFormattable)x.Due, x => (IComparable)x.Doc.Local == (IComparable)x.Due,
+            x => ((IComparable?)x.Moved ?? (IComparable)x.Closed) == (IComparable)x.Due, x => ((IComparable?)x.Moved ?? (IComparable)x.Due) == (IComparable)x.Due, x => (IComparable)Sql.Unchecked(x).Closed == (IComparable)x.Due,
+            x => (object)(IComparable)x.Due == (object)(IComparable)x.Closed, x => (IFormattable)(ISpanFormattable)x.Due == (IFormattable)(ISpanFormattable)x.Closed,
+        ];
+        foreach (var lambda in casts)
+        foreach (var (name, declare) in routes)
+            if (RefusalOf(With(pg => declare(pg, lambda))) is var refused && refused?.Contains(TheCast, StringComparison.Ordinal) is not true) wrong.Add($"{name}: {lambda}: {refused ?? "taken"}");
 
         foreach (var key in new Expression<Func<Errand, DateTime>>[] { x => x.MovedDom ?? x.Moved ?? x.Due, x => (x.MovedDom ?? x.Moved)!.Value, x => Sql.Raw<DateTime?>("{Moved}") ?? x.Later ?? x.Closed })
         {

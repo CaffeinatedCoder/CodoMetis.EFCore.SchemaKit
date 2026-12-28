@@ -34,6 +34,7 @@
     <!-- One copy: what scaffolds and compiles a model snapshot. It names nothing internal to the kernel. -->
     <ItemGroup>
         <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Snapshots.cs" Link="Harness/Snapshots.cs" />
+        <Compile Include="../CodoMetis.EFCore.SchemaKit.Tests/Harness/Markers.cs" Link="Harness/Markers.cs" />
     </ItemGroup>
 
     <ItemGroup>
