@@ -565,7 +565,7 @@ internal static class SchemaKitStrings
            "measured whether the database makes of the two what C# does. Put Sql.Unchecked(…) around that part of the lambda: the declaration then means what the " +
            $"same lambda means in an EF Core query on the database. Or write that part as SQL with the property's path, Sql.Raw<T>(\"… {{{path}}} …\").";
 
-    private static string Article(string word) => word[0] is 'A' or 'E' or 'I' or 'O' or 'U' or 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
+    private static string Article(string word) => !word.StartsWith("UInt", StringComparison.Ordinal) && !word.StartsWith("Uri", StringComparison.Ordinal) && word[0] is 'A' or 'E' or 'I' or 'O' or 'U' or 'a' or 'e' or 'i' or 'o' or 'u' ? "an" : "a";
 
     public static string OrderOfAnEnum(object node, string entityType, string path, string reason)
         => $"'{node}' on {entityType} orders by '{path}'. {reason} Or put Sql.Unchecked(…) around the comparison: the declaration then means what the same " +
@@ -667,7 +667,10 @@ internal static class SchemaKitStrings
            $"column's type and refuses it. Give the ?? a number (x.Count ?? 0.5); where the value is what is meant: {WriteItAsSql}";
 
     private static string TypeName(Type type)
-        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?" : type.Name;
+        => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?"
+         : type.IsArray ? TypeName(type.GetElementType()!) + "[]"
+         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>"
+         : type.Name;
 
     public static string MemberOfScalarNotTranslated(System.Linq.Expressions.Expression member, string name, Type owner)
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +

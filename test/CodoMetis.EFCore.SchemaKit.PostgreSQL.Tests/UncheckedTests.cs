@@ -44,7 +44,7 @@ public sealed class ParcelSlip
 
 /// <summary>
 /// A value, or a second operand, beside a column of a store type and a C# type nobody has measured is refused, and taken inside
-/// <c>Sql.Unchecked</c> (#715); and so is an order over an enum type whose labels are in another order than its values (#720).
+/// <c>Sql.Unchecked</c> (#715); and so is an order over an enum type, whose order only the database says (#720).
 /// </summary>
 [TestClass]
 public sealed class UncheckedTests
@@ -161,7 +161,7 @@ public sealed class UncheckedTests
         Assert.IsNull(RefusedAs<TimeOnly>("time(6)", x => x.C == TimeOnly.MinValue));
         Assert.IsNull(RefusedAs<string[]>("varchar[]", x => x.C == new[] { "a" }));
 
-        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "\"char\"", "pg_catalog.char", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
+        foreach (var refused in new[] { "mood", "ext.mood", "refcursor", "pg_catalog.refcursor", "\"char\"", "\"Text\"", "pg_catalog.char", "vector", "public.halfvec(2)" }) StringAssert.Contains(RefusedAs<string>(refused, x => x.C == "a"), $"which is stored as '{refused}' and is a String", refused);
         StringAssert.Contains(RefusedAs<string[]>("character varying(5)[]", x => x.C == new[] { "a" }), "has not measured");
         StringAssert.Contains(RefusedAs<decimal[]>("numeric(10,2)[]", x => x.C == new[] { 5m }), "has not measured");
 
@@ -187,6 +187,40 @@ public sealed class UncheckedTests
     [DataRow("money"), DataRow("pg_catalog.money"), DataRow("\"money\"")]
     public void An_amount_with_a_third_decimal_is_refused_under_every_name_of_money(string storeType)
         => StringAssert.Contains(RefusedAs<decimal>(storeType, x => x.C == 1.234m), $"a column of the type '{storeType}' does not hold 1.234");
+
+    /// <summary>
+    /// A value that is cut has its own reason, which says what to write, also where the pair is not measured: Npgsql writes a <c>pg_catalog.date</c>
+    /// in another way than a <c>date</c>, and neither holds a time of day.
+    /// </summary>
+    [TestMethod]
+    public void What_the_column_cuts_is_said_ahead_of_a_pair_nobody_measured()
+    {
+        var (noon, midnight) = (new DateTime(2026, 1, 2, 12, 0, 0, DateTimeKind.Utc), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        StringAssert.Contains(RefusedAs<DateTime>("pg_catalog.date", x => x.C == noon), "a column of the type 'pg_catalog.date' does not hold");
+        StringAssert.Contains(RefusedAs<DateTime>("pg_catalog.date", x => x.C == midnight), "has not measured");
+    }
+
+    /// <summary>A list is the array to Npgsql, by whichever of its types a model has it, and an array's elements are the ones the column holds.</summary>
+    [TestMethod]
+    public void A_list_is_taken_as_its_array_is()
+    {
+        var texts = new List<string> { "a" };
+        Assert.IsNull(RefusedAs<List<string>>("text[]", x => x.C == texts));
+        Assert.IsNull(RefusedAs<IReadOnlyList<string>>("varchar[]", x => x.C == texts));
+        Assert.IsNull(RefusedAs<ICollection<int>>("integer[]", x => x.C != null && x.C == new List<int> { 1 }));
+        Assert.IsNull(RefusedAs<List<ParcelUrgency>>("urgency[]", x => x.C == new List<ParcelUrgency> { ParcelUrgency.Low }));
+        StringAssert.Contains(RefusedAs<List<string>>("character varying(5)[]", x => x.C == texts), "which is stored as 'character varying(5)[]' and is a List<String> in C#");
+        StringAssert.Contains(RefusedAs<List<int>>("smallint[]", x => x.C == new List<int> { 1 }), "which is stored as 'smallint[]' and is a List<Int32> in C#");
+        // Any class that is a list, and none that is a set, a sorted one of which is an IList<T> too: it has an order of its own.
+        Assert.IsNull(RefusedAs<System.Collections.ObjectModel.ObservableCollection<int>>("integer[]", x => x.C == new System.Collections.ObjectModel.ObservableCollection<int> { 1 }));
+        Assert.IsNull(RefusedAs<System.Collections.ObjectModel.ReadOnlyCollection<int>>("integer[]", x => x.C == new List<int> { 1 }.AsReadOnly()));
+        var (sorted, once) = (System.Collections.Immutable.ImmutableSortedSet.Create(1), new HashSet<int> { 1 });
+        StringAssert.Contains(RefusedAs<System.Collections.Immutable.ImmutableSortedSet<int>>("integer[]", x => x.C == sorted), "is an ImmutableSortedSet<Int32> in C#");
+        StringAssert.Contains(RefusedAs<HashSet<int>>("integer[]", x => x.C == once), "is a HashSet<Int32> in C#");
+        // A ulong[] is in one of these, and a decimal[] is cut there.
+        StringAssert.Contains(RefusedAs<decimal[]>("numeric(20,0)[]", x => x.C == new[] { 5m }), "has not measured");
+        Assert.IsNull(RefusedAs<ulong[]>("numeric(20,0)[]", x => x.C == new[] { 5ul }));
+    }
 
     /// <summary>Around the comparison, around the property alone, and around more than it has to be: one text, which is the lambda's without it.</summary>
     [TestMethod]
@@ -240,9 +274,10 @@ public sealed class UncheckedTests
     [TestMethod]
     public void A_variable_inside_the_marker_is_read_at_the_declaration()
     {
-        var zone = "home";
         var written = Create(m =>
         {
+            // In here, since EF Core may build the model a second time.
+            var zone = "home";
             Columns(m);
             m.Entity<ParcelRow>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: x => Sql.Unchecked(x.Zone == zone))]);
             zone = "away";
@@ -383,37 +418,35 @@ public sealed class UncheckedTests
         if (labels.Length > 0) m.HasPostgresEnum("urgency", labels);
     });
 
-    /// <summary>MapEnum has the labels created as high, low, medium, and the server orders by them. Equality has no order.</summary>
+    /// <summary>
+    /// PostgreSQL orders an enum type by the order its labels were created in, which no model says: labels declared in the order of the values are
+    /// no exception. Equality has no order.
+    /// </summary>
     [TestMethod]
-    public void An_order_over_an_enum_is_refused_where_its_labels_are_in_another_order_than_its_values()
+    public void An_order_over_an_enum_type_is_refused_whatever_order_the_model_has_the_labels_in()
     {
         foreach (var condition in new Expression<Func<ParcelRow, bool>>[]
                  {
                      x => x.Urgency > ParcelUrgency.Low, x => x.Urgency >= ParcelUrgency.Medium, x => x.Urgency < ParcelUrgency.High, x => ParcelUrgency.High <= x.Urgency, x => !(x.Urgency > ParcelUrgency.Low),
                      x => x.Slip.Urgency > ParcelUrgency.Low,
                  })
+        foreach (var labels in new string[][] { [], ["low", "medium", "high"] })
         {
-            var message = Refused(() => Urgent(condition));
-            StringAssert.Contains(message, "PostgreSQL orders the enum 'urgency' by its labels as they are created, 'high', 'low', 'medium', and C# orders the values as 'low', 'medium', 'high'.", condition.ToString());
-            StringAssert.Contains(message, "modelBuilder.HasPostgresEnum(\"urgency\", [\"low\", \"medium\", \"high\"]).");
-            StringAssert.Contains(message, "Or put Sql.Unchecked(…) around the comparison");
-
-            // Inside the marker, and with the labels as the message says, it is the text it was.
-            Assert.AreEqual(Urgent(condition.InMarker()), Urgent(condition, "low", "medium", "high"));
+            var message = Refused(() => Urgent(condition, labels));
+            StringAssert.Contains(message, "PostgreSQL orders the enum 'urgency' by its labels in the order they were created", condition.ToString());
+            StringAssert.Contains(message, "SELECT enum_range(NULL::urgency) shows the order your database has. Compare the property with each value you mean by ==. Or put Sql.Unchecked(…) around the comparison");
+            Assert.IsFalse(message.Contains("HasPostgresEnum", StringComparison.Ordinal), "Nobody is told to declare the labels: the database would keep its order.");
+            StringAssert.Contains(Urgent(condition.InMarker(), labels), "'::urgency");
         }
 
-        StringAssert.Contains(Urgent(x => x.Urgency > ParcelUrgency.Low, "low", "medium", "high"), "WHEN (OLD.\"Urgency\" > 'low'::urgency)");
+        StringAssert.Contains(Urgent(x => Sql.Unchecked(x.Urgency > ParcelUrgency.Low)), "WHEN (OLD.\"Urgency\" > 'low'::urgency)");
         StringAssert.Contains(Urgent(x => x.Urgency == ParcelUrgency.High), "WHEN (OLD.\"Urgency\" = 'high'::urgency)");
         StringAssert.Contains(Urgent(x => x.Urgency != ParcelUrgency.High), "WHEN (OLD.\"Urgency\" <> 'high'::urgency)");
-
-        // Two more labels between them change nothing, and one that is missing leaves the order unknown.
-        StringAssert.Contains(Urgent(x => x.Urgency > ParcelUrgency.Low, "none", "low", "medium", "some", "high"), "> 'low'::urgency");
-        StringAssert.Contains(Refused(() => Urgent(x => x.Urgency > ParcelUrgency.Low, "low", "medium")), "the model does not have those of 'urgency'");
     }
 
     /// <summary>
-    /// A record, and why the message is about a type no database has yet: the provider writes nothing for labels in another order, so the
-    /// migration is empty and the database keeps the order it had. When it fails, the message and the page say something else.
+    /// A record, and why no order over an enum type is taken from the model's word: the provider writes nothing for labels in another order, so the
+    /// migration is empty and the database keeps the order it had, while the model says the new one.
     /// </summary>
     [TestMethod]
     public void Npgsql_writes_nothing_that_puts_the_labels_of_a_type_in_another_order()

@@ -331,6 +331,9 @@ public sealed class ComparedMomentsTests
             (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"), (x => (x.LaterDom ?? x.Later) > x.Closed, "{Closed} a timestamp", "{Later}"),
             (x => x.Cat > x.Due, "{Cat} a timestamp", "{Due}"), (x => x.CatDay > x.Due, "{CatDay} a date", "{Due}"), (x => x.CatDue > x.Closed, "{Closed} a timestamp", "{CatDue}"),
             (x => (x.MovedCat ?? x.Closed) > x.Due, "{MovedCat} a timestamp", "{Due}"), (x => (x.MovedDom ?? x.Cat) > x.Due, "{Cat} a timestamp", "{Due}"),
+            // A ?? that ends at its column, SQL by hand in front of two, and a member of an entity inside the marker (#715).
+            (x => ((DateTime?)x.Closed ?? x.MovedDom) > x.Due, "{Closed} a timestamp", "{Due}"), (x => (Sql.Raw<DateTime?>("{Moved}") ?? x.MovedDom ?? x.Closed) > x.Due, "{Closed} a timestamp", "{Due}"),
+            (x => (IComparable)Sql.Unchecked(x).Closed == (IComparable)x.Due, "{Closed} a timestamp", "{Due}"),
         ];
         (string Name, Func<PgSchema<Errand>, Expression<Func<Errand, bool>>, IPgDeclaration<Errand>> Declare)[] routes =
         [
@@ -346,8 +349,12 @@ public sealed class ComparedMomentsTests
             var refused = RefusalOf(With(pg => declare(pg, lambda.InMarker())));
             if (refused?.Contains($"{with} is a timestamp with time zone and {without}", StringComparison.Ordinal) is not true || !refused.Contains(Reason, StringComparison.Ordinal)) wrong.Add($"{name}: {lambda}: {refused ?? "taken"}");
 
-            // Without the marker a ?? with a domain is refused as one nobody has measured first, being the inner node (#715).
-            if (RefusalOf(With(pg => declare(pg, lambda))) is null) wrong.Add($"{name}: {lambda}: taken without the marker");
+            // Without the marker a ?? with a domain or a type under another name in it is refused as one nobody has measured first, being the
+            // inner node (#715). For every other form this is the only refusal there is.
+            var text = lambda.ToString();
+            var isUnmeasured = text.Contains("??", StringComparison.Ordinal) && (text.Contains("Dom", StringComparison.Ordinal) || text.Contains("Cat", StringComparison.Ordinal)) && !text.Contains("(Convert(x.Closed", StringComparison.Ordinal);
+            var unmarked = RefusalOf(With(pg => declare(pg, lambda)));
+            if (unmarked?.Contains(isUnmeasured ? "has not measured whether the database makes of the two what C# does" : Reason, StringComparison.Ordinal) is not true) wrong.Add($"{name}: {lambda}: without the marker {unmarked ?? "taken"}");
         }
 
         foreach (var key in new Expression<Func<Errand, DateTime>>[] { x => x.MovedDom ?? x.Moved ?? x.Due, x => (x.MovedDom ?? x.Moved)!.Value, x => Sql.Raw<DateTime?>("{Moved}") ?? x.Later ?? x.Closed })
@@ -399,6 +406,8 @@ public sealed class ComparedMomentsTests
         [
             x => x.Due > x.Alias, x => x.Closed > x.Short, x => (x.Moved ?? x.Closed) == x.Short, x => (x.Later ?? x.Due) == x.Millis, x => (object)x.Offset == (object)x.Due, x => x.Due > utc && x.Closed > local,
             x => x.Moved == null, x => x.Day > x.Closed, x => (x.MovedDay ?? x.Closed) > x.Short, x => x.Day == local, x => x.Doc.Zoned > x.Due, x => x.Due > Sql.Raw<DateTime>("{Closed} AT TIME ZONE 'UTC'"), x => x.Moved.HasValue == x.Later.HasValue,
+            // It ends at its first column, and the one behind it is never read.
+            x => ((DateTime?)x.Closed ?? x.Later) > x.Short,
         ];
         foreach (var lambda in taken) Assert.IsNull(RefusalOf(Guard(lambda)), lambda.ToString());
     }

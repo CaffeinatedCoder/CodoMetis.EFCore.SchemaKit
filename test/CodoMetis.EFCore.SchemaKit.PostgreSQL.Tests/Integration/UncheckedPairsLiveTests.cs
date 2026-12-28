@@ -68,8 +68,6 @@ public sealed class UncheckedPairsLiveTests
     /// <summary>The differences there are, by the column and the place: each is a literal that is another value than the query's, and has its issue.</summary>
     private static readonly (string Cell, string Tracked)[] Known =
     [
-        // The value is written as the float the provider's converter makes of it, with all of its digits.
-        ("real Double | ", "#761"), ("real Decimal | ", "#761"),
         // C#'s rows and the NaN's, which is above every number there: the literal is the number the float is (#127), and the query's is 0.1.
         ("pg_catalog.float8 Single | ", "docs/where-the-database-answers-otherwise.md"),
     ];

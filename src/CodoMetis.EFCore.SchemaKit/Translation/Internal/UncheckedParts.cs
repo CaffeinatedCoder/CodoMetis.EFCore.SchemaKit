@@ -46,12 +46,15 @@ internal static class UncheckedParts
             return part;
         }
 
-        // A node of its own for each: a tree built by hand may hold one node inside the marker and beside it.
+        // A node of its own for each: a tree built by hand may hold one node inside the marker and beside it. A member read of what
+        // is inside is inside too: Sql.Unchecked(x.Tag).Value, Sql.Unchecked(x).Zone.
         protected override Expression VisitMember(MemberExpression node)
         {
-            if (_depth == 0) return base.VisitMember(node);
+            var target = Visit(node.Expression);
+            if (_depth == 0 && !(node.Expression is { } of && Is(Conversions.Unconverted(of))) && !(target is not null && Inside.Contains(Conversions.Unconverted(target))))
+                return node.Update(target);
 
-            var member = Expression.MakeMemberAccess(Visit(node.Expression), node.Member);
+            var member = Expression.MakeMemberAccess(target, node.Member);
             Inside.Add(member);
             return member;
         }

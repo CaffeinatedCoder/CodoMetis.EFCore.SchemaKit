@@ -374,7 +374,7 @@ internal static class ValueGrid
         (JsonElement a, JsonElement b)       => JsonElement.DeepEquals(a, b),
         (IDictionary a, IDictionary b)       => a.Count == b.Count && a.Keys.Cast<object>().All(key => b.Contains(key) && Same(a[key], b[key])),
         _ when left.Equals(right)            => true,
-        (BitArray or Array, BitArray or Array) => ((IEnumerable)left).Cast<object?>().ToList() is var a && ((IEnumerable)right).Cast<object?>().ToList() is var b
+        (BitArray or IList, BitArray or IList) => ((IEnumerable)left).Cast<object?>().ToList() is var a && ((IEnumerable)right).Cast<object?>().ToList() is var b
                                                   && a.Count == b.Count && a.Zip(b).All(pair => Same(pair.First, pair.Second)),
         _                                    => false,
     };
@@ -427,6 +427,9 @@ internal static class ValueGrid
     /// <summary>One whose names are in the order of its values.</summary>
     public enum Grade { Best, Middle, Worst }
 
+    /// <summary>One no context maps to a type of the database's: its number is stored.</summary>
+    public enum Level { None, Some = 5, Below = -1 }
+
     private static readonly DateTime[] Moments =
     [
         new(2026, 1, 2), new DateTime(2026, 1, 2, 3, 4, 5), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234567), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234560), new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234570),
@@ -453,12 +456,13 @@ internal static class ValueGrid
         JsonDocument document    => document.RootElement.GetRawText(),
         JsonElement element      => element.GetRawText(),
         IDictionary pairs        => "{" + string.Join(", ", pairs.Keys.Cast<object>().Select(key => $"{Show(key)}: {Show(pairs[key])}")) + "}",
-        Array many               => "[" + string.Join(", ", many.Cast<object?>().Select(Show)) + "]",
+        IList many               => "[" + string.Join(", ", many.Cast<object?>().Select(Show)) + "]",
         _                        => Convert.ToString(value, CultureInfo.InvariantCulture)!,
     };
 
     public static string Short(Type type)
         => type.IsArray ? Short(type.GetElementType()!) + "[]"
+         : Nullable.GetUnderlyingType(type) is { } underlying ? Short(underlying) + "?"
          : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(Short))}>"
          : type.Name;
 
@@ -875,9 +879,11 @@ internal static class ValueGrid
     /// <param name="columns">The columns of the grid.</param>
     /// <param name="nameOf">The name a column's store type has on the list, or null for one no list can have: a type of the grid's own making, whose name is another type in a consumer's database.</param>
     /// <param name="withFacets">The types a model may give a length, a precision or a scale, which the list has as one: the grid has to have asked each with one.</param>
-    public static void HoldList(IReadOnlyList<(string StoreType, Type Type)> list, IReadOnlyList<Column> columns, Func<Column, string?> nameOf, IReadOnlyList<string> withFacets, IReadOnlyList<Known> known, IReadOnlyList<string> files)
+    /// <param name="typeOf">What the list has for a C# type, where one stands for several: an array for a list.</param>
+    public static void HoldList(IReadOnlyList<(string StoreType, Type Type)> list, IReadOnlyList<Column> columns, Func<Column, string?> nameOf, IReadOnlyList<string> withFacets, IReadOnlyList<Known> known, IReadOnlyList<string> files, Func<Type, Type>? typeOf = null)
     {
-        var there = columns.Select(column => (Name: nameOf(column), column.Clr)).Where(pair => pair.Name is not null).Select(pair => (pair.Name!, pair.Clr)).ToHashSet();
+        typeOf ??= type => type;
+        var there = columns.Select(column => (Name: nameOf(column), Clr: typeOf(column.Clr))).Where(pair => pair.Name is not null).Select(pair => (pair.Name!, pair.Clr)).ToHashSet();
         var byName = columns.ToDictionary(column => column.Name);
         var silent =
             (from path in files
@@ -885,7 +891,7 @@ internal static class ValueGrid
              where line.IsSilent && byName[line.Column].Twin is null && nameOf(byName[line.Column]) is not null
              from entry in Of(known, line, byName)
              where !entry.Tracked.EndsWith(".md", StringComparison.Ordinal)
-             select (Pair: (nameOf(byName[line.Column])!, byName[line.Column].Clr), Line: $"{line} ({entry.Tracked})")).ToLookup(cell => cell.Pair, cell => cell.Line);
+             select (Pair: (nameOf(byName[line.Column])!, typeOf(byName[line.Column].Clr)), Line: $"{line} ({entry.Tracked})")).ToLookup(cell => cell.Pair, cell => cell.Line);
         List<string> wrong =
         [
             .. list.Where(pair => !there.Contains(pair)).Select(pair => $"{pair.StoreType} {Short(pair.Type)} is on the list, and no column of the grid"),
@@ -923,7 +929,9 @@ internal static class ValueGrid
 
                 // The provider maps the pair under none but its own names: there is no such model.
                 if (written.Values.Any(answer => answer.Text.StartsWith(nameof(InvalidOperationException), StringComparison.Ordinal))) continue;
-                var differs = written.Where(answer => answer.Value.Text.Replace(literalOf(name), literalOf(column.Store), StringComparison.Ordinal) != own[answer.Key.Cell.Name])
+                // In capitals the name of the type is, wherever a literal has it.
+                var by = name == name.ToUpperInvariant() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                var differs = written.Where(answer => !answer.Value.Text.Replace(literalOf(name), literalOf(column.Store), by).Equals(own[answer.Key.Cell.Name], by))
                     .Select(answer => $"{answer.Key.Cell.Name} is {answer.Value.Text} and not {own[answer.Key.Cell.Name]}").FirstOrDefault();
                 var (listed, was) = (isMeasured(name, column.Clr), isMeasured(column.Store, column.Clr));
                 found.Add((Regex.Replace(column.Name, @"\(.*?\)", ""), IsBare(name), listed, was, differs,
@@ -972,7 +980,7 @@ internal static class ValueGrid
                 if (kind is null || place.FirstOrDefault(cell => !answers[column.Name][(cell, kind)].IsRefused) is not { } cell) continue;
 
                 // An order over an enum type is the other refusal the marker lifts.
-                var expected = !isOnTheList(column) || column.Clr == typeof(Priority) && place.Key[^1] is ('<' or '>');
+                var expected = !isOnTheList(column) || column.Clr.IsEnum && place.Key[^1] is ('<' or '>');
                 string? refused = null;
                 try
                 {

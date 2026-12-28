@@ -395,6 +395,51 @@ public sealed partial class LambdaOverARowLiveTests
         });
     }
 
+    public sealed class Lease
+    {
+        public int Id { get; set; }
+        public string Code { get; set; } = "a";
+
+        /// <summary>In a <c>money</c>.</summary>
+        public int Fee { get; set; }
+        public NodaTime.Period Term { get; set; } = NodaTime.Period.Zero;
+    }
+
+    /// <summary>
+    /// Records, a sentence each of the page and of the README (#715): what a column nobody has measured can do inside <c>Sql.Unchecked</c>. An
+    /// <c>int</c> in a <c>money</c> is <c>$5.00</c> in a text (#721), and a <c>Period</c> of a month equals one of 30 days (#734). EF Core's query finds the same rows.
+    /// </summary>
+    [TestMethod]
+    public void What_a_column_nobody_measured_does_in_the_marker_and_in_the_query()
+    {
+        var (month, days) = (NodaTime.Period.FromMonths(1), NodaTime.Period.FromDays(30));
+        foreach (var (condition, marked, inCSharp, inTheDatabase) in new (Expression<Func<Lease, bool>>, Expression<Func<Lease, bool>>, int, int)[]
+                 {
+                     (x => x.Code + x.Fee == "a5", x => Sql.Unchecked(x.Code + x.Fee == "a5"), 1, 0), (x => x.Code + x.Fee == "a$5.00", x => Sql.Unchecked(x.Code + x.Fee == "a$5.00"), 0, 1),
+                     (x => x.Term == days, x => Sql.Unchecked(x.Term == days), 0, 1),
+                 })
+        {
+            using var database = new LiveDatabase();
+            using var source = new NpgsqlDataSourceBuilder(database.ConnectionString).UseNodaTime().Build();
+            using var context = Leaving.Context(options => options.UseNpgsql(source, o => { o.UseSchemaKit(); o.UseNodaTime(); }), m => m.DeclarePostgres(pg => [pg.RowConstraintFunction()]).Entity<Lease>(lease =>
+            {
+                lease.ToTable("leases").Property(x => x.Id).ValueGeneratedNever();
+                lease.Property(x => x.Fee).HasColumnType("money");
+                lease.DeclarePostgres(pg => [pg.DeleteGuard("rc_lease", when: marked)]);
+            }));
+            context.Database.EnsureCreated();
+            context.Add(new Lease { Id = 1, Fee = 5, Term = month });
+            context.SaveChanges();
+            context.ChangeTracker.Clear();
+
+            Assert.AreEqual(inCSharp, context.Set<Lease>().AsNoTracking().ToList().Count(condition.Compile()), condition.ToString());
+            Assert.AreEqual(inTheDatabase, context.Set<Lease>().Count(condition), condition.ToString());
+            using var connection = database.Open();
+            connection.Execute("DO $$ BEGIN DELETE FROM leases; EXCEPTION WHEN check_violation THEN NULL; END $$");
+            Assert.AreEqual(inTheDatabase, connection.Column("SELECT \"Id\"::text FROM leases").Count, condition.ToString());
+        }
+    }
+
     public enum TicketPriority { Low, Medium, High }
 
     public sealed class Ticket
@@ -405,14 +450,14 @@ public sealed partial class LambdaOverARowLiveTests
 
     /// <summary>
     /// A record of the page (#720): an enum type is ordered by its labels, which MapEnum has created as high, low, medium. A guard inside <c>Sql.Unchecked</c> keeps
-    /// the rows EF Core's query returns, and lets one with High go. With the labels declared in the order of the values it keeps what C# says, and so does <c>==</c>.
+    /// the rows EF Core's query returns, and lets one with High go. Over a type whose labels were created in the order of the values it keeps what C# says, and so does <c>==</c> over either.
     /// </summary>
     [TestMethod]
     public void An_order_over_an_enum_type_is_the_order_of_its_labels()
     {
         foreach (var (labels, when, kept) in new (string[], System.Linq.Expressions.Expression<Func<Ticket, bool>>, string)[]
                  {
-                     ([], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2"), (["low", "medium", "high"], x => x.Priority > TicketPriority.Low, "2,3"),
+                     ([], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2"), (["low", "medium", "high"], x => Sql.Unchecked(x.Priority > TicketPriority.Low), "2,3"),
                      ([], x => x.Priority == TicketPriority.Medium || x.Priority == TicketPriority.High, "2,3"),
                  })
         {

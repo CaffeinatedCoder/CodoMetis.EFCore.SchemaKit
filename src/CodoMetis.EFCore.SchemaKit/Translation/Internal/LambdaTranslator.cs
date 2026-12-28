@@ -882,8 +882,13 @@ internal static partial class LambdaTranslator
 
                 return $"{{{flag}}} = {OfTheMapping(root.Facts.Literal(flag, !negated), flag, root) ?? throw new NotSupportedException(SchemaKitStrings.PredicateNotTranslated(node))}";
 
+            // Where a boolean is no condition by itself the spelling writes a value beside the column.
             case MemberExpression member when member.Type == typeof(bool) && DependsOnParameter(member, root):
-                return root.Spelling.Condition(Visit(member, root), negated);
+            {
+                var column = Visit(member, root);
+                if (root.Spelling.Condition(column, negated: false) != column) RequireMeasured(member, [member], root);
+                return root.Spelling.Condition(column, negated);
+            }
         }
 
         // A captured flag: bake it in.

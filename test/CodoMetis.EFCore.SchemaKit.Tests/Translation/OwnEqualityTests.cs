@@ -264,6 +264,39 @@ public sealed class OwnEqualityTests
         Assert.AreEqual("{Level} = 'final'::kind_level", Bound(Provider.Npgsql, x => x.Level == final, options));
     }
 
+    /// <summary>A spelling that says nothing of an enum's order, PostgreSQL's otherwise.</summary>
+    private sealed class SaysNothing() : SqlSpelling("PostgreSQL")
+    {
+        private static SqlSpelling Inner => Shipped.Spelling;
+
+        public override IReadOnlyDictionary<System.Reflection.MethodInfo, SpelledCall> Methods => Inner.Methods;
+        public override IReadOnlyDictionary<System.Reflection.MemberInfo, Func<string, string>> Members => Inner.Members;
+        public override IReadOnlySet<Type> LiteralTypes => Inner.LiteralTypes;
+        public override string Literal(object value) => Inner.Literal(value);
+        public override string ConcatenationOperand(SpelledOperand operand) => Inner.ConcatenationOperand(operand);
+        public override string Concatenation(string left, string right) => Inner.Concatenation(left, right);
+        public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => Inner.Coalesce(operands);
+        public override string Condition(string value, bool negated) => Inner.Condition(value, negated);
+        public override string UnlessTrue(string comparison) => Inner.UnlessTrue(comparison);
+    }
+
+    /// <summary>
+    /// Whether a database orders an enum it has a type for as C# does is its package's to say (#720), and a spelling that never heard of the question
+    /// takes the order as before.
+    /// </summary>
+    [TestMethod]
+    public void A_spelling_that_says_nothing_takes_the_order_of_an_enum_type()
+    {
+        var options = new DbContextOptionsBuilder().UseNpgsql("Host=localhost", npgsql => npgsql.MapEnum<KindLevel>("kind_level"))
+            .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.ManyServiceProvidersCreatedWarning)).Options;
+        using var context = new Own(options, isNpgsql: true);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(OwnRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        Expression<Func<OwnRow, bool>> above = x => x.Level.Value > KindLevel.Final;
+
+        StringAssert.Contains(Bound(Provider.Npgsql, above, options), "PostgreSQL orders the enum 'kind_level' by its labels");
+        Assert.AreEqual("{Level.Value} > 'final'::kind_level", UnboundLambda.Of(above, new SaysNothing(), isPredicate: true).Translate(facts));
+    }
+
     /// <summary>
     /// A converter the model does not state is said to be somebody else's: SQL Server stores a char through
     /// one of its provider's, and the consumer who reads the message never wrote it.

@@ -42,6 +42,12 @@ public sealed class IsMeasuredTests
         public Kind Kind { get; set; }
         public Kind Named { get; set; }
 
+        /// <summary>In a <c>bigint</c>, by the converter EF Core has for that alone.</summary>
+        public Kind Wide { get; set; }
+
+        /// <summary>In an alias type.</summary>
+        public bool Open { get; set; }
+
         /// <summary>In an <c>int</c>, as 1 and 0.</summary>
         public bool Late { get; set; }
         public CrateDoc Doc { get; set; } = new();
@@ -54,6 +60,8 @@ public sealed class IsMeasuredTests
         crates.Property(x => x.Ratio).HasColumnType("decimal(9,4)");
         crates.Property(x => x.Price).HasConversion(v => v.Amount, v => new Price(v)).HasColumnType("decimal(9,2)");
         crates.Property(x => x.Named).HasConversion<string>().HasColumnType("nvarchar(20)");
+        crates.Property(x => x.Wide).HasColumnType("bigint");
+        crates.Property(x => x.Open).HasColumnType("dbo.Yes");
         crates.Property(x => x.Late).HasColumnType("int");
         crates.ComplexProperty(x => x.Doc, doc => doc.ToJson());
     }
@@ -92,6 +100,7 @@ public sealed class IsMeasuredTests
     [TestMethod]
     public void A_spelling_is_asked_about_each_column_that_stands_beside_something()
     {
+        string? nothing = null;
         (Expression<Func<Crate, bool>> Condition, (string Path, string StoreType, Type Type)[] Expected)[] rows =
         [
             (x => x.Zone == "a", [("Zone", "dbo.Zone", typeof(string))]),
@@ -104,12 +113,20 @@ public sealed class IsMeasuredTests
             (x => x.Price == new Price(5m), [("Price", "decimal(9,2)", typeof(decimal))]), (x => x.Price.Amount > 5m, [("Price.Amount", "decimal(9,2)", typeof(decimal))]),
             (x => x.Kind == Kind.High, [("Kind", "int", typeof(int))]), (x => x.Named == Kind.High, [("Named", "nvarchar(20)", typeof(string))]), (x => x.Small == 5, [("Small", "int", typeof(int))]),
             (x => x.Ratio == 0.1, [("Ratio", "decimal(9,4)", typeof(double))]),
-            // A flag by itself is compared with what true is stored as.
-            (x => x.Late, [("Late", "int", typeof(bool))]),
+            (x => x.Wide == Kind.High, [("Wide", "bigint", typeof(long))]),
+            // A flag by itself is compared with what true is stored as, and with 1 on SQL Server.
+            (x => x.Late, [("Late", "int", typeof(bool))]), (x => x.Open, [("Open", "dbo.Yes", typeof(bool))]), (x => !x.Open, [("Open", "dbo.Yes", typeof(bool))]),
+
+            // A ?? of which one operand is written is that operand, and two that are no SQL by hand stand beside each other whatever else is joined.
+            (x => (x.Zone ?? "a") == "b", [("Zone", "dbo.Zone", typeof(string))]), (x => (nothing ?? x.Former) == "b", [("Former", "dbo.Zone", typeof(string))]),
+            (x => (x.Zone ?? "") + x.Code == "a", [("Zone", "dbo.Zone", typeof(string)), ("Code", "nvarchar(max)", typeof(string))]),
+            (x => x.Zone + x.Code + Sql.Raw<string>("N''") == "a", [("Zone", "dbo.Zone", typeof(string)), ("Code", "nvarchar(max)", typeof(string))]),
 
             // Nothing stands beside these, or nobody judges what does.
             (x => x.Former != null, []), (x => x.Zone.Length > 5, []), (x => x.Zone == Sql.Raw<string>("SUSER_NAME()"), []), (x => (x.Zone ?? "a") != null && Sql.Raw<bool>("{Zone} = 1"), []),
             // Inside the marker, around the comparison and around the column.
+            (x => x.Zone + Sql.Raw<string>("N''") == "a", []),
+            (x => Sql.Unchecked(x.Price).Amount > 5m, []), (x => Sql.Unchecked(x).Zone == "a", []), (x => Sql.Unchecked(Sql.Unchecked(x.Price).Amount) > 5m, []), (x => (Sql.Unchecked(x.Zone) ?? "a") == "b", []),
             (x => Sql.Unchecked(x.Zone == "a"), []), (x => Sql.Unchecked(x.Zone) == x.Code, [("Code", "nvarchar(max)", typeof(string))]),
         ];
 
@@ -136,6 +153,12 @@ public sealed class IsMeasuredTests
             + "the two what C# does. Put Sql.Unchecked(…) around that part of the lambda: the declaration then means what the same lambda means in an EF Core query on the database. Or write that part as SQL with "
             + "the property's path, Sql.Raw<T>(\"… {Zone} …\").",
             Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where<Crate>(x => x.Zone == "a" && x.Id > 1, Columns, spelling)).Message);
+
+        // The type is the one the property has, and not what a converter makes of it.
+        var none = new Measuring(_ => false);
+        foreach (var (condition, said) in new (Expression<Func<Crate, bool>>, string)[]
+                 { (x => x.Kind == Kind.High, "stored as 'int' and is a Kind in C#"), (x => x.Small == 5, "stored as 'int' and is a UInt16 in C#"), (x => x.Price == new Price(5m), "stored as 'decimal(9,2)' and is a Price in C#") })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Bound.Where(condition, Columns, none)).Message, said);
 
         Assert.AreEqual("({Zone} = 'a' AND {Id} > 1)", Bound.Where<Crate>(x => Sql.Unchecked(x.Zone == "a") && x.Id > 1, Columns, spelling));
         Assert.AreEqual("{Code} = N'a'", Bound.Where<Crate>(x => x.Code == "a", Columns, spelling));

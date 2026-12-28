@@ -774,7 +774,7 @@ A spelling can say which columns it knows. Override `IsMeasured`, and return `fa
 store type and a C# type you have not checked on your database. Your user's model then fails to build when
 a value stands beside such a column, and the message names `Sql.Unchecked(…)` as the way to take it. If you
 do not override it, every column is taken (`A_spelling_that_says_nothing_takes_every_column`). Override
-`WhyNotOrdered` if your database has enum types with an order of their own.
+`WhyNotOrdered` as well if your database has enum types with an order of their own.
 
 If you take lambdas with PostgreSQL's or SQL Server's own spelling, `PgSchema.Spelling` or
 `SqlServerSchema.Spelling`, that package's list holds for your lambdas too. It has none of an extension's

@@ -28,7 +28,7 @@ internal static partial class LambdaTranslator
         {
             if (root.Facts.StoreType(path) is { } storeType && root.Facts.StoredAs(path) is { } type
                 && !root.Spelling.IsMeasured(new SpelledOperand("{" + path + "}", type, CanBeNull(column, root), root.Facts.HasDefaultStoreType(path), storeType)))
-                throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(node, root.Facts.EntityType, path, storeType, type, root.Spelling.Provider));
+                throw new NotSupportedException(SchemaKitStrings.PairNotMeasured(node, root.Facts.EntityType, path, storeType, Nullable.GetUnderlyingType(column.Type) ?? column.Type, root.Spelling.Provider));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)
@@ -37,15 +37,25 @@ internal static partial class LambdaTranslator
     }
 
     // The one place Sql.Unchecked is asked about: what it lifts is refused over these and over nothing else. The columns that
-    // stand beside something, with their paths, where the model is known and no operand is SQL written by hand.
+    // stand beside something, with their paths, where the model is known. Beside SQL written by hand alone nothing is judged; two
+    // operands that are none stand beside each other, whatever else is in the chain.
     private static IEnumerable<(System.Linq.Expressions.Expression Column, string Path)> OutsideTheMarker(IEnumerable<System.Linq.Expressions.Expression> operands, Scope root)
     {
         if (!root.Facts.OfTheModel) yield break;
 
-        List<System.Linq.Expressions.Expression> cores = [.. operands.Select(operand => Conversions.Peel(operand).Core)];
-        if (cores.Exists(RawSql.Is)) yield break;
+        List<System.Linq.Expressions.Expression> cores = [.. operands.Select(Written)];
+        if (cores.Exists(RawSql.Is) && cores.Count(core => !RawSql.Is(core)) < 2) yield break;
 
         foreach (var core in cores)
             if (!root.Unchecked.Contains(core) && PathOf(core, root) is { } path) yield return (core, path);
+
+        // A ?? of which one operand is written is that operand: over a column that cannot be null, x.Zone ?? "" is x.Zone.
+        System.Linq.Expressions.Expression Written(System.Linq.Expressions.Expression operand)
+        {
+            var core = Conversions.Peel(operand).Core;
+            while (core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce && Alternatives(coalesce, root) is [var (only, _)])
+                core = Conversions.Peel(only).Core;
+            return core;
+        }
     }
 }
