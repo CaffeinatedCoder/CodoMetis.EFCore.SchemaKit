@@ -103,7 +103,7 @@ internal sealed class PgValueGrid : ValueGrid.IProvider
     /// <summary>What Npgsql maps and the grid leaves out, each with its reason.</summary>
     public static readonly (string Store, Type? Clr, string Reason)[] LeftOut =
     [
-        ("hstore", typeof(ImmutableDictionary<string, string>), "It hands out its pairs in another order in each process, so a condition with one would be another text at each build."),
+        ("hstore", typeof(ImmutableDictionary<string, string>), "It hands out its pairs in another order in each process, so a value of one is refused inside Sql.Unchecked too (#771, HashOrderTests)."),
         ("cidr", typeof(NpgsqlCidr), "Obsolete in Npgsql, for IPNetwork."),
         ("lo", null, "A name of an extension the server's own image does not bring, for an oid."),
         ("regtype", null, "The number of an entry of the catalog, as an oid is, and another for each database."),

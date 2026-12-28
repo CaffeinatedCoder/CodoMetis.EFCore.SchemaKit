@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
@@ -26,6 +27,20 @@ public sealed class FolderContent
     public int No { get; set; }
     public FolderMood Mood { get; set; }
     public FolderCounts Counts { get; set; } = new();
+}
+
+/// <summary>Pairs that are in another order in each process.</summary>
+public sealed class TaggedFolder
+{
+    public int Id { get; set; }
+    public ImmutableDictionary<string, string> Tags { get; set; } = ImmutableDictionary<string, string>.Empty;
+}
+
+/// <summary>The same table with the pairs as they were filled in.</summary>
+public sealed class FolderInOrder
+{
+    public int Id { get; set; }
+    public Dictionary<string, string> Tags { get; set; } = [];
 }
 
 public enum FolderMood
@@ -71,6 +86,12 @@ public sealed class RefusalTableTests
     };
 
     private static Action<ModelBuilder> Papers(Action<EntityTypeBuilder<Paper>> declare) => m => { PaperContext.Columns(m, "jsonb"); declare(m.Entity<Paper>()); };
+
+    private static readonly ImmutableDictionary<string, string> TagsOfAProcess = ImmutableDictionary<string, string>.Empty.Add("a", "1").Add("b", "2");
+
+    private static readonly Dictionary<string, string> TagsInOrder = new() { ["a"] = "1", ["b"] = "2" };
+
+    private static Action<ModelBuilder> Tagged(Action<EntityTypeBuilder<TaggedFolder>> declare) => m => declare(m.HasPostgresExtension("hstore").Entity<TaggedFolder>().ToTable("tagged"));
 
     private static Action<ModelBuilder> Satchels(Action<EntityTypeBuilder<Satchel>> declare) => m => { SatchelContext.Columns(m); declare(m.Entity<Satchel>()); };
 
@@ -243,6 +264,18 @@ public sealed class RefusalTableTests
             Refused = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Code + x.Papers.J == "a", name: "ix")])),
             Without = Satchels(_ => { }),
             Corrected = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Code + Sql.Raw<string>("{Papers} ->> 'J'") == "a", name: "ix")])),
+        },
+
+        // A value whose text is another in each process (#771): the snapshot holds the text of the one it was written in, as 11.0.0-preview.7 wrote it.
+        new("SchemaKitStrings.NoOrderThatLasts", "a condition over an ImmutableDictionary, from preview.7")
+        {
+            Snapshot = () => Leaving.Written(Npgsql, Tagged(m => m.DeclarePostgresUnchecked(
+                [new PgIndex.BTree([new BTreeKey(new KeyTarget.Column("Id"))]) { Name = "ix", Where = new Predicate(SqlTemplate.FromPlaceholders("{Tags} = HSTORE '\"b\"=>\"2\",\"a\"=>\"1\"'")) }]))),
+            Refused = Tagged(m => m.DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Unchecked(x.Tags == TagsOfAProcess), name: "ix")])),
+            Without = Tagged(_ => { }),
+            Corrected = m => m.HasPostgresExtension("hstore").Entity<FolderInOrder>().ToTable("tagged")
+                .DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Tags == TagsInOrder, name: "ix")]),
+            Drops = ["ix"],
         },
 
         // Names, which the dialect measures wherever it is handed one.

@@ -265,6 +265,13 @@ internal static class SchemaKitStrings
     public static string LiteralRefusedByMapping(string entity, string path, string reason)
         => $"A value compared with '{path}' on {entity} cannot be written as that column stores it: {reason}";
 
+    public static string NoOrderThatLasts(string entity, string path, Type collection, Type hashed)
+        => $"'{path}' on {entity} is compared with {Article(TypeName(collection))} {TypeName(collection)}, which hands out what it holds by hash codes. Those of a {TypeName(hashed)} are others in each " +
+           "process, so the declaration would be another one at each build, and the next migration would drop its object and create it again. Sql.Unchecked changes nothing about that. " +
+           $"Use a {(collection.GetGenericArguments() is [var key, var value] ? $"Dictionary<{TypeName(key)}, {TypeName(value)}>" : $"List<{TypeName(hashed)}>")} for the value, and for the property " +
+           "where its type holds none, and fill it in an order of your own: a copy has the order of what it was copied from. " +
+           $"Or write the comparison as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
+
     public static string ReadThroughAnotherMember(string lambda, string member, string entityType)
         => $"The lambda '{lambda}' reads {member}, which {entityType} implements otherwise than as its own public property of that " +
            $"name: the declaration would read another property of {entityType}, or none. Declare it on {entityType} itself, " +

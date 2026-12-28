@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.Declarations.Internal;
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
@@ -28,6 +29,20 @@ public sealed record Stamp(string Value)
 }
 
 /// <summary>A row with a property for each lambda a declaration does not take.</summary>
+/// <summary>Pairs that are in another order in each process.</summary>
+public sealed class Tagged
+{
+    public int Id { get; set; }
+    public ImmutableDictionary<string, string> Pairs { get; set; } = ImmutableDictionary<string, string>.Empty;
+}
+
+/// <summary>The same table with the pairs as they were filled in.</summary>
+public sealed class TaggedInOrder
+{
+    public int Id { get; set; }
+    public Dictionary<string, string> Pairs { get; set; } = [];
+}
+
 public sealed class Ware : ITagged
 {
     public int Id { get; set; }
@@ -96,6 +111,21 @@ public sealed class WaysOutTests
 
     private static WayOut Unmeasured(string says, Expression<Func<Ware, bool>> followed, string writes)
         => new("SchemaKitStrings.PairNotMeasured", says) { Refused = Both(Where(x => x.S == "a"), OfAName), Before = Both(Wares, OfAName), Followed = Both(Where(followed), OfAName), Writes = writes };
+
+    private static readonly Dictionary<string, string> FilledInOrder = new() { ["b"] = "1", ["a"] = "2" };
+
+    private static void InOrder(ModelBuilder modelBuilder) => modelBuilder.HasPostgresExtension("hstore").Entity<TaggedInOrder>().ToTable("tagged");
+
+    private static WayOut Tagged(string says, Action<ModelBuilder> followed)
+        => new("SchemaKitStrings.NoOrderThatLasts", says)
+        {
+            Refused = m =>
+            {
+                var tags = ImmutableDictionary<string, string>.Empty.Add("b", "1").Add("a", "2");
+                m.HasPostgresExtension("hstore").Entity<Tagged>().ToTable("tagged").DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Unchecked(x.Pairs == tags), name: "ix")]);
+            },
+            Before = InOrder, Followed = Both(InOrder, followed), Writes = "WHERE \"Pairs\" = HSTORE '\"b\"=>\"1\",\"a\"=>\"2\"';",
+        };
 
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
@@ -252,6 +282,11 @@ public sealed class WaysOutTests
         // A type by a name its package does not know is one it has not measured (#715).
         Unmeasured("Put Sql.Unchecked(…) around that part of the lambda", x => Sql.Unchecked(x.S == "a"), "WHERE \"S\" = 'a';"),
         Unmeasured("Or write that part as SQL with the property's path", x => Sql.Raw<bool>("{S} = 'a'"), "WHERE \"S\" = 'a';"),
+        // Another type for the property is no migration for its column (#771).
+        Tagged("Use a Dictionary<String, String> for the value, and for the property where its type holds none, and fill it in an order of your own", m =>
+            m.Entity<TaggedInOrder>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => x.Pairs == FilledInOrder, name: "ix")])),
+        Tagged("Or write the comparison as SQL with the property's path", m =>
+            m.Entity<TaggedInOrder>().DeclarePostgres(pg => [pg.BTree(x => x.Id, where: x => Sql.Raw<bool>("{Pairs} = HSTORE '\"b\"=>\"1\",\"a\"=>\"2\"'"), name: "ix")])),
         // PostgreSQL's package says which enum that is, and its tests follow its own way.
         new("SchemaKitStrings.OrderOfAnEnum", "Or put Sql.Unchecked(…) around the comparison")
         {

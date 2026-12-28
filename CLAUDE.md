@@ -2078,7 +2078,7 @@ what is still missing: `[SchemaFunction]`).
   `ObservableCollection<T>` was refused. The store types the grid is made from have no array among them, so a `List<string>` with nothing configured was refused.
   PostgreSQL's package reads what is an `IList<T>` and no set as its array (`ArrayOf`), whose text Npgsql wrote in every cell asked, and so does `StoredAs` for an
   enum's elements. A path and a polygon are lists of points and stay themselves. Any other collection is refused, and EF Core is asked that it throws when it tracks one (`IsTracked`). What is refused there is on a written list, on the page and in
-  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process.
+  the changelog, and goes with a column of the grid (#767). An `ImmutableDictionary` stays: it hands out its pairs in another order in each process, below.
 - **The list is the grid's columns, and nobody edits it without them.**
   `Each_pair_on_the_list_is_a_column_of_the_grid_and_each_column_is_on_it` holds the two both ways in each package, and that no cell of a
   listed pair is wrong in silence but for what a page says. So a pair is added as a column first, with every server's file, and the list last. **Each cell is
@@ -2107,6 +2107,15 @@ what is still missing: `[SchemaFunction]`).
   `InterfaceMembers` was handed the marker, and `Sql.Unchecked(x).Tag` read another property's column
   (`The_marker_does_not_hide_a_member_the_entity_type_implements_explicitly`). A member read of what is inside is inside, `Sql.Unchecked(x.Tag).Value`. It is generic in what it wraps, `T` to `T`, so one method stands around a comparison, a
   key and a property alike, and the C# type and its nullability stay what they were. Around a value alone it lifts nothing.
+- **A value that hands out its parts by hash codes .NET seeds in each process is refused beside a column, inside the marker too** (#771, `HashOrder`,
+  asked in `ModelFacts` where a mapping writes a value, so for every provider). The marker says what a pair of types means, and this is about what is stored: the
+  text was another at each build, `migrations add` dropped and created an index nobody changed, and `Migrate()` threw in four starts of six. It needs no marker to be met: an
+  `ImmutableHashSet<string>` beside an `ICollection<string>` is a measured pair on PostgreSQL, and a JSON text on SQL Server. Two types decide, the
+  collection's (`ImmutableHashSet`, `ImmutableDictionary`, `FrozenSet`) and its elements', and **what was measured to have one order stays taken**: numbers, dates, a `Guid` and an
+  enum, one part or none, a `FrozenSet<string>` under an ordinal comparer. No snapshot is asked, since it holds the text. One process has one seed, so
+  `HashOrderTests` stands comparers of its own in for the others: each answer has to be one text under every comparer, or the refusal. A set or a dictionary a later .NET
+  brings fails there until two processes were asked about it. **Not seen are a copy**, a `List` filled from such a set, **and what a stated converter writes**, which may order the
+  parts and is right then (#773).
 - **Inside it a declaration means what EF Core's query means, and the query is the judge, by its rows** (`UncheckedPairsLiveTests` in both
   packages). A type is one line there and nothing is known of it. A cell that differs from the query and from C# is a defect and gets an issue
   (there is none); one that is C#'s is right, whatever the query's constant is.

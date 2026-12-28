@@ -215,7 +215,21 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        return Written(property, path, mapping => (mapping.GenerateSqlLiteral(held), mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held));
+        return Written(property, path, mapping =>
+        {
+            var stored = mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held;
+            // A provider's converter writes the parts as it is handed them, a set as its JSON. One the model states may order them.
+            RequireAnOrder(path, StatesAConverter(path) ? stored : held);
+            return (mapping.GenerateSqlLiteral(held), stored);
+        });
+    }
+
+    // Sql.Unchecked lifts nothing here: it says what a pair of types means, and this is no question of that. No snapshot is asked, since
+    // it holds the text and a lambda is bound on the context's own model alone (#771).
+    private void RequireAnOrder(string path, object? value)
+    {
+        if (HashOrder.Of(value) is var (collection, hashed))
+            throw new NotSupportedException(SchemaKitStrings.NoOrderThatLasts(entityType.ShortName(), path, collection, hashed));
     }
 
     // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
@@ -267,6 +281,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return Written(property, path, mapping =>
         {
             var member = stored.Of(held);
+            RequireAnOrder(path, member);
             return (mapping.GenerateProviderValueSqlLiteral(member), member);
         });
     }

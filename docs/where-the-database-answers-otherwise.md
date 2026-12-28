@@ -183,9 +183,22 @@ is rejected with a message that says how:
   On PostgreSQL that is also so for some arrays and lists: of JSON, `cidr`, `macaddr`, `NpgsqlInet`, `pg_lsn`, bits,
   `hstore`, `tsvector` and the geometric types, but for a `point[]` without nulls, and of `ltree` with nulls. It
   is so for a `HashSet<T>`, a `SortedSet<T>`, a `Queue<T>`, a `Stack<T>`, a `LinkedList<T>`, an `IImmutableList<T>`
-  and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. An `ImmutableDictionary` has its pairs in another
-  order each time your application starts, so a condition with one would be another text in each build. Use
-  a `Dictionary`.
+  and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. The next point has the
+  `ImmutableDictionary`.
+- **A set or a dictionary that is in another order each time your application starts.** An `ImmutableDictionary`, an
+  `ImmutableHashSet` and some `FrozenSet`s are in the order of their hash codes, and .NET makes those of a string anew in
+  each process. A condition with one would be another text in each build. `migrations add` would drop the index and create it
+  again, and `Migrate()` would throw on some starts and not on others. Your model fails to build
+  (`NotSupportedException`), inside `Sql.Unchecked(…)` too. Use a `Dictionary<string, string>` or a `List<T>`, and fill it in an order of
+  your own:
+
+  ```csharp
+  string[] tags = ["cold", "fragile"];   // and not [.. anImmutableHashSet]
+  ```
+
+  A copy has the order of the set it was made from, and SchemaKit cannot know that. The same is true of a value converter of yours that
+  writes a set or a dictionary, as JSON for example. Order the parts yourself in both. Numbers, dates, a `Guid` and an enum have the same hash code
+  everywhere, so a set of those works.
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for
@@ -216,4 +229,4 @@ Each point on this page is a live test, on PostgreSQL 16 and 18 and on SQL Serve
 `LambdaOverARowLiveTests`, `ConcatenationStoreTypeLiveTests` for `jsonb`, `ltree`,
 `vector`, `halfvec` and a domain over one, `OwnOperatorKeyLiveTests` for a member stated `json`,
 `TransactionIdLiteralTests` for `xid`, `cid` and `oid`, and `CutValueTests`, `SqlServerCutValueTests` and `ValueGridLiveTests` for the values a column cuts or
-cannot hold.
+cannot hold. `HashOrderTests` has the sets and dictionaries.

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Harness;
@@ -33,6 +34,14 @@ public sealed class ParcelRow
     public TimeSpan Opens { get; set; }
 
     public ParcelSlip Slip { get; set; } = new();
+}
+
+/// <summary>Two columns of pairs that have another order in each process.</summary>
+public sealed class ParcelBag
+{
+    public int Id { get; set; }
+    public ImmutableDictionary<string, string> Pairs { get; set; } = ImmutableDictionary<string, string>.Empty;
+    public ImmutableDictionary<string, string> Others { get; set; } = ImmutableDictionary<string, string>.Empty;
 }
 
 /// <summary>A JSON document.</summary>
@@ -107,6 +116,31 @@ public sealed class UncheckedTests
 
         StringAssert.Contains(Refused(() => Index(x => x.Former ?? x.Code)), "beside 'Former'");
         StringAssert.Contains(Refused(() => Index(x => x.Zone + "a")), "beside 'Zone'");
+    }
+
+    /// <summary>
+    /// Whether the text of a value is the same in the next process is no question of a pair, so the marker lifts nothing (#771). Beside another column there is no
+    /// value, and the marker lifts the refusal of the pair as it does any other.
+    /// </summary>
+    [TestMethod]
+    public void The_marker_takes_no_value_that_has_another_order_in_each_process()
+    {
+        var pairs = ImmutableDictionary<string, string>.Empty.Add("a", "1").Add("b", "2");
+        foreach (var when in new Expression<Func<ParcelBag, bool>>[] { x => x.Pairs == pairs, x => Sql.Unchecked(x.Pairs == pairs), x => Sql.Unchecked(x.Pairs) != pairs })
+        {
+            var message = Refused(() => Create(Bags(when)));
+            StringAssert.Contains(message, "'Pairs' on ParcelBag is compared with an ImmutableDictionary<String, String>, which hands out what it holds by hash codes", when.ToString());
+            StringAssert.Contains(message, "Sql.Unchecked changes nothing about that.");
+        }
+
+        StringAssert.Contains(Refused(() => Create(Bags(x => x.Pairs == x.Others))), "beside 'Pairs', which is stored as 'hstore'");
+        StringAssert.Contains(Create(Bags(x => Sql.Unchecked(x.Pairs == x.Others))), "WHEN (OLD.\"Pairs\" = OLD.\"Others\")");
+
+        static Action<ModelBuilder> Bags(Expression<Func<ParcelBag, bool>> when) => m =>
+        {
+            m.DeclarePostgres(pg => [pg.RowConstraintFunction()]);
+            m.Entity<ParcelBag>().DeclarePostgres(pg => [pg.DeleteGuard("rc", when: when)]);
+        };
     }
 
     [TestMethod]
