@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Internal;
 using CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Harness;
@@ -37,6 +38,20 @@ public sealed class LabelledCabin : ILabelled
     public int Tag { get; set; }
 }
 
+/// <summary>A set that is in another order in each process.</summary>
+public sealed class TaggedCabin
+{
+    public int Id { get; set; }
+    public ImmutableHashSet<string> Tags { get; set; } = [];
+}
+
+/// <summary>The same table with the set as it was filled in.</summary>
+public sealed class CabinInOrder
+{
+    public int Id { get; set; }
+    public List<string> Tags { get; set; } = [];
+}
+
 /// <summary>
 /// Every way out a message of the package's names, followed (#554, #553, #572), as the kernel's
 /// <c>WaysOutTests</c> follows the kernel's. <c>WaysOutLiveTests</c> runs each on the server.
@@ -68,6 +83,26 @@ public sealed class WaysOutTests
 
     private static WayOut Row(string message, string says, Action<ModelBuilder> refused, Action<ModelBuilder> followed, string writes, Action<ModelBuilder>? before = null)
         => new($"SqlServerStrings.{message}", says) { Refused = refused, Before = before ?? Cabins, Followed = followed, Writes = writes };
+
+    private static readonly List<string> TagsInOrder = ["b", "a"];
+
+    private static void InOrder(ModelBuilder modelBuilder) => modelBuilder.Entity<CabinInOrder>().ToTable("tagged").Property(x => x.Tags).HasMaxLength(200);
+
+    // The kernel's message, whose own rows are on PostgreSQL: a set is a JSON text here, in a column of the same type for either property (#771).
+    private static WayOut Tagged(string says, Expression<Func<CabinInOrder, bool>> followed)
+        => new("SchemaKitStrings.NoOrderThatLasts", says)
+        {
+            Refused = m =>
+            {
+                var tags = TagsInOrder.ToImmutableHashSet();
+                var tagged = m.Entity<TaggedCabin>().ToTable("tagged");
+                tagged.Property(x => x.Tags).HasMaxLength(200);
+                tagged.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: x => x.Tags == tags, name: "ix")]);
+            },
+            Before = InOrder,
+            Followed = Both(InOrder, m => m.Entity<CabinInOrder>().DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: followed, name: "ix")])),
+            Writes = "WHERE [Tags] = N''[\"b\",\"a\"]''",
+        };
 
     private static Action<ModelBuilder> ByHand(string where) => With(m => m.Entity<Cabin>().DeclareSqlServerUnchecked(
         [new SqlServerIndex.Nonclustered([new SqlServerKey("A")]) { Name = "ix", Where = new Predicate(SqlTemplate.Raw(where)) }]));
@@ -230,6 +265,8 @@ public sealed class WaysOutTests
         Row("WayOutOfACompressionBesideASparseColumn", "take compression: out of the declaration", Both(Compressed, SparseT), Both(Nonclustered, SparseT), PlainIndex, With(SparseT)),
         Row("WayOutOfACompressionBesideASparseColumn", "or IsSparse() off the property", Both(Compressed, SparseT), Both(Compressed, m => KeyIs(m, false)), "DATA_COMPRESSION = PAGE", With(SparseT)),
         Row("WayOutOfAnOnlineBuildBesideALargeObject", "Take online: out of the declaration", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex, With(LargeLong)),
+        Tagged("Use a List<String> in its place, and for the property where its type holds none, and fill it in an order of your own", x => x.Tags == TagsInOrder),
+        Tagged("Or write the comparison as SQL with the property's path", x => Sql.Raw<bool>("{Tags} = N'[\"b\",\"a\"]'")),
         // Scaffolded again from the snapshot before it, the statement is the one without ONLINE = ON.
         Row("WayOutOfAnOnlineBuildBesideALargeObject", "scaffold it again, or take ONLINE = ON out of it", Both(Online, LargeLong), Both(Clustered, LargeLong), ClusteredIndex + " WITH (DATA_COMPRESSION = NONE);", With(LargeLong)),
     ];

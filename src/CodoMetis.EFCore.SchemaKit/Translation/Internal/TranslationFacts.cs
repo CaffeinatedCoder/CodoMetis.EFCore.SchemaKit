@@ -228,7 +228,23 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         if (Held(value, property.ClrType) is not { } held)
             return null;
 
-        return Written(property, path, mapping => (mapping.GenerateSqlLiteral(held), mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held));
+        return Written(property, path, mapping =>
+        {
+            var stored = mapping.Converter is { } converter ? converter.ConvertToProvider(held) : held;
+            // Behind a converter the model states is what that one made, which may have put the parts in order. The provider's own writes them as it is
+            // handed them, a set as its JSON: also behind the model's, and where the model states the type to convert to and no converter.
+            RequireAnOrder(property, path, property.GetValueConverter() is { } own ? own.ConvertToProvider(held) : held, mapping);
+            return (mapping.GenerateSqlLiteral(held), stored);
+        });
+    }
+
+    // Sql.Unchecked lifts nothing here: it says what a pair of types means, and this is no question of that. No snapshot is asked, since
+    // it holds the text and a lambda is bound on the context's own model alone (#771).
+    // An element behind a converter the model states for the elements is that one's to order, as the whole is behind its own.
+    private void RequireAnOrder(IReadOnlyProperty property, string path, object? value, CoreTypeMapping mapping)
+    {
+        if (HashOrder.Of(value, property.GetElementType()?.GetValueConverter() is null ? mapping : null) is var (collection, ordered))
+            throw new NotSupportedException(SchemaKitStrings.NoOrderThatLasts(entityType.ShortName(), path, collection, ordered));
     }
 
     // A finite float in a column of floats is the spelling's to write: a mapping writes it with its
@@ -280,6 +296,7 @@ internal sealed class ModelFacts(IReadOnlyEntityType entityType, IRelationalType
         return Written(property, path, mapping =>
         {
             var member = stored.Of(held);
+            RequireAnOrder(property, path, member, mapping);
             return (mapping.GenerateProviderValueSqlLiteral(member), member);
         });
     }
