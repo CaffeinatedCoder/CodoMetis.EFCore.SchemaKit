@@ -173,8 +173,8 @@ public sealed class VectorKeyTests
     }
 
     /// <summary>
-    /// With an array behind, the package casts a vector only where EF Core's query has the text as an element of the array too, and
-    /// PostgreSQL rejects the key where it rejects the query (#727).
+    /// With an array behind, a key inside <c>Sql.Unchecked</c> is what EF Core's query has, a vector's text as an element of the array where it has that,
+    /// and PostgreSQL rejects the key where it rejects the query. Where the package knows of no query the key is refused (#756).
     /// </summary>
     [TestMethod]
     [TestCategory("Integration")]
@@ -184,11 +184,18 @@ public sealed class VectorKeyTests
                  {
                      (x => x.Embedding + (x.Number + x.Title) + x.Tags, null), (x => x.Number + (x.Embedding + x.Title) + x.Tags, null),
                      // A vector without a size, which the query casts the number to, and two the server merges.
-                     (x => x.Number + (x.Any + x.Title) + x.Tags, "42883"), (x => x.Any + (x.Number + x.Title) + x.Tags, null), (x => x.Embedding + x.Stored + x.Tags, "42883"),
+                     (x => x.Number + (x.Any + x.Title) + x.Tags, "refused"), (x => x.Any + (x.Number + x.Title) + x.Tags, null), (x => x.Embedding + x.Stored + x.Tags, "refused"),
                      // A string stored as a vector beside a number (#747).
                      (x => x.Stored + x.Number + x.Tags, null), (x => x.Number + x.Stored + x.Tags, null), (x => x.Stored + x.Tags, "42883"),
                  })
         {
+            if (code is "refused")
+            {
+                using var refused = new RackContext(key, "Host=localhost");
+                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => refused.Model, key.ToString()).Message, "SchemaKit knows of no such query");
+                continue;
+            }
+
             using var database = new LiveDatabase();
             string query;
             using (var asked = new RackContext(key, database.ConnectionString)) query = asked.Set<Rack>().OrderBy(key).Select(x => x.Id).ToQueryString();

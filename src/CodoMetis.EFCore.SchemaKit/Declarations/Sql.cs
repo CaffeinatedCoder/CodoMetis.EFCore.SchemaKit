@@ -48,12 +48,14 @@ public static class Sql
     /// <para>
     /// It is also the way to take <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c> over an enum the database has a type for, which it
     /// orders by the labels as they were created there. And it takes a comparison with a value that the property's converter does not give back as it was, 70000 of
-    /// an <c>int</c> with <c>HasConversion&lt;short&gt;()</c>.
+    /// an <c>int</c> with <c>HasConversion&lt;short&gt;()</c>. And it takes a key that joins what the database does not join to a text, an array
+    /// on PostgreSQL, as EF Core's query has it, where SchemaKit knows of such a query.
     /// </para>
     /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It
-    /// is translated as if it were not there, so the declaration is the same object with it and without it.
-    /// It lifts no other refusal.
+    /// is translated as if it were not there, so the declaration is the same object with it and without it. The one exception is a key that
+    /// joins an array: an earlier version may have stored another text for it, and the index is dropped and created once then.
+    /// It lifts no other refusal than these.
     /// </para>
     /// </remarks>
     /// <param name="part">The part of the lambda: a condition, a key, or the property by itself.</param>

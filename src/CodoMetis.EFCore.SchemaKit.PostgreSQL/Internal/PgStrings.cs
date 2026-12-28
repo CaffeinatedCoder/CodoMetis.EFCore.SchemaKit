@@ -87,6 +87,10 @@ internal static class PgStrings
         => $"Npgsql saves {ValueText.Of(value)} into a column of the type '{storeType}' as {held}, which is another number. Compare it with {held}, "
            + $"or store the property as a floating-point number, with HasColumnType(\"double precision{(isElement ? "[]" : "")}\").";
 
+    public static string JoinsAnArray(string array, string storeType)
+        => $"{array} is an array, {storeType}, and PostgreSQL makes no text of one there: what you join to it becomes one more element, or the migration fails. "
+           + "Make each property a key of its own, pg.BTree([pg.Key(x => x.Title), pg.Key(x => x.Tags)]).";
+
     /// <summary>The order PostgreSQL has for an enum is its labels', and only the database says which that is.</summary>
     public static string OrderOfTheLabels(string storeType)
         => $"PostgreSQL orders the enum '{storeType}' by its labels in the order they were created, which need not be the order of the values in C#: MapEnum creates them in alphabetical "

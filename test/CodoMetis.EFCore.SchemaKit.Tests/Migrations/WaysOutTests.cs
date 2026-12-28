@@ -78,6 +78,7 @@ public sealed class Ware : ITagged
     public Stamp Stamp { get; set; } = new("");
 
     public byte[] Bytes { get; set; } = [];
+    public string[] Tags { get; set; } = [];
 
     /// <summary>In a column with two decimal places.</summary>
     public int Cents { get; set; }
@@ -327,6 +328,9 @@ public sealed class WaysOutTests
             Provider = options => options.UseNpgsql("Host=nowhere", o => { o.UseSchemaKit(); o.MapEnum<Mood>("mood"); }),
         },
         // PostgreSQL's package says which types those are, and its tests follow the way to the rows (#688).
+        OfAKey("NotJoined", "Or put Sql.Unchecked(…) around the key", x => x.S + x.Tags, x => Sql.Unchecked(x.S + x.Tags), "((\"S\" || \"Tags\"))"),
+        OfAKey("NotJoined", "write the key as SQL with the properties' paths", x => x.D + x.S + x.Tags, x => Sql.Raw<string>("{D}::text || {S} || {Tags}"), "(\"D\"::text || \"S\" || \"Tags\")"),
+        OfAKey("NotJoinedInAQuery", "Write the key as SQL with the properties' paths", x => x.Tags + "a", x => Sql.Raw<string>("{Tags} || ARRAY['a']"), "(\"Tags\" || ARRAY['a'])"),
         new("SchemaKitStrings.JoinedAsNoText", "Write the text of each as SQL with the property's path")
         {
             Refused = Both(Where(x => x.S + "-" + x.A == "{}-1"), Json), Before = Both(Wares, Json),
