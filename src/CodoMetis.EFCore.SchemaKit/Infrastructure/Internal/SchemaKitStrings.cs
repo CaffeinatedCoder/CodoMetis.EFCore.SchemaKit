@@ -265,11 +265,10 @@ internal static class SchemaKitStrings
     public static string LiteralRefusedByMapping(string entity, string path, string reason)
         => $"A value compared with '{path}' on {entity} cannot be written as that column stores it: {reason}";
 
-    public static string NoOrderThatLasts(string entity, string path, Type collection, Type hashed)
-        => $"'{path}' on {entity} is compared with {Article(TypeName(collection))} {TypeName(collection)}, which hands out what it holds by hash codes. Those of a {TypeName(hashed)} are others in each " +
-           "process, so the declaration would be another one at each build, and the next migration would drop its object and create it again. Sql.Unchecked changes nothing about that. " +
-           $"Use a {(collection.GetGenericArguments() is [var key, var value] ? $"Dictionary<{TypeName(key)}, {TypeName(value)}>" : $"List<{TypeName(hashed)}>")} for the value, and for the property " +
-           "where its type holds none, and fill it in an order of your own: a copy has the order of what it was copied from. " +
+    public static string NoOrderThatLasts(string entity, string path, Type collection, Type ordered)
+        => $"'{path}' on {entity} is compared with what {Article(TypeName(collection))} {TypeName(collection)} holds, in the order of hash codes. Those are not known to be the same in every process: .NET makes " +
+           "a string's anew in each. So the declaration could be another one at each build, and the next migration would drop its object and create it again. Sql.Unchecked changes nothing about that. " +
+           $"Use a {TypeName(ordered)} in its place, and for the property where its type holds none, and fill it in an order of your own: a copy has the order of what it was copied from. " +
            $"Or write the comparison as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
     public static string ReadThroughAnotherMember(string lambda, string member, string entityType)
@@ -676,8 +675,22 @@ internal static class SchemaKitStrings
     private static string TypeName(Type type)
         => Nullable.GetUnderlyingType(type) is { } underlying ? underlying.Name + "?"
          : type.IsArray ? TypeName(type.GetElementType()!) + "[]"
-         : type.IsGenericType ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GetGenericArguments().Select(TypeName))}>"
+         : type.IsGenericType ? GenericName(type)
          : type.Name;
+
+    // A type inside a generic one has that one's arguments ahead of its own, and none in its name: ImmutableDictionary<String, String>.Builder (#778).
+    private static string GenericName(Type type)
+    {
+        List<string> names = [];
+        var arguments = type.GetGenericArguments();
+        for (var one = type; one is { IsGenericType: true }; one = one.DeclaringType)
+        {
+            var own = (one.DeclaringType?.GetGenericArguments().Length ?? 0)..one.GetGenericArguments().Length;
+            names.Insert(0, one.Name.Split('`')[0] + (own.Start.Value == own.End.Value ? "" : $"<{string.Join(", ", arguments[own].Select(TypeName))}>"));
+        }
+
+        return string.Join(".", names);
+    }
 
     public static string MemberOfScalarNotTranslated(System.Linq.Expressions.Expression member, string name, Type owner)
         => $"The expression '{member}' reads {name} of a {owner.Name}, which is not a property the model maps and has no " +

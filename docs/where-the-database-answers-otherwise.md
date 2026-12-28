@@ -185,20 +185,28 @@ is rejected with a message that says how:
   is so for a `HashSet<T>`, a `SortedSet<T>`, a `Queue<T>`, a `Stack<T>`, a `LinkedList<T>`, an `IImmutableList<T>`
   and the immutable sets, queues and stacks too. EF Core throws when you save one, so use a `List<T>`. The next point has the
   `ImmutableDictionary`.
-- **A set or a dictionary that is in another order each time your application starts.** An `ImmutableDictionary`, an
-  `ImmutableHashSet` and some `FrozenSet`s are in the order of their hash codes, and .NET makes those of a string anew in
-  each process. A condition with one would be another text in each build. `migrations add` would drop the index and create it
+- **A set or a dictionary that may be in another order each time your application starts.** An `ImmutableDictionary`, an
+  `ImmutableHashSet` and a `FrozenSet` are in the order of their hash codes, and .NET makes those of a string anew in
+  each process. A condition with one could be another text in each build. `migrations add` would drop the index and create it
   again, and `Migrate()` would throw on some starts and not on others. Your model fails to build
-  (`NotSupportedException`), inside `Sql.Unchecked(…)` too. Use a `Dictionary<string, string>` or a `List<T>`, and fill it in an order of
-  your own:
+  (`NotSupportedException`), inside `Sql.Unchecked(…)` too. So it does for a set inside a list, for a set's builder, for a
+  `ReadOnlySet<T>` around one, and for the `Keys` and `Values` of an `ImmutableDictionary`. Use a `Dictionary<string, string>` or a
+  `List<T>`, and fill it in an order of your own:
 
   ```csharp
   string[] tags = ["cold", "fragile"];   // and not [.. anImmutableHashSet]
   ```
 
-  A copy has the order of the set it was made from, and SchemaKit cannot know that. The same is true of a value converter of yours that
-  writes a set or a dictionary, as JSON for example. Order the parts yourself in both. Numbers, dates, a `Guid` and an enum have the same hash code
-  everywhere, so a set of those works.
+  Some sets always have the same order and work: one of numbers, dates, `Guid`s or an enum, one with a single
+  element, and a `FrozenSet<string>` without a null that you made with an ordinal comparer. If that comparer ignores case, the set may hold only ASCII.
+  A set of a type of your own is rejected even if its order never changes, since SchemaKit cannot tell.
+
+  SchemaKit does not notice the order in these places, so put the parts in order yourself:
+  - in a copy, such as a `List<T>` you filled from such a set, or the keys of a `ConcurrentDictionary` with a `Uri` as its key
+  - in a query over such a set, such as `tags.Where(…)`, and in the keys of an `ImmutableDictionary` you hold as an `IDictionary`
+  - in what a value converter of yours writes, as JSON for example
+  - in a `jsonb` column inside `Sql.Unchecked(…)`: a set or a dictionary in a property of your class or in a
+    `Dictionary<TKey, TValue>`, and a `ReadOnlyDictionary`, a `FrozenDictionary` or a `ConcurrentDictionary`
 - **A value your column cuts.** A `date` column holds no time, so a condition with noon on 2 January would
   be about the whole day. Your model fails to build (`NotSupportedException`), and the message says what
   the column holds of the value and how to keep the rows you mean. For the rows before that noon, for

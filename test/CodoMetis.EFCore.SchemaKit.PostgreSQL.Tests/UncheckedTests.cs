@@ -129,7 +129,7 @@ public sealed class UncheckedTests
         foreach (var when in new Expression<Func<ParcelBag, bool>>[] { x => x.Pairs == pairs, x => Sql.Unchecked(x.Pairs == pairs), x => Sql.Unchecked(x.Pairs) != pairs })
         {
             var message = Refused(() => Create(Bags(when)));
-            StringAssert.Contains(message, "'Pairs' on ParcelBag is compared with an ImmutableDictionary<String, String>, which hands out what it holds by hash codes", when.ToString());
+            StringAssert.Contains(message, "'Pairs' on ParcelBag is compared with what an ImmutableDictionary<String, String> holds, in the order of hash codes", when.ToString());
             StringAssert.Contains(message, "Sql.Unchecked changes nothing about that.");
         }
 
