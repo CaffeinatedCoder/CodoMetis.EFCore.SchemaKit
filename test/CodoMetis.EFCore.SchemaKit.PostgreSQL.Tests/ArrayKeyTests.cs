@@ -37,8 +37,17 @@ public sealed class Shelf
 
     /// <summary>In an <c>int4multirange</c>.</summary>
     public NpgsqlRange<int>[] Spans { get; set; } = [];
+
+    /// <summary>In a <c>jsonb</c>.</summary>
+    public List<ShelfPoint>? Points { get; set; }
+
+    /// <summary>In a <c>jsonb</c>.</summary>
+    public ShelfPoint[]? Corners { get; set; }
     public ShelfPaper Paper { get; set; } = new();
 }
+
+/// <summary>What only JSON holds a list of.</summary>
+public sealed record ShelfPoint(int X, int Y);
 
 /// <summary>A JSON document.</summary>
 public sealed class ShelfPaper
@@ -64,6 +73,8 @@ public sealed class ArrayKeyTests
             shelf.Property(x => x.Place).HasColumnType("character varying(20)");
             shelf.Property(x => x.Grades).HasColumnType("smallint[]");
             shelf.Property(x => x.Named).HasColumnType("pg_catalog.bytea");
+            shelf.Property(x => x.Points).HasColumnType("jsonb");
+            shelf.Property(x => x.Corners).HasColumnType("jsonb");
             shelf.ComplexProperty(x => x.Paper, paper => paper.ToJson());
             shelf.DeclarePostgres(pg => [declare(pg)]);
         });
@@ -96,9 +107,11 @@ public sealed class ArrayKeyTests
                      (x => x.Title + x.Grades, "{Grades} is an array, smallint[],"),
                      (x => x.Title + (object)x.Tags, "{Tags} is an array, text[],"),
                      (x => x.Title + (x.MaybeTags ?? x.Tags), "coalesce({MaybeTags}, {Tags}) is an array, text[],"),
-                     // Two names of one type have no store type together.
-                     (x => x.Title + (x.MaybeTags ?? x.Short), "coalesce({MaybeTags}, {Short}) is an array, and"),
-                     (x => x.Title + (x.MaybeTags ?? Sql.Raw<string[]>("'{}'::text[]")), "coalesce({MaybeTags}, ('{}'::text[])) is an array, and"),
+                     // Two names of one type have no store type together, nor has a column beside SQL written by hand: each column is asked about.
+                     (x => x.Title + (x.MaybeTags ?? x.Short), "coalesce({MaybeTags}, {Short}) is an array, text[],"),
+                     (x => x.Title + (x.MaybeTags ?? Sql.Raw<string[]>("'{}'::text[]")), "coalesce({MaybeTags}, ('{}'::text[])) is an array, text[],"),
+                     (x => x.Title + (Sql.Raw<string[]>("'{}'::text[]") ?? x.MaybeTags), "coalesce(('{}'::text[]), {MaybeTags}) is an array, text[],"),
+                     (x => x.Title + ((x.MaybeTags ?? Sql.Raw<string[]>("'{}'::text[]")) ?? x.Short), "is an array, text[],"),
                      (x => x.Number + (x.Tags + x.Title), "{Tags} is an array, text[],"),
                      (x => x.Data + (x.Number + (x.Tags + x.Title)), "{Tags} is an array, text[],"),
                      (x => x.Title + x.Number + x.Nick + x.Tags, "{Tags} is an array, text[],"),
@@ -152,6 +165,8 @@ public sealed class ArrayKeyTests
                      (x => x.Tags + x.Title + x.Nick, "((\"Tags\" || \"Title\") || \"Nick\")", "\"Tags\" || \"Title\" || \"Nick\""),
                      (x => x.Title + x.Tags + x.Number, "((\"Title\" || \"Tags\") || \"Number\"::text)", "\"Title\" || \"Tags\" || \"Number\"::text"),
                      (x => x.Tags + (x.Number + x.Title), "((\"Tags\" || \"Number\"::text) || \"Title\")", "\"Tags\" || \"Number\"::text || \"Title\""),
+                     (x => x.Title + x.Tags + x.Short, "((\"Title\" || \"Tags\") || \"Short\")", "\"Title\" || \"Tags\" || \"Short\""),
+                     (x => x.Tags + (x.Title + x.Short), "((\"Tags\" || \"Title\") || \"Short\")", "\"Tags\" || \"Title\" || \"Short\""),
                      (x => x.Title + (x.MaybeTags ?? x.Tags), "(\"Title\" || coalesce(\"MaybeTags\", \"Tags\"))", "\"Title\" || COALESCE(\"MaybeTags\", \"Tags\")"),
                  })
         {
@@ -194,6 +209,9 @@ public sealed class ArrayKeyTests
         CollectionAssert.AreEqual(
             new[] { "DROP INDEX ix;", "CREATE INDEX ix ON shelves (((\"Tags\" || \"Nick\")));", "back", "DROP INDEX ix;", "CREATE INDEX ix ON shelves (((\"Tags\" || coalesce(\"Nick\", ''))));" },
             From("({Tags} || coalesce({Nick}, ''))", x => Sql.Unchecked(x.Tags + x.Nick)));
+        CollectionAssert.AreEqual(
+            new[] { "DROP INDEX ix;", "CREATE INDEX ix ON shelves ((((\"Title\" || \"Number\"::text) || \"Tags\")));", "back", "DROP INDEX ix;", "CREATE INDEX ix ON shelves ((((\"Title\" || \"Number\") || \"Tags\")));" },
+            From("(({Title} || {Number}) || {Tags})", x => Sql.Unchecked(x.Title + x.Number + x.Tags)));
 
         static string[] From(string stored, Expression<Func<Shelf, string>> key)
         {
@@ -211,6 +229,15 @@ public sealed class ArrayKeyTests
     {
         foreach (var key in new Expression<Func<Shelf, string>>[] { x => x.Title + x.Data, x => x.Data + "a", x => x.Title + (x.Named ?? x.Data), x => x.Title + x.Spans, x => x.Title + Sql.Raw<string[]>("{Tags}"), x => x.Title + (Sql.Unchecked(x.MaybeTags) ?? Sql.Raw<string[]>("{Tags}")) })
             StringAssert.StartsWith(Create(pg => pg.BTree(key, name: "ix")), "CREATE INDEX ix ON shelves", key.ToString());
+
+        // A list in a jsonb beside SQL written by hand is as little one, in the marker and outside it.
+        foreach (var (key, written) in new (Expression<Func<Shelf, string>>, string)[]
+                 {
+                     (x => x.Title + (x.Points ?? Sql.Raw<List<ShelfPoint>>("'[]'::jsonb")), "(\"Title\" || coalesce(coalesce(\"Points\", ('[]'::jsonb))::text, ''))"),
+                     (x => x.Title + (x.Corners ?? Sql.Raw<ShelfPoint[]>("'[]'::jsonb")), "(\"Title\" || coalesce(coalesce(\"Corners\", ('[]'::jsonb))::text, ''))"),
+                 })
+        foreach (var each in new[] { key, key.InMarker() })
+            StringAssert.Contains(Create(pg => pg.BTree(each, name: "ix")), written, each.ToString());
 
         // SQL by hand is whatever it says, whichever type the lambda gives it, and is written as it was.
         StringAssert.Contains(Create(pg => pg.BTree(x => x.Title + Sql.Raw<string[]>("to_jsonb({Tags})"), name: "ix")), "(\"Title\" || coalesce((to_jsonb(\"Tags\"))::text, ''))");

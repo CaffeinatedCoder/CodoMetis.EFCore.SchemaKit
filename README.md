@@ -372,8 +372,9 @@ Good to know:
 
 - **Put it around the part it is for,** the comparison, the `??` or the `+` with that column. The rest of
   the lambda, `x.Open` above, keeps the meaning C# gives it.
-- **It changes nothing in your migrations.** The SQL is the same with it and without it, so adding it to
-  a lambda you already have makes no migration.
+- **It changes nothing in your migrations, but for a key that joins an array.** The SQL is the same with it and
+  without it, so adding it to a lambda you already have makes no migration. A key that joins an array on PostgreSQL
+  can have another text than the one an earlier version wrote. The next migration then drops the index and creates it once.
 - **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=`.
   PostgreSQL has an order of its own for such an enum, and inside `Sql.Unchecked` you take that order.
   [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)

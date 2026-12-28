@@ -1463,7 +1463,7 @@ internal static partial class LambdaTranslator
                         ? SchemaKitStrings.MembersJoinedAsJson(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].MemberStoreType))])
                         : SchemaKitStrings.JoinedAsNoText(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].StoreType))]))));
 
-                RequireJoinable(concat, nodes, operands, root);
+                operands = RequireJoinable(concat, nodes, operands, root);
                 RequireMeasured(concat, nodes, root);
                 return root.Spelling.Concatenation(operands);
             }

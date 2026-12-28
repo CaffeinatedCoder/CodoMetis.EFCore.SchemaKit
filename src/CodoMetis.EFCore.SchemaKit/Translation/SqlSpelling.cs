@@ -282,7 +282,8 @@ public abstract class SqlSpelling
     /// <param name="operands">
     /// The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed, in their order, without the columns that stand in
     /// <see cref="Sql.Unchecked{T}" />. One alone where the others do. Where the answer is null for those, all of them: an answer then says that the
-    /// key stands in the marker for it, and the kernel refuses one EF Core has no query for.
+    /// key stands in the marker for it, and the kernel refuses one EF Core has no query for. A <c>??</c> whose columns have several store types, or that
+    /// has SQL written by hand in it, is asked about by itself ahead of that, as one of the store type of each column, and keeps the first one there is an answer for.
     /// </param>
     public virtual string? WhyNotJoined(IReadOnlyList<SpelledOperand> operands) => null;
 

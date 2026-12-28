@@ -13,20 +13,29 @@ internal static partial class LambdaTranslator
     /// <param name="nodes">Its operands, from left to right.</param>
     /// <param name="operands">The same as the spelling is handed them.</param>
     /// <param name="root">The scope.</param>
-    private static void RequireJoinable(BinaryExpression concat, IReadOnlyList<System.Linq.Expressions.Expression> nodes, IReadOnlyList<SpelledOperand> operands, Scope root)
+    /// <returns>The operands to hand the spelling, a <c>??</c> with the store type it was told by where it is joined to nothing.</returns>
+    private static List<SpelledOperand> RequireJoinable(BinaryExpression concat, IReadOnlyList<System.Linq.Expressions.Expression> nodes, List<SpelledOperand> operands, Scope root)
     {
         // Only the model knows a store type, and a condition has rules of its own.
-        if (root.OfACondition || !root.Facts.OfTheModel) return;
+        if (root.OfACondition || !root.Facts.OfTheModel) return operands;
 
+        operands = [.. operands.Zip(nodes, ToldByAColumn)];
         List<SpelledOperand> outside = [.. operands.Where((_, at) => !IsInTheMarker(nodes[at]))];
         var refused = outside.Count > 0 ? root.Spelling.WhyNotJoined(outside) : null;
-        if ((refused ?? root.Spelling.WhyNotJoined(operands)) is not { } reason) return;
+        if ((refused ?? root.Spelling.WhyNotJoined(operands)) is not { } reason) return operands;
 
         var hasAQuery = HasAQuery(concat, root);
-        if (refused is null && hasAQuery) return;
+        if (refused is null && hasAQuery) return operands;
 
         reason = RawSql.Unmarked(reason);
         throw new NotSupportedException(hasAQuery ? SchemaKitStrings.NotJoined(concat, root.Facts.EntityType, reason) : SchemaKitStrings.NotJoinedInAQuery(concat, root.Facts.EntityType, reason));
+
+        // A ?? whose columns have several store types, or beside SQL written by hand, has none, and its C# type says nothing: a list is in a
+        // jsonb as well. So it is asked about by each of its columns. Any other operand, and one that is joined, stays as it is.
+        SpelledOperand ToldByAColumn(SpelledOperand operand, System.Linq.Expressions.Expression node)
+            => operand is { StoreType: null, IsValue: false } && Conversions.Peel(node).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                   ? Alternatives(coalesce, root).Select(part => operand with { StoreType = StoreType(part.Node, root) }).Where(told => told.StoreType is not null && root.Spelling.WhyNotJoined([told]) is not null).Append(operand).First()
+                   : operand;
 
         // A ?? is inside where each of its columns is. SQL written by hand is the consumer's own word for what it is.
         bool IsInTheMarker(System.Linq.Expressions.Expression operand)

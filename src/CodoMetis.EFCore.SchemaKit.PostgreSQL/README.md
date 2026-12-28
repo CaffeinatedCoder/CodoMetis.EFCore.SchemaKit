@@ -123,8 +123,9 @@ query, so PostgreSQL uses the index when a query sorts by it. Good to know:
   with an index or without one.
 - **Some keys have no query to follow.** Your model fails to build for these inside `Sql.Unchecked(…)` too. EF Core
   cannot translate an array beside a text you wrote, `x.Tags + "a"`. SchemaKit knows of no query for
-  `x.Data + x.Title + x.Tags` with a `byte[]`, for two arrays in one key, for a value of yours that is null, or for a
-  cast around a part of the key, `(object)(x.Tags + x.Title) + x.Title`. Write them as SQL:
+  `x.Data + x.Title + x.Tags` with a `byte[]`, for a value of yours that is null, or for a cast around a part of the
+  key, `(object)(x.Tags + x.Title) + x.Title`. Nor for some keys with two arrays: `x.Tags + x.Title + x.Labels` fails,
+  and `x.Title + x.Tags + x.Labels` works. Write the ones that fail as SQL:
   `pg.BTree(x => Sql.Raw<string>("{Data}::text || {Title} || {Tags}"))`.
 - **PostgreSQL can still reject the key.** `Sql.Unchecked(…)` gives you the text of EF Core's query. It does not
   promise that PostgreSQL accepts that text. The migration then fails when it runs, as the query does (42883): for

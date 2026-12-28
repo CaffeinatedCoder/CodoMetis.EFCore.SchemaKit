@@ -8,14 +8,11 @@ internal sealed partial class NpgsqlSpelling
     // that EF Core has no query for, applied without an error (#705, #727, #746).
     /// <inheritdoc />
     public override string? WhyNotJoined(IReadOnlyList<SpelledOperand> operands)
-        => operands.FirstOrDefault(IsAnArray) is { Sql: { } array } operand ? PgStrings.JoinsAnArray(array, operand.StoreType) : null;
+        => operands.FirstOrDefault(IsAnArray) is { Sql: { } array, StoreType: { } storeType } ? PgStrings.JoinsAnArray(array, storeType) : null;
 
-    // By the column: a list in a text is none, a byte[] is a bytea, and an NpgsqlRange<int>[] an int4multirange. A ?? over two names of one
-    // type has no store type, and is told by its C# type; SQL written by hand has none either, and is whatever it says.
-    private static bool IsAnArray(SpelledOperand operand)
-        => operand.StoreType is { } storeType
-            ? storeType.EndsWith("[]", StringComparison.Ordinal)
-            : operand.Sql.StartsWith("coalesce(", StringComparison.Ordinal) && operand.Type != typeof(byte[]) && ArrayOf(operand.Type).IsArray;
+    // By the column and never by the C# type: a list in a text or a jsonb is none, a byte[] is a bytea, and an NpgsqlRange<int>[] an
+    // int4multirange. SQL written by hand has no store type, and is whatever it says.
+    private static bool IsAnArray(SpelledOperand operand) => operand.StoreType is { } storeType && storeType.EndsWith("[]", StringComparison.Ordinal);
 
     // What stands inside Sql.Unchecked: EF Core's own text for the lambda, which is what the promise there is (#715), and no rule of this
     // package's about what the server makes of a type. The query casts what C# boxes, and has the empty text for a null only where the lambda

@@ -1942,7 +1942,7 @@ what is still missing: `[SchemaFunction]`).
   of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **A key in which `+` joins
   an array is refused when the model is built, and no rule asks what stands where in the chain** (#756, decided by the maintainer on 2026-12-27; it took out the clauses of
   #705 and #727 and settled #746). A text beside an array is one element more of it, and C# has `System.String[]` there, so nothing says what such a key should be, and each clause left keys no query of
-  EF Core's has, applied without an error. The provider's spelling says so through `SqlSpelling.WhyNotJoined`, by the column's store type (`IsAnArray`: a `byte[]` in a `bytea` is none, #705), and the kernel
+  EF Core's has, applied without an error. The provider's spelling says so through `SqlSpelling.WhyNotJoined`, by the column's store type (`IsAnArray`: a `byte[]` in a `bytea` is none, #705) and never by the C# type, since a `List<Point>` is in a `jsonb` as well: a `??` without a store type of its own is asked about by each of its columns (`ToldByAColumn`). And the kernel
   refuses, with the lambda, and takes the array that stands in `Sql.Unchecked` (`RequireJoinable`, `LambdaTranslator.Joined.cs`). There the key is **EF Core's own text and no rule of the package's**
   (`ConcatenationWithAnArray`): `IsCastInTheQuery` writes the cast and `IsCoalescedInTheQuery` the empty text, which the query has where the lambda joins the operand to a text and not where it joins it to a
   class, `"Tags" || "Nick"`. Do not give it a cast the server would like better: what the server rejects then, it rejects in the query too. **Where the groups show no query the marker takes none** (`HasAQuery`): a
@@ -2127,7 +2127,7 @@ what is still missing: `[SchemaFunction]`).
   text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
   (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
-- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720) and the one of a value that does not come back (#766), and no other.** `UncheckedParts` takes it out of
+- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720), the one of a value that does not come back (#766) and the one of a key that joins an array (#756), and no other.** Of the last alone the text may be another than what was stored. `UncheckedParts` takes it out of
   the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
   a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:
