@@ -37,12 +37,14 @@ internal static partial class LambdaTranslator
 
             // A text beside a char that alone is cast, (object)x.Grade != "A" (#798). It was made the char it is and written through the
             // converter, "Grade" <> 65, which leaves out the row with 'A'. C# compares two references and EF Core's query the column's
-            // text, "Grade"::text <> 'A', and both keep that row. Taken where the column holds the very text, as SQL Server's of a char does, and
-            // for a text that is cast too, (object)"A", which the query writes through the converter as well.
+            // text, "Grade"::text <> 'A', and both keep that row. Taken where the column holds the very text, as SQL Server's of a char does, which a
+            // converter that makes another char does not, and for a text that is cast too, (object)"A", which the query writes through the converter
+            // as well. A number is never the text, whatever its digits: the character 5 stored as a decimal is 5.00 to the query.
             if (node is BinaryExpression beside && ValueComparison(beside, root) is var (side, asked, one) && asked == path && one is string text
                 && (Nullable.GetUnderlyingType(Conversions.Peel(side).Core.Type) ?? Conversions.Peel(side).Core.Type) == typeof(char)
                 && (ReferenceEquals(side, beside.Left) ? beside.Right : beside.Left).Type == typeof(string)
-                && root.Facts.Literal(path, text) is { Stored: var held } && held is not char && !text.Equals(held))
+                && root.Facts.Literal(path, text) is { Stored: var held }
+                && !text.Equals(held is char character ? character.ToString() : held as string, StringComparison.Ordinal))
                 throw new NotSupportedException(SchemaKitStrings.TextBesideAConvertedChar(node, root.Facts.EntityType, path, text));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)

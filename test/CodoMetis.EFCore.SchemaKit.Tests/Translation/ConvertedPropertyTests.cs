@@ -21,6 +21,12 @@ public sealed record StoredTag(string Value);
 /// <summary>The same as a struct that holds a number.</summary>
 public readonly record struct StoredRank(int Value);
 
+/// <summary>A JSON document with a <c>char</c> that is stored as its number.</summary>
+public sealed class StoredDocument
+{
+    public char Letter { get; set; }
+}
+
 /// <summary>A row whose every property is stored through a converter, but for those that begin with Plain.</summary>
 public sealed class StoredRow
 {
@@ -28,6 +34,9 @@ public sealed class StoredRow
     public char CharAsNumber { get; set; }
     public char? NCharAsNumber { get; set; }
     public char CharAsText { get; set; }
+    public char CharAsTheNext { get; set; }
+    public char CharAsLower { get; set; }
+    public char DigitAsDecimal { get; set; }
     public byte ByteTens { get; set; }
     public short ShortTens { get; set; }
     public int IntTens { get; set; }
@@ -57,6 +66,7 @@ public sealed class StoredRow
     public int PlainInt { get; set; }
     public char PlainChar { get; set; }
     public float PlainFloat { get; set; }
+    public StoredDocument Document { get; set; } = new();
 }
 
 /// <summary>
@@ -76,6 +86,10 @@ public sealed class ConvertedPropertyTests
         row.Property(x => x.CharAsNumber).HasConversion<int>();
         row.Property(x => x.NCharAsNumber).HasConversion<int?>();
         row.Property(x => x.CharAsText).HasConversion(v => ((int)v).ToString(), v => (char)int.Parse(v));
+        row.Property(x => x.CharAsTheNext).HasConversion(v => (char)(v + 1), v => (char)(v - 1));
+        row.Property(x => x.CharAsLower).HasConversion(v => char.ToLowerInvariant(v), v => char.ToUpperInvariant(v));
+        row.Property(x => x.DigitAsDecimal).HasConversion(v => (decimal)(v - '0'), v => (char)((int)v + '0')).HasPrecision(18, 2);
+        row.ComplexProperty(x => x.Document, document => document.ToJson().Property(x => x.Letter).HasConversion<int>());
         row.Property(x => x.ByteTens).HasConversion(v => v * 10, v => (byte)(v / 10));
         row.Property(x => x.ShortTens).HasConversion(v => v * 10, v => (short)(v / 10));
         row.Property(x => x.IntTens).HasConversion(v => v * 10L, v => (int)(v / 10));
@@ -109,6 +123,7 @@ public sealed class ConvertedPropertyTests
         {
             Id = i + 1,
             CharAsNumber = "A5\0\ue000a"[i], NCharAsNumber = new char?[] { 'A', '5', null, '\ue000', 'a' }[i], CharAsText = "A5\u0001\ue000a"[i], PlainChar = "A56xa"[i],
+            CharAsTheNext = "A56xa"[i], CharAsLower = "A5\ue000XB"[i], DigitAsDecimal = "05912"[i], Document = new StoredDocument { Letter = "A56xa"[i] },
             ByteTens = new byte[] { 0, 5, 50, 65, 30 }[i], ShortTens = new short[] { 0, 5, -5, 650, 7000 }[i], IntTens = new[] { 0, 5, -5, 65, 500000000 }[i], NIntTens = new int?[] { null, 5, -5, 65, 500000000 }[i],
             IntAsText = new[] { 0, 5, -5, 65, 500000000 }[i], IntAsLong = new[] { 0, 5, -5, 65, 500000000 }[i], PlainInt = new[] { 0, 5, -5, 65, 500000000 }[i], UintTens = new uint[] { 0, 5, 50, 65, 500000000 }[i], LongAsText = new[] { 0, 5, -5, 65, 5000000000 }[i],
             Cents = new[] { 0m, 0.05m, 5m, 65m, 0.65m }[i], DoubleTens = new[] { 0, 0.5, 5, 6.5, 65 }[i], FloatTens = new[] { 0f, 0.5f, 5f, 6.5f, 0.1f }[i],
@@ -132,7 +147,7 @@ public sealed class ConvertedPropertyTests
     private static IEnumerable<(string Text, Expression<Func<StoredRow, bool>> Lambda)> Conditions()
     {
         var x = Expression.Parameter(typeof(StoredRow), "x");
-        foreach (var property in typeof(StoredRow).GetProperties().Where(property => property.Name != nameof(StoredRow.Id)))
+        foreach (var property in typeof(StoredRow).GetProperties().Where(property => property.Name is not (nameof(StoredRow.Id) or nameof(StoredRow.Document))))
         foreach (var value in Values)
         {
             var member = Expression.Property(x, property);
@@ -247,13 +262,22 @@ public sealed class ConvertedPropertyTests
         (x => (object?)x.NCharAsNumber == One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber != One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber == Text, "NCharAsNumber", "", ""), (x => Text != (object?)x.NCharAsNumber, "NCharAsNumber", "", ""),
         (x => (object)x.CharAsText == One, "CharAsText", "", ""), (x => (object)x.CharAsText != Text, "CharAsText", "", ""),
 
+        // A converter that makes another char, one that changes the case alone, and one whose number the query writes with its decimal places.
+        (x => (object)x.CharAsTheNext == One, "CharAsTheNext", "", ""), (x => (object)x.CharAsTheNext != One, "CharAsTheNext", "", ""), (x => Text != (object)x.CharAsTheNext, "CharAsTheNext", "", ""),
+        (x => (object)x.CharAsLower == One, "CharAsLower", "", ""), (x => (object)x.CharAsLower != Text, "CharAsLower", "", ""),
+        (x => (object)x.DigitAsDecimal == "5", "DigitAsDecimal", "", ""), (x => (object)x.DigitAsDecimal != "5", "DigitAsDecimal", "", ""),
+
+        // A member of a JSON document, and other texts than one.
+        (x => (object)x.Document.Letter == One, "Document.Letter", "", ""), (x => (object)x.Document.Letter != Text, "Document.Letter", "", ""), (x => One != (object)x.Document.Letter, "Document.Letter", "", ""),
+        (x => (object)x.CharAsNumber != "5", "CharAsNumber", "", ""), (x => (object)x.CharAsNumber == "a", "CharAsNumber", "", ""), (x => (object)x.CharAsTheNext != "5", "CharAsTheNext", "", ""),
+
         // The text is cast too, and the query writes it through the converter as well.
         (x => (object)x.CharAsNumber == (object)One, null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)One != (object)x.CharAsNumber, null, "65 <> {CharAsNumber}", "65 <> {CharAsNumber}"),
         (x => (object)x.CharAsNumber != (object)Text, null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => (object?)x.NCharAsNumber != (object)One, null, "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)"),
-        (x => (object)x.CharAsText == (object)One, null, "{CharAsText} = '65'", "{CharAsText} = N'65'"),
+        (x => (object)x.CharAsText == (object)One, null, "{CharAsText} = '65'", "{CharAsText} = N'65'"), (x => (object)x.CharAsTheNext != (object)One, null, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"),
 
         // A char as it is, and one in a column that holds the very text, as SQL Server's does through its own converter.
-        (x => x.CharAsNumber == 'A', null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != (object)'A', null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"),
+        (x => x.CharAsNumber == 'A', null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != (object)'A', null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => x.CharAsTheNext != 'A', null, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"),
         (x => (object)x.PlainChar == One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"), (x => (object)x.PlainChar != Text, null, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'"), (x => One != (object)x.PlainChar, null, "'A' <> {PlainChar}", "N'A' <> {PlainChar}"),
         (x => (object)x.PlainChar == (object)One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"),
 
@@ -282,11 +306,30 @@ public sealed class ConvertedPropertyTests
             }
 
             var refused = Assert.ThrowsExactly<NotSupportedException>(() => unbound.Translate(facts), lambda.ToString()).Message;
-            StringAssert.Contains(refused, $"on StoredRow puts the text \"A\" beside '{path}', a char that is stored through a value converter", lambda.ToString());
+            var text = new[] { "5", "a" }.FirstOrDefault(other => lambda.ToString().Contains($"\"{other}\"", StringComparison.Ordinal)) ?? One;
+            StringAssert.Contains(refused, $"on StoredRow puts the text \"{text}\" beside '{path}', a char that is stored through a value converter", lambda.ToString());
             StringAssert.Contains(refused, $"Compare the property with a char (x.{path} == 'A')", lambda.ToString());
 
             // Two references, which are equal in no row: nobody loses a condition that says something.
             Assert.IsTrue(InCSharp(lambda, Rows()) is "" or "1,2,3,4,5", lambda.ToString());
+        }
+    }
+
+    /// <summary>
+    /// A record: a text the lambda holds as something else than a <c>string</c> is taken as before. EF Core has no
+    /// query for the first two, and the third is the tree of a text that is cast too (#798, #807).
+    /// </summary>
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void A_text_held_as_something_else_than_a_string_beside_a_char_is_taken_as_before(Provider provider)
+    {
+        IComparable comparable = One;
+        object boxed = One;
+        using var context = new Stored(KindsFamily.Options().UseProvider(provider).Options);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(StoredRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        foreach (var lambda in new Expression<Func<StoredRow, bool>>[] { x => (object)x.CharAsNumber != (IComparable)One, x => (object)x.CharAsNumber != comparable, x => (object)x.CharAsNumber != boxed })
+        {
+            Assert.AreEqual("{CharAsNumber} <> 65", UnboundLambda.Of(lambda, provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling, isPredicate: true).Translate(facts), lambda.ToString());
+            Assert.ThrowsExactly<InvalidOperationException>(() => context.Set<StoredRow>().Where(lambda).ToQueryString(), lambda.ToString());
         }
     }
 

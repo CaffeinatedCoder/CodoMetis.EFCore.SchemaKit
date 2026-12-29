@@ -305,6 +305,14 @@ public sealed class LambdaOverARowLiveTests
         public int Id { get; set; }
         public char Plain { get; set; }
         public char Number { get; set; }
+        public char Next { get; set; }
+        public char Digit { get; set; }
+        public GradedDocument Document { get; set; } = new();
+    }
+
+    private sealed class GradedDocument
+    {
+        public char Letter { get; set; }
     }
 
     private sealed class Grades(string connection, Action<EntityTypeBuilder<Graded>> model) : DbContext
@@ -326,27 +334,33 @@ public sealed class LambdaOverARowLiveTests
         {
             graded.ToTable("graded").Property(x => x.Id).ValueGeneratedNever();
             graded.Property(x => x.Number).HasConversion<int>();
+            graded.Property(x => x.Next).HasConversion(v => (char)(v + 1), v => (char)(v - 1));
+            graded.Property(x => x.Digit).HasConversion(v => (decimal)(v - '0'), v => (char)((int)v + '0')).HasPrecision(18, 2);
+            graded.ComplexProperty(x => x.Document, document => document.ToJson().Property(x => x.Letter).HasConversion<int>());
         }
 
         var text = "A";
-        (Expression<Func<Graded, bool>> Lambda, bool IsRefused, string Rows)[] rows =
+        (Expression<Func<Graded, bool>> Lambda, string? Refused, string Rows)[] rows =
         [
-            (x => (object)x.Plain == "A", false, "1"), (x => (object)x.Plain != "A", false, "2"), (x => (object)x.Plain != text, false, "2"), (x => (object)x.Plain != (object)"A", false, "2"),
-            (x => (object)x.Number == (object)"A", false, "1"), (x => (object)x.Number != (object)"A", false, "2"), (x => (object)x.Number != (object)text, false, "2"),
-            (x => (object)x.Number == "A", true, ""), (x => (object)x.Number != "A", true, "1,2"), (x => (object)x.Number != text, true, "1,2"),
+            (x => (object)x.Plain == "A", null, "1"), (x => (object)x.Plain != "A", null, "2"), (x => (object)x.Plain != text, null, "2"), (x => (object)x.Plain != (object)"A", null, "2"),
+            (x => (object)x.Number == (object)"A", null, "1"), (x => (object)x.Number != (object)"A", null, "2"), (x => (object)x.Number != (object)text, null, "2"),
+            (x => (object)x.Number == "A", "beside 'Number'", ""), (x => (object)x.Number != "A", "beside 'Number'", "1,2"), (x => (object)x.Number != text, "beside 'Number'", "1,2"),
+            (x => (object)x.Next == "A", "beside 'Next'", ""), (x => (object)x.Next != text, "beside 'Next'", "1,2"), (x => (object)x.Next != (object)"A", null, "2"),
+            (x => (object)x.Digit == "5", "beside 'Digit'", ""), (x => (object)x.Digit != "5", "beside 'Digit'", "1,2"),
+            (x => (object)x.Document.Letter == "A", "beside 'Document.Letter'", ""), (x => (object)x.Document.Letter != "A", "beside 'Document.Letter'", "1,2"),
         ];
 
         using var database = new LiveDatabase();
         using var context = new Grades(database.ConnectionString, Model);
         context.Database.EnsureCreated();
-        context.AddRange(new Graded { Id = 1, Plain = 'A', Number = 'A' }, new Graded { Id = 2, Plain = 'B', Number = 'B' });
+        context.AddRange(new Graded { Id = 1, Plain = 'A', Number = 'A', Next = 'A', Digit = '5', Document = { Letter = 'A' } }, new Graded { Id = 2, Plain = 'B', Number = 'B', Next = 'B', Digit = '6', Document = { Letter = 'B' } });
         context.SaveChanges();
         using var connection = database.Open();
-        foreach (var (lambda, isRefused, found) in rows)
+        foreach (var (lambda, refused, found) in rows)
         {
             Assert.AreEqual(found, string.Join(",", context.Set<Graded>().Where(lambda).Select(x => x.Id).OrderBy(id => id)), $"EF Core's query, {lambda}");
-            if (isRefused)
-                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Spelled.Condition(lambda, Model), lambda.ToString()).Message, "puts the text \"A\" beside 'Number'", lambda.ToString());
+            if (refused is not null)
+                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Spelled.Condition(lambda, Model), lambda.ToString()).Message, $"{refused}, a char that is stored through a value converter", lambda.ToString());
             else
                 Assert.AreEqual(found, string.Join(",", connection.Column($"SELECT [Id] FROM [graded] WHERE {Spelled.Condition(lambda, Model)} ORDER BY [Id]")), lambda.ToString());
         }
