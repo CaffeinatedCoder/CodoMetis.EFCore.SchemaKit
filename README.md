@@ -12,7 +12,7 @@ model. EF Core has no API for these. `migrations add` writes each one into your 
 SchemaKit is the successor of `EFCore.ComplexIndexes` 5.x, with a new API. If you come from 5.x,
 start with [the guide](docs/moving-from-complexindexes-5x.md).
 
-> **`11.0.0-preview.7` is a preview.** On PostgreSQL you can declare exclusion constraints, indexes
+> **`11.0.0-preview.8` is a preview.** On PostgreSQL you can declare exclusion constraints, indexes
 > and row guards, and check whether a database has them. On SQL Server you can declare clustered and
 > nonclustered indexes. Any API may change before `11.0.0`. So may what SchemaKit writes into your
 > model snapshot, the file `migrations add` keeps beside your migrations. A later preview may ask you
