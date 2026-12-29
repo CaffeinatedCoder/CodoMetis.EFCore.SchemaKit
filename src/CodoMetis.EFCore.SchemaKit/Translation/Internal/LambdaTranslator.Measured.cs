@@ -52,8 +52,10 @@ internal static partial class LambdaTranslator
     /// <remarks>
     /// C# compares two references then, and the declaration would compare the values. EF Core's query does the one or the other by the
     /// column's converter, its type and the value (#798, #801, #806, #807), so no text is right. With both sides cast, or beside a
-    /// variable that is an <see cref="object" />, it compares the values, and the declaration finds its rows, but
-    /// for a read-only static field, which the query has as a constant (#808).
+    /// variable that is an <see cref="object" />, it mostly compares the values, as the declaration does. Known not to, and passed over here (#808):
+    /// a read-only static field and the result of a static method, which the query has as a constant; a <c>?:</c> or a <c>??</c> that chooses
+    /// between such a variable and a text, and takes the text; and two sides that are both cast, one of them a <c>??</c>, beside a text held
+    /// as its characters or, on PostgreSQL, over a <c>char</c> beside a blank.
     /// </remarks>
     /// <param name="comparison">The comparison, by <c>==</c> or <c>!=</c>.</param>
     internal static System.Linq.Expressions.Expression? CastOnOneSide(BinaryExpression comparison)
@@ -65,11 +67,19 @@ internal static partial class LambdaTranslator
         static bool IsAnotherReference(Type type) => type != typeof(object) && !type.IsValueType;
     }
 
-    // A cast in the lambda, and no variable or property that is an object by itself. A ?? is one where the cast is on an operand of it.
+    // A cast in the lambda, and no variable or property that is an object by itself. A ?? is one where the cast is on an operand of it, and a ?: where both
+    // branches are converted. The compiler converts what stands beside an object by itself: the other branch of a ?:, so yes ? boxed : "B" has one conversion and no
+    // cast, and a value type behind the ??, so boxed ?? 5 has none.
     internal static bool IsCast(System.Linq.Expressions.Expression node)
         => node.Type == typeof(object)
-           && (UncheckedParts.Is(node) ? IsCast(((MethodCallExpression)node).Arguments[0])
-               : Conversions.Converted(node) is not null || (node is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce && (IsCast(coalesce.Left) || IsCast(coalesce.Right))));
+           && (UncheckedParts.Is(node) ? IsCast(((MethodCallExpression)node).Arguments[0]) : node switch
+           {
+               BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce => IsCast(coalesce.Left) || (IsCast(coalesce.Right) && !(coalesce.Left.Type == typeof(object) && IsBox(coalesce.Right))),
+               ConditionalExpression choice                                    => IsCast(choice.IfTrue) && IsCast(choice.IfFalse),
+               _                                                               => Conversions.Converted(node) is not null,
+           });
+
+    private static bool IsBox(System.Linq.Expressions.Expression node) => Conversions.Converted(node) is { Type.IsValueType: true };
 
     // Whether a part reads a property outside Sql.Unchecked. The whole part is asked, since the cast may be around something computed.
     private sealed class ReadOutside(Scope root) : ExpressionVisitor

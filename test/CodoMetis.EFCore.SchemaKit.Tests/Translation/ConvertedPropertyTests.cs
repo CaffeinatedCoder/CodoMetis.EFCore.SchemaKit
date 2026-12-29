@@ -256,6 +256,7 @@ public sealed class ConvertedPropertyTests
     private static readonly string Text = "A";
     private static readonly string? None = null;
     private static object Boxed { get; } = "A"; // No readonly field: EF Core reads one as a constant.
+    private static bool Yes { get; } = true;
     private static readonly IEnumerable<char> Chars = "A";
     private static readonly IComparable Comparable = "A";
     private static readonly StoredTag Tagged = new("A");
@@ -293,6 +294,9 @@ public sealed class ConvertedPropertyTests
 
         // Inside a ??, around one, under a negation and behind an &&.
         (x => ((object?)x.NPlainText ?? "Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "ISNULL({NPlainText}, N'Z') <> N'A'"), (x => (x.NPlainText ?? (object)"Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "COALESCE({NPlainText}, N'Z') <> N'A'"), (x => (object)(x.NPlainText ?? "Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "ISNULL({NPlainText}, N'Z') <> N'A'"),
+        // A ?: with a cast by hand in it: the compiler converts the other branch by itself, whichever is taken.
+        (x => x.Prefixed != (Yes ? (object)Text : "B"), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"), (x => x.Prefixed != (Yes ? "A" : (object)Text), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"), (x => (Yes ? (object)Text : "B") == x.Prefixed, "'pA' = {Prefixed}", "N'pA' = {Prefixed}"),
+        (x => x.Prefixed != (Boxed ?? (object)"B"), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
         (x => !((object)x.Prefixed == One), "NOT ({Prefixed} = 'pA')", "{Prefixed} <> N'pA'"), (x => x.Id > 0 && (object)x.Prefixed != One, "({Id} > 0 AND {Prefixed} <> 'pA')", "({Id} > 0 AND {Prefixed} <> N'pA')"),
     ];
 
@@ -315,6 +319,9 @@ public sealed class ConvertedPropertyTests
         // A variable that is an object has no cast. The first two are the same value as x.Prefixed != (object)Text, for which the query finds other rows.
         (x => x.Prefixed != Boxed, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true), (x => Boxed == x.Prefixed, "'pA' = {Prefixed}", "N'pA' = {Prefixed}", true), (x => (x.NPlainText ?? Boxed) != One, "coalesce({NPlainText}, 'A') <> 'A'", "COALESCE({NPlainText}, N'A') <> N'A'", true),
         (x => (object)x.Prefixed != Boxed, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", false), (x => (object)x.CharAsNumber != Boxed, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65", false),
+
+        // What the compiler converts beside such a variable is no cast: the 5 behind the ??, and the other branch of the ?:.
+        (x => x.PlainText != (Boxed ?? 5), "{PlainText} <> 'A'", "{PlainText} <> N'A'", true), (x => x.Prefixed != (Boxed ?? 5), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true), (x => x.Prefixed != (Yes ? Boxed : "B"), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true),
 
         // Another type than object is none: EF Core has no query for it.
         (x => (IComparable)x.Prefixed != One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", false),
