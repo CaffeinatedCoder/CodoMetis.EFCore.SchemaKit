@@ -806,7 +806,7 @@ public sealed class AnalyzerGridTests
         + "public class Made { public static implicit operator Made(string s) => new(); public static bool operator ==(Made? a, Made? b) => false; public static bool operator !=(Made? a, Made? b) => true; } "
         + "public class Tag { public static bool operator ==(Tag? a, string? b) => false; public static bool operator !=(Tag? a, string? b) => true; } "
         + "public enum Kind { Draft, Final } public class Rush : Doc { public int Hours { get; set; } public Kind Haste { get; set; } } "
-        + "public class Coded : IHasId<string> { public string Id { get; set; } = \"\"; } public class Hashed : IHasId<byte[]> { public byte[] Id { get; set; } = []; } public class Tagged : IHasId<Tag> { public Tag Id { get; set; } = new(); } "
+        + "public class Coded : IHasId<string>, IHasCode { public string Id { get; set; } = \"\"; public string Code { get; set; } = \"\"; } public class Hashed : IHasId<byte[]> { public byte[] Id { get; set; } = []; } public class Tagged : IHasId<Tag> { public Tag Id { get; set; } = new(); } "
         + "public class Priced : IHasId<decimal>, IHasCode { public decimal Id { get; set; } public string Code { get; set; } = \"\"; } ";
 
     /// <summary>
@@ -815,7 +815,12 @@ public sealed class AnalyzerGridTests
     /// is called with (#602). The last rows are refused for each, and the constraint says why.
     /// </summary>
     [TestMethod]
-    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => PgSchema.Where<T>(x => x.Code + x.Id == \"a1\")", new[] { "Of<Doc, int>()", "Of<Priced, decimal>()" }, true, DisplayName = "A key of any type in a text")]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => PgSchema.Where<T>(x => x.Code + x.Id == \"a1\")", new[] { "Of<Doc, int>()", "Of<Priced, decimal>()", "Of<Coded, string>()" }, true, DisplayName = "A key of any type in a text")]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => new PgSchema<T>().Key(x => x.Code + (x.Id ?? x.Id) + Sql.Raw<TKey>(\"{Id}\"))", new[] { "Of<Coded, string>()" }, true, DisplayName = "A coalesce and SQL of any type in a text")]
+    [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode where TKey : class => new PgSchema<T>().Key(x => x.Code + (object)x.Id + (object)Sql.Unchecked(x.Id))", new[] { "Of<Coded, string>()" }, true, DisplayName = "A key of any class under object in a text")]
+    [DataRow("Of<T>() where T : class, IHasId<string>, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)x.Id)", new[] { "Of<Coded>()" }, true, DisplayName = "What is declared as a type parameter under object in a text")]
+    [DataRow("Of<T>() where T : class, IHasId<string>, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)(x.Id ?? x.Code))", new[] { "Of<Coded>()" }, false, DisplayName = "A class beside what is declared as a type parameter")]
+    [DataRow("Of<T>() where T : class, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)Sql.Unchecked(x.Code))", new[] { "Of<Coded>()" }, false, DisplayName = "A text in the marker under object in a text")]
     [DataRow("Of<TKey>(TKey key) => PgSchema.Where<Doc>(x => x.Code + key == \"a1\")", new[] { "Of(1)", "Of(1m)" }, true, DisplayName = "A value of any type in a text")]
     [DataRow("Of<TKey>(TKey key) where TKey : struct => new PgSchema<Doc>().Key(x => x.Code + key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A struct of any type as a literal")]
     [DataRow("Of<TKey>(TKey key) => new PgSchema<Doc>().Key(x => key)", new[] { "Of(1)", "Of(Guid.Empty)" }, true, DisplayName = "A key that is a value of any type")]

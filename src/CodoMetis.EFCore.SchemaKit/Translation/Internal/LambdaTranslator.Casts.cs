@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 
 using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
 
@@ -42,15 +43,30 @@ internal static partial class LambdaTranslator
             return base.VisitBinary(node);
         }
 
-        // The compiler makes an object of a value it joins, x.Code + x.Total, and of no class: over a JsonDocument x.Code + x.Raw has no
-        // conversion in it. One of a class is therefore the lambda's own; one of a value, x.Code + (object)x.Total, is the same tree as without.
+        // The compiler makes an object of a value it joins, x.Code + x.Total, and of what is declared as a type parameter, x.Code + x.Id over
+        // an Entity<TKey>, whatever TKey is. Over any other class, a JsonDocument, x.Code + x.Raw has no conversion in it, so one is the lambda's
+        // own. Of the first two the tree is the same with a cast by hand and without, and is taken.
         // What reads nothing of the entity is a constant by now (UnboundLambda), whatever was cast.
         private void RequireNoneByHand(System.Linq.Expressions.Expression operand)
         {
             foreach (var conversion in Conversions.Around(operand).Conversions)
-                if (conversion.Type == typeof(object) && !conversion.Operand.Type.IsValueType && !root.Unchecked.Contains(conversion))
+                if (conversion.Type == typeof(object) && !conversion.Operand.Type.IsValueType && !IsOfATypeParameter(conversion.Operand) && !root.Unchecked.Contains(conversion))
                     throw new NotSupportedException(SchemaKitStrings.CastToObjectInAConcatenation(conversion));
         }
+
+        // Asked of the open type or method, since the tree has the closed one: Entity<string>.Id is a string there. A ?? has the type of what it reads.
+        private bool IsOfATypeParameter(System.Linq.Expressions.Expression node) => node switch
+        {
+            MemberExpression { Member: { DeclaringType: { IsGenericType: true } type } member } => type.GetGenericTypeDefinition().GetMemberWithSameMetadataDefinitionAs(member) switch
+            {
+                PropertyInfo property => property.PropertyType.IsGenericParameter,
+                FieldInfo field       => field.FieldType.IsGenericParameter,
+                _                     => false,
+            },
+            MethodCallExpression { Method: { IsGenericMethod: true } method } => method.GetGenericMethodDefinition().ReturnType.IsGenericParameter,
+            BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce   => new[] { coalesce.Left, coalesce.Right }.Where(side => DependsOnParameter(side, root)).All(IsOfATypeParameter),
+            _                                                                 => false,
+        };
 
         // A member or a method of the interface itself, ((IHasTag)x).Tag, has no translation, with the marker or without it.
         protected override System.Linq.Expressions.Expression VisitMember(MemberExpression node)

@@ -1551,7 +1551,7 @@ internal static partial class LambdaTranslator
     }
 
     // What C# boxes, and what the lambda converts itself: a column, a value, (object)"1", or an object that holds one. The compiler writes no
-    // conversion of a class to object that the lambda does not state: x.Doc + x.Sheet over a JsonDocument has none, and EF Core's query no
+    // conversion of a class to object that the lambda does not state, but of what is declared as a type parameter: x.Doc + x.Sheet over a JsonDocument has none, and EF Core's query no
     // cast, where x.Doc + (object)x.Sheet has both (#757).
     private static bool IsConverted(System.Linq.Expressions.Expression node) => node.Type == typeof(object);
 

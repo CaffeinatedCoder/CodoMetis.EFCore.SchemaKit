@@ -194,7 +194,9 @@ is rejected with a message that says how:
   An index key that casts two joined `jsonb` or `ltree` columns to `object` as one,
   `Sql.Unchecked((object)(x.Doc + x.Other) + "1")`, is not what your query is either: the query makes a text of the
   two, and the index joins the `"1"` as one more JSON value or label. PostgreSQL does not use it for that query. Write
-  that key as SQL.
+  that key as SQL. A cast to `IEnumerable<char>` or `IList<string>` around what you join, as in
+  `Sql.Unchecked(x.Code + (IEnumerable<char>)x.Path == "a.b")`, does the same in a condition too: over an `ltree` your
+  query joins the text, and PostgreSQL puts a dot in between for the index or the row guard. Take that cast off.
 - **A `string` in a JSON document whose column type you state as `json` or `jsonb`, joined to a text,** as in
   `x.Code + x.Papers.Slip == "…"`. PostgreSQL reads it as JSON, with quotes around the text. Your model
   fails to build (`NotSupportedException`). Read the member as a text:

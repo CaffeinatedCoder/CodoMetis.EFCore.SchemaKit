@@ -39,7 +39,7 @@ internal static class Descriptors
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     // The translator's CastCheck (#763): the messages of its CastToAnInterface and CastToObjectInAConcatenation.
-    private const string OrUnchecked = " Take the cast off. Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then taken with the meaning EF Core's query gives it on the database, where EF Core has one.";
+    private const string OrUnchecked = " Take the cast off. Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then not refused for the cast. What your EF Core query makes of it may be something else.";
 
     public static readonly DiagnosticDescriptor CastToAnInterface = new(
         "SK2001",

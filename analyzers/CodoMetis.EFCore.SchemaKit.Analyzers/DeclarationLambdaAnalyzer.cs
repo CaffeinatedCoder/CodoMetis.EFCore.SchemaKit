@@ -485,12 +485,13 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
         private static bool IsInTheTree(IConversionOperation conversion) => !conversion.IsImplicit || conversion.Conversion is { IsReference: false, IsIdentity: false };
 
-        // A conversion to object that the compiler did not add: of a class. A value it joins is made an object by itself.
-        private static IConversionOperation? ByHand(IOperation operand)
+        // A conversion to object that the compiler did not add: of a class. A value it joins is made an object by itself, and so is what is
+        // declared as a type parameter, of which the translator cannot tell the two apart.
+        private IConversionOperation? ByHand(IOperation operand)
         {
             while (!Operations.IsUnchecked(operand) && Operations.Compiled(operand) is IConversionOperation conversion)
             {
-                if (conversion is { Type.SpecialType: SpecialType.System_Object, Operand.Type.IsReferenceType: true } && IsInTheTree(conversion))
+                if (conversion is { Type.SpecialType: SpecialType.System_Object, Operand.Type.IsReferenceType: true } && IsInTheTree(conversion) && !IsOfATypeParameter(conversion.Operand))
                     return conversion;
 
                 operand = conversion.Operand;
@@ -498,6 +499,15 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
 
             return null;
         }
+
+        private bool IsOfATypeParameter(IOperation node) => Operations.AsCompiled(node) switch
+        {
+            IPropertyReferenceOperation property => TypeRules.IsTypeParameter(property.Property.OriginalDefinition.Type),
+            IFieldReferenceOperation field       => TypeRules.IsTypeParameter(field.Field.OriginalDefinition.Type),
+            IInvocationOperation call            => TypeRules.IsTypeParameter(call.TargetMethod.OriginalDefinition.ReturnType),
+            ICoalesceOperation coalesce          => new[] { coalesce.Value, coalesce.WhenNull }.Where(Reads).All(IsOfATypeParameter),
+            _                                    => false,
+        };
 
         private static IOperation ReadOn(IOperation target)
             => Operations.Compiled(target) is IConversionOperation { Type: { } to } conversion && TypeRules.IsAnInterface(to) ? conversion.Operand : target;

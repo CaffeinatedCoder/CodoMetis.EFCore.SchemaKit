@@ -1960,7 +1960,7 @@ what is still missing: `[SchemaFunction]`).
   text too, so that one always has it. Which operands the query casts is the kernel's to say, `SpelledOperand.IsCastInTheQuery`, since only the lambda's groups show it:
   what is boxed or converted by hand has no type mapping and takes that of what it is joined to, a text beside a string and that one's type beside a class the lambda does
   not convert, `"Total"::bytea`, or no cast where the two are stored alike, `x.Sheet + x.Doc + (object)x.Doc`; a type of a stated length, a `varchar(20)` or a `bit(4)`, gives way to
-  the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
+  the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, but for a type parameter, so
   `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
   `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows and which stands in `Sql.Unchecked` alone (#715), and what stands beside one. A domain the lambda converts moves a key by itself, whatever it is over (#769, decided by the maintainer on 2026-12-28, `A_domain_the_lambda_converts_is_the_text_the_query_joins`); an enum, unknown too and taken outside the marker, does not (`An_enum_beside_a_text_is_written_as_it_was`). A `jsonb` column
   is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree` or a type nobody knows.
@@ -2224,9 +2224,11 @@ what is still missing: `[SchemaFunction]`).
 - **Two casts that keep the value are refused all the same, outside `Sql.Unchecked`** (#763, `LambdaTranslator.Casts.cs`, decided by the maintainer on
   2026-12-28). One to an interface, `ValueType` or `Enum` around what reads the entity, wherever it stands: C# compares two references there, and no rule that
   asks for a store type looked through it, so a `double` in a `numeric` passed #697 under one. EF Core has a query for five collection interfaces and for `Enum`, and they are
-  refused with the rest. And one to `object` by hand of an operand of a `+`, or of two joined as one: of a class, since the compiler writes no conversion of one
-  there, where one of a value is the tree it writes by itself (`A_cast_to_object_by_hand_is_refused_in_a_concatenation_alone`). `(object)` anywhere else is judged by #623, #625 and #643
-  as before. Asked at the call, of the tree alone, behind `ConversionCheck`, so an enum's own refusals keep their words, and a snapshot is never asked. No
+  refused with the rest. And one to `object` by hand of an operand of a `+`, or of two joined as one: of a class. The compiler itself converts
+  a value there, and what is declared as a type parameter, whatever class that is: `x.Code + x.Id` over an `Entity<TKey>`. The tree does not say who wrote it, so both are taken, by hand
+  too (`A_cast_to_object_by_hand_is_refused_in_a_concatenation_alone`, `What_is_declared_as_a_type_parameter_is_joined_without_a_cast_by_hand`; `IsOfATypeParameter` asks the open type, and the
+  analyzer asks the same). Inside the marker neither promises EF Core's text (#781, #804), and a comparison under `Enum` stays `ConversionCheck`'s to refuse. `(object)` anywhere else is judged by #623, #625 and #643
+  as before. Asked at the call, of the tree alone, behind `ConversionCheck`, so an enum's own refusals keep their words (`A_conversion_refused_for_itself_keeps_its_words`), and a snapshot is never asked. No
   cast, and taken: a lambda over an interface (#316), a step to a derived class (#85), a value C# has cast, and `x.Code == comparable`, which has no conversion in its tree
   (`What_is_no_cast_of_the_entity_is_taken`). A member of the interface itself keeps its refusal, which the marker does not lift.
 - **A `??` that widens its left side is taken for the pairs of `Conversions.ExactWidenings` alone**

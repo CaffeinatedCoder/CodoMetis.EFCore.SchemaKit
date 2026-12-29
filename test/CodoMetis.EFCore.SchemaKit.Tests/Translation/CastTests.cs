@@ -136,6 +136,62 @@ public sealed class CastTests
         }
     }
 
+    public abstract class Entity<TKey>
+    {
+        public TKey Id { get; set; } = default!;
+        public TKey? Parent { get; set; }
+        public TKey Field = default!;
+        public string Code { get; set; } = "";
+    }
+
+    public sealed class Keyed<TKey> : Entity<TKey>;
+
+    private static LambdaExpression[] Joined<T, TKey>() where T : Entity<TKey> => [.. OfAny<T, TKey>(), .. Plain<T, TKey>()];
+    private static LambdaExpression[] Constrained<T, TKey>() where T : Entity<TKey> where TKey : notnull, IEquatable<TKey> => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Id + "-" + x.Code)];
+    private static LambdaExpression[] OfAClass<T, TKey>() where T : Entity<TKey> where TKey : class => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Code + (object)x.Id)];
+    private static LambdaExpression[] OfAny<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + (x.Parent ?? x.Id)), Of<T>(x => x.Code + Marked.Raw<TKey>("{Id}")), Of<T>(x => x.Code + Marked.Unchecked(x.Id))];
+    private static LambdaExpression[] Plain<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Id + "-" + x.Code), Of<T>(x => x.Code + x.Field)];
+    private static LambdaExpression Of<T>(Expression<Func<T, string>> key) => key;
+
+    /// <summary>
+    /// The compiler writes a conversion to <c>object</c> around what is declared as a type parameter, for a class as for a value, and the tree does not
+    /// say who wrote it. So it is taken, by hand too, and configuration code written once for several types of keys works for a text.
+    /// </summary>
+    [TestMethod]
+    public void What_is_declared_as_a_type_parameter_is_joined_without_a_cast_by_hand()
+    {
+        var joined = Joined<Keyed<string>, string>();
+        Assert.IsTrue(joined.All(one => one.ToString().Contains(", Object)", StringComparison.Ordinal)), "The premise: the compiler converts each.");
+        LambdaExpression[] byHand = [Of<Keyed<string>>(x => x.Code + (object)x.Id), Of<Keyed<string>>(x => x.Code + (object)Marked.Raw<string>("{Id}"))];
+        LambdaExpression[] taken =
+        [
+            .. joined, .. Joined<Keyed<byte[]>, byte[]>(), .. Joined<Keyed<Uri>, Uri>(), .. Plain<Keyed<int>, int>(), .. Constrained<Keyed<string>, string>(), .. OfAClass<Keyed<string>, string>(), .. byHand,
+        ];
+        foreach (var spelling in Spellings)
+        foreach (var lambda in taken)
+            Assert.IsNotNull(KeyTarget.Of(lambda, spelling).ToString(), lambda.ToString());
+
+        Assert.AreEqual("({Code} || coalesce({Id}, ''))", LambdaTranslator.Expression(Plain<Keyed<string>, string>()[0], PgSchema.Spelling));
+        Assert.AreEqual("({Code} || coalesce({Id}, '')) = 'a1'", LambdaTranslator.Predicate(Joins<Keyed<string>, string>(), PgSchema.Spelling));
+
+        // What is a class beside one, and a member of such an entity that is none, is as anywhere else.
+        foreach (var lambda in new[] { Of<Keyed<string>>(x => x.Code + (object)(x.Parent ?? x.Code)), Of<Keyed<string>>(x => x.Id + (object)x.Code), Of<Keyed<string>>(x => (object)(x.Code + x.Id) + "a") })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of(lambda, PgSchema.Spelling), lambda.ToString()).Message, "converts what a + joins to object. ");
+
+        static Expression<Func<T, bool>> Joins<T, TKey>() where T : Entity<TKey> => x => x.Code + x.Id == "a1";
+    }
+
+    /// <summary>Both checks refuse these, and the one that knows the conversion says it.</summary>
+    [TestMethod]
+    public void A_conversion_refused_for_itself_keeps_its_words()
+    {
+        foreach (var lambda in new[] { Condition(x => (Enum)x.Day == (Enum)DayOfWeek.Monday), Condition(x => (IComparable)(int)x.Ratio! == (IComparable)5), Key(x => (IComparable)(int)x.Ratio!), Key(x => x.Tag + (IComparable)(int)x.Ratio!) })
+            Assert.DoesNotContain("Take the cast off", Assert.ThrowsExactly<NotSupportedException>(() => Taken(lambda, PgSchema.Spelling), lambda.ToString()).Message, lambda.ToString());
+
+        // The marker does not take a comparison under Enum either.
+        Assert.ThrowsExactly<NotSupportedException>(() => Taken(Condition(x => Marked.Unchecked((Enum)x.Day == (Enum)DayOfWeek.Monday)), PgSchema.Spelling));
+    }
+
     /// <summary>
     /// None of these is a cast of what is read: a lambda over an interface (#316), a step to a derived type (#85), a value C# has cast already, and one
     /// beside a reference that is an interface to C#, which has no conversion in its tree.

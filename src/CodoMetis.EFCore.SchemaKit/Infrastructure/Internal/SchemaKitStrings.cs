@@ -661,7 +661,7 @@ internal static class SchemaKitStrings
         => $"The expression '{node}' converts what a + joins to object. C# makes the same text with the cast and without it, and a database that joins the column as something else than a text does not. " +
            $"Take the cast off. {OrUncheckedAroundTheCast}";
 
-    private const string OrUncheckedAroundTheCast = "Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then taken with the meaning EF Core's query gives it on the database, where EF Core has one.";
+    private const string OrUncheckedAroundTheCast = "Or put Sql.Unchecked(…) around that part of the lambda, the cast included: it is then not refused for the cast. What your EF Core query makes of it may be something else.";
 
     public static string WidenedByCoalesce(System.Linq.Expressions.Expression node, Type from, Type to)
         => $"C# makes a {TypeName(to)} of the left side of '{node}', which is a {TypeName(from)}, and the database compares it otherwise: " +

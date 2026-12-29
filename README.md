@@ -388,8 +388,8 @@ Good to know:
   [PostgreSQL package's page](src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md)
   says what such a key is.
 - **It is also for a cast to an interface,** `(IComparable)x.Total == (IComparable)5`, and for `(object)` around
-  what you join with `+`, `(object)x.Code + "1"`. Outside it your build fails with `SK2001`. Most of the time you
-  want to take the cast off: `x.Total == 5`.
+  a text you join with `+`, `(object)x.Code + "1"`. Outside it your build fails with `SK2001`. Most of the time you
+  want to take the cast off: `x.Total == 5`. Your query may make something else of such a cast than the index does.
 - **Everything else that is rejected stays rejected inside it,** such as a time of day beside a `date` column.
 - **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
   `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is

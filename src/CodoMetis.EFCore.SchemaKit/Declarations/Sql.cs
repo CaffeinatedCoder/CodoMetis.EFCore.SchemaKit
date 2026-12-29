@@ -52,8 +52,9 @@ public static class Sql
     /// on PostgreSQL, as EF Core's query has it, where SchemaKit knows of such a query.
     /// </para>
     /// <para>
-    /// A cast to an interface, <c>ValueType</c> or <c>Enum</c> is taken here alone, and so is one to <c>object</c> written around what a <c>+</c> joins,
-    /// <c>Sql.Unchecked((object)x.Doc) + "1"</c>. The cast has to stand inside.
+    /// A cast to an interface or to <c>ValueType</c> is taken here alone, and so is one to <c>object</c> written around a text or another class that a <c>+</c>
+    /// joins, <c>Sql.Unchecked((object)x.Doc) + "1"</c>, and one to <c>Enum</c> as a key. The cast has to stand inside. A comparison under <c>Enum</c> stays
+    /// refused. For some of these casts EF Core has no query, and for some its query has another value than the declaration.
     /// </para>
     /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It
