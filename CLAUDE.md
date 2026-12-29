@@ -1394,7 +1394,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
   beside `Integration`, which `nightly.yml` and
   `release.yml` ask `dotnet.yml` for (`nightly-tests`,
-  `The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out`). Each worker of the
+  `A_push_the_nightly_run_and_a_release_run_the_tests_a_pull_request_leaves_out`). Each worker of the
   grid keeps two databases and one connection to each: a connection for each statement used up
   the machine's ports, and sixteen workers the server's memory for locks (53200).
 - **An object that follows EF Core's renames is compared under the new names.** `ImpactOf` is

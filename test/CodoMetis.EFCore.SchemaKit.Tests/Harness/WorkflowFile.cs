@@ -166,6 +166,24 @@ internal sealed class WorkflowFile
         return match.Success ? WithoutTrailingComment(match.Groups["value"].Value) : null;
     }
 
+    /// <summary>
+    /// The values a key has in the rows of a job's matrix, in their order: the lines under
+    /// <c>include:</c>, each row a block that begins with a dash.
+    /// </summary>
+    public IReadOnlyList<string> Matrix(string job, string key)
+    {
+        var rows = Regex.Match(Script(job), @"(?m)^        include:[ \t]*\n(?<rows>(?:^          .*\n)+)");
+
+        Assert.IsTrue(rows.Success, $"The `{job}` job of {FileName} has no matrix with rows under `include:`.");
+
+        var values = Regex.Matches(rows.Groups["rows"].Value, $@"(?m)^          (?:- |  ){Regex.Escape(key)}:[ \t]*(?<value>.*?)[ \t]*$")
+            .Select(match => WithoutTrailingComment(match.Groups["value"].Value))
+            .ToList();
+
+        Assert.HasCount(Regex.Count(rows.Groups["rows"].Value, @"(?m)^          - "), values, $"A row of the matrix of the `{job}` job of {FileName} has no `{key}`.");
+        return values;
+    }
+
     /// <summary>A job's body without its comment lines, for a rule about what runs and not about what is said.</summary>
     public string Script(string job) => WithoutComments(Jobs[job]);
 
