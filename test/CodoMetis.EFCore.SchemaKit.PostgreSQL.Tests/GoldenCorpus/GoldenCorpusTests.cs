@@ -70,6 +70,8 @@ public sealed class GoldenCorpusTests
             pg.BTree(x => x.Body + "1"), pg.BTree(x => "1" + (x.Body + x.Code)), pg.BTree(x => x.Body + x.Doc), pg.BTree(x => x.Code + x.Papers.J), pg.BTree(x => Sql.Unchecked(x.Tags + x.Code)), pg.BTree(x => Sql.Unchecked(x.Total + x.Code + x.Nick + x.Tags)), pg.BTree(x => Sql.Unchecked(x.Tags + x.Nick)),
             // With a cast of EF Core's query: a number beside that member (#747), and a string and a class the lambda converts to object (#757).
             pg.BTree(x => x.Total + x.Papers.J), pg.BTree(x => x.Doc + (object)x.Doc), pg.BTree(x => (object)x.Doc + "1"), pg.BTree(x => x.Doc + (object)x.Sheet), pg.BTree(x => x.Code + (object)x.Path), pg.BTree(x => x.Code + (object)x.Doc), pg.BTree(x => x.Doc + '9'),
+            // With a group the query coalesces as one (#782).
+            pg.BTree(x => x.Doc + (x.Sheet + x.Nick)), pg.BTree(x => x.Code + (x.Data + x.Nick) + x.Total),
         ]));
     }
 

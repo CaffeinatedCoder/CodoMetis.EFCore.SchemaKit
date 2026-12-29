@@ -1465,7 +1465,7 @@ internal static partial class LambdaTranslator
 
                 operands = RequireJoinable(concat, nodes, operands, root);
                 RequireMeasured(concat, nodes, root);
-                return root.Spelling.Concatenation(operands);
+                return WithTheGroupsOfTheQuery(concat, operands, root) ?? root.Spelling.Concatenation(operands);
             }
 
             // A chain of ?? is one list of operands, and the spelling's to write as one: a ?? b ?? c

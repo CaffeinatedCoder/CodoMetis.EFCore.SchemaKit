@@ -227,7 +227,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
-        if (operands.Any(IsAnArray)) return ConcatenationWithAnArray(operands);
+        if (operands.Any(IsAnArray)) return AsTheQueryHasIt(operands);
 
         operands = AsTheQueryCastsThem(operands);
         var written = operands.Select(ConcatenationOperand).ToList();

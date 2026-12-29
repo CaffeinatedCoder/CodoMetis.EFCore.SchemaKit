@@ -47,6 +47,7 @@ internal static class JoinedKeys
         public override string ConcatenationOperand(SpelledOperand operand) => PgSchema.Spelling.ConcatenationOperand(operand);
         public override string Concatenation(string left, string right) => PgSchema.Spelling.Concatenation(left, right);
         public override string Concatenation(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Concatenation([.. operands.Select(operand => operand with { IsCastInTheQuery = false })]);
+        public override string? ConcatenationWithGroups(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.ConcatenationWithGroups(operands);
         public override string Coalesce(IReadOnlyList<SpelledOperand> operands) => PgSchema.Spelling.Coalesce(operands);
         public override string Condition(string value, bool negated) => PgSchema.Spelling.Condition(value, negated);
         public override string UnlessTrue(string comparison) => PgSchema.Spelling.UnlessTrue(comparison);

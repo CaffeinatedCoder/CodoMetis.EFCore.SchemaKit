@@ -103,6 +103,11 @@ session's setting `bytea_output`. A session with another setting writes another 
 index accepts the same bytes a second time from there. EF Core's query depends on the setting in the
 same way. Use one setting for every connection that writes to the table.
 
+Brackets matter in a key that joins a `byte[]`, a `JsonDocument` or another class to a value that can be null. In
+`x.Code + (x.Data + x.Nick)` everything in the brackets is empty for a row without a `Nick`, as in EF Core's
+query. A unique index then takes two such rows with the same `Code` and different `Data` for the same. Without the
+brackets, `x.Code + x.Data + x.Nick`, the bytes stay in the key.
+
 Know what this means if you join strings that are stored as `jsonb`, `ltree`, `vector` or `halfvec`.
 PostgreSQL merges two `jsonb` values, so a unique index over `x.Doc + x.Other` compares the merged
 documents, as your query does. pgvector makes one vector of two in the same way. Between an `ltree`

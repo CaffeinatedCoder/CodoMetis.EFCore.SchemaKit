@@ -1944,7 +1944,7 @@ what is still missing: `[SchemaFunction]`).
   #705 and #727 and settled #746). A text beside an array is one element more of it, and C# has `System.String[]` there, so nothing says what such a key should be, and each clause left keys no query of
   EF Core's has, applied without an error. The provider's spelling says so through `SqlSpelling.WhyNotJoined`, by the column's store type (`IsAnArray`: a `byte[]` in a `bytea` is none, #705) and never by the C# type, since a `List<Point>` is in a `jsonb` as well: a `??` without a store type of its own is asked about by each of its columns (`ToldByAColumn`). And the kernel
   refuses, with the lambda, and takes the array that stands in `Sql.Unchecked` (`RequireJoinable`, `LambdaTranslator.Joined.cs`). There the key is **EF Core's own text and no rule of the package's**
-  (`ConcatenationWithAnArray`): `IsCastInTheQuery` writes the cast and `IsCoalescedInTheQuery` the empty text, which the query has where the lambda joins the operand to a text and not where it joins it to a
+  (`AsTheQueryHasIt`): `IsCastInTheQuery` writes the cast and `IsCoalescedInTheQuery` the empty text, which the query has where the lambda joins the operand to a text and not where it joins it to a
   class, `"Tags" || "Nick"`. Do not give it a cast the server would like better: what the server rejects then, it rejects in the query too. **Where the groups show no query the marker takes none** (`HasAQuery`): a
   value beside a class, which EF Core throws for; two classes in one join, whose operator only their provider picks, `+` for most, and `||` in its place was taken for some 350 chains whose
   query is rejected; a part that is a class and can be null, coalesced as a whole; and a group the lambda converts to `object` as a whole, `(object)(x.Tags + x.Code) + x.Code`, whose cast no operand says: flattened, it was a longer array than the query's text, applied without an error; and a value that is null, a `NULL` in some queries. That refuses 657 chains of 39,040 whose query does run on PostgreSQL 18, 651 on 16, 415 with a null and 188 with two arrays, by name in `RefusedThoughItRuns`. The judge is the query that orders
@@ -1971,6 +1971,14 @@ what is still missing: `[SchemaFunction]`).
   (`HoldsTwoCastAsOne`, #781): the query casts the two as one, where the spelling has them in one row, and beside a text the key holds C#'s value today and the query's is another.
   **A `null` written into the lambda is the one it captured,** a constant (`A_null_written_into_the_lambda_is_the_one_it_captured`, a record): the query casts what stands beside the second alone, so
   `(object)x.Path + null` served its query until this and holds the same texts now. Accepted by the maintainer on 2026-12-28, with nothing built to tell the two apart. No other key that served a query moved.
+  **A group that has a class's type and holds what can be null, joined to a text, is one operand of a key** (#782, decided by the maintainer on 2026-12-28 for `x.Doc + (x.Sheet + x.Nick)`, and
+  every such group by the coordinating session's reading): the query has the empty text for the whole of it, `"Doc" || COALESCE("Sheet" || "Nick", '')`, and flattened the two `jsonb` were merged. The kernel says
+  which groups those are (`WithTheGroupsOfTheQuery`), where EF Core has a query (`HasAQuery`), and asks `SqlSpelling.ConcatenationWithGroups`, null by default: SQLite's query has a `+` in the group, which adds
+  numbers. PostgreSQL's writes the whole key as the query has it (`AsTheQueryHasIt`), since with the package's own rules for the operands beside the group it served no query, and answers null where the
+  server rejects the query for the types in it, or for the rows, with an `ltree` in the key: such a key is as it was (`Any_other_key_is_written_as_it_was`). Two keys of this shape have a query that runs and stay too: a second
+  class in the group, `x.Code + (x.Data + (x.Data + x.Nick))`, whose operator only the provider picks, and a number in it on PostgreSQL 18, `"Total"::bytea`. A group in front gives the whole its type and is
+  flattened. A condition joins no class. An array's group stays refused in the marker.
+  `CoalescedGroupKeyLiveTests` has the query by order, by a constant and by a variable, the planner's word, and what a unique index refuses now and did not.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one
   group over every input, under any conversion, `(a IS NULL AND b IS NULL AND c IS NULL)`,
@@ -2881,7 +2889,7 @@ what is still missing: a member of a collection's element, an owned type mapped 
   whose body is permanent, delete guards over every kind of JSON member, a `??` inside a
   `??` and a concatenation inside a concatenation, #519, one with no text in front, #656, one of a
   string that is no text to the server, #673, one lambda of each shape EF Core shortens or casts,
-  #548, a negative interval, #665, a key over what is no string beside a literal, #705, and one with a cast of the query, #747 and #757), from the configured model and from its
+  #548, a negative interval, #665, a key over what is no string beside a literal, #705, one with a cast of the query, #747 and #757, and one with a group the query coalesces, #782), from the configured model and from its
   snapshot, which must agree. A change that moves a line fails until it is taken back or made a
   new epoch with a file of its own; before 11.0.0 a fix meant to move one rewrites the file and
   says so in the changelog.

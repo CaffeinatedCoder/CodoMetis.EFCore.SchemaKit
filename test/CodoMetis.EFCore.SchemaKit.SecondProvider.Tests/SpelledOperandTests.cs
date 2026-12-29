@@ -240,6 +240,61 @@ public sealed class SpelledOperandTests
     }
 
     /// <summary>
+    /// A group that has a class's type and holds what can be null, joined to a text, is one operand of a key with its own operands in it (issue 782): EF
+    /// Core's query has the empty text for the whole of it. Of a key without one and of one EF Core has no query for the spelling is not asked,
+    /// and one that says nothing writes the key as it wrote it: SQLite's query joins the two in the group by a <c>+</c>, which adds numbers.
+    /// </summary>
+    [TestMethod]
+    public void A_group_the_query_coalesces_as_one_is_one_operand_of_a_key()
+    {
+        static string Told(IEnumerable<SpelledOperand> operands) => string.Join(" ", operands.Select(operand => operand.Group is { } group ? $"({Told(group)})" : operand.Sql));
+
+        static string Grouped(Expression<Func<Note, string>> key)
+        {
+            var spelling = new Listening();
+            var written = Bound.KeyOn<Note, Note, string>(key, spelling);
+            Assert.AreEqual(spelling.Told.Select(spelling.ConcatenationOperand).Aggregate(spelling.Concatenation), ((KeyTarget.Template)written).Sql.ToString(), key.ToString());
+            return Told(spelling.ToldOfGroups).Replace("{", "").Replace("}", "");
+        }
+
+        string? none = null;
+        (Expression<Func<Note, string>> Key, string Told)[] rows =
+        [
+            (x => x.Code + (x.Blob + x.Maybe), "Code (Blob Maybe)"),
+            (x => x.Code + (x.NoBlob + x.Code), "Code (NoBlob Code)"),
+            (x => x.Code + (x.Code + x.NoBlob), ""),
+            (x => x.Code + (x.Blob + x.Maybe) + x.Total, "Code (Blob Maybe) Total"),
+            (x => x.Code + (x.Code + (x.Blob + x.Maybe)), "Code Code (Blob Maybe)"),
+            (x => x.Code + (x.Blob + x.Code + x.Maybe), "Code (Blob Code Maybe)"),
+            (x => (x.Blob + x.Maybe) + (x.Total + x.Code), "(Blob Maybe) Total Code"),
+            (x => x.Code + (x.NoBlob + (x.Code + (x.Blob + x.Maybe))), "Code (NoBlob Code (Blob Maybe))"),
+            // Nothing in it is null where the query has no empty text for it.
+            (x => x.Code + (x.Blob + x.Code), ""),
+            (x => x.Code + (x.Blob + (x.Code + x.Maybe)), ""),
+            (x => x.Code + (x.Blob + (x.Code + (x.Blob + x.Maybe))), "Code Blob Code (Blob Maybe)"),
+            // In front it gives the whole its type, and so does a class in front of it.
+            (x => (x.Blob + x.Maybe) + x.Code, ""),
+            (x => x.Blob + x.Maybe, ""),
+            (x => "a" + (x.Blob + x.Maybe), ""),
+            // No query: a value or a second class beside a class, two joined that the lambda converts as one, and a value that is null.
+            (x => x.Code + (x.Blob + "a" + x.Maybe), ""),
+            (x => x.Code + (x.Blob + (x.Blob + x.Maybe)), ""),
+            (x => x.Code + (object)(x.Blob + x.Maybe), ""),
+            (x => x.Code + (x.Blob + none), ""),
+        ];
+
+        foreach (var (key, told) in rows)
+            Assert.AreEqual(told, Grouped(key), key.ToString());
+
+        // What the group is, and its own operands as they are told anywhere.
+        var listening = new Listening();
+        _ = Bound.KeyOn<Note, Note, string>(x => x.Code + (x.Blob + x.Maybe), listening);
+        var one = listening.ToldOfGroups[1];
+        Assert.AreEqual((typeof(string), true, true, false, "{Blob} + {Maybe}"), (one.Type, one.CanBeNull, one.IsCoalescedInTheQuery, one.IsCastInTheQuery, one.Sql));
+        Assert.AreEqual((typeof(byte[]), "BLOB", true, false), (one.Group![0].Type, one.Group[0].StoreType, one.Group[1].CanBeNull, one.Group[1].IsCoalescedInTheQuery));
+    }
+
+    /// <summary>
     /// A spelling says why a key does not join a column (issue 756), and the kernel refuses the key outside <c>Sql.Unchecked</c>, with the lambda and the
     /// reason named, and in it where EF Core has no query it knows of. Of a condition it is not asked.
     /// </summary>
@@ -331,7 +386,7 @@ public sealed class SpelledOperandTests
     /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
     [TestMethod]
     public void An_operand_made_without_a_store_type_says_none()
-        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null, IsCastInTheQuery: false, IsCoalescedInTheQuery: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null, IsCastInTheQuery: false, IsCoalescedInTheQuery: false, Group: null), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
 
     /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
     private sealed class Listening() : SqlSpelling("SQL Server")
@@ -351,6 +406,14 @@ public sealed class SpelledOperandTests
         {
             Told = operands;
             return base.Concatenation(operands);
+        }
+
+        public IReadOnlyList<SpelledOperand> ToldOfGroups { get; private set; } = [];
+
+        public override string? ConcatenationWithGroups(IReadOnlyList<SpelledOperand> operands)
+        {
+            ToldOfGroups = operands;
+            return base.ConcatenationWithGroups(operands);
         }
 
         /// <summary>The store type of a column this one does not join in a key.</summary>

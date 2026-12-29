@@ -66,8 +66,13 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// the lambda joins the operand to a text, and not beside a class the lambda does not convert, a <c>byte[]</c>, whose type EF Core gives the
 /// whole. False in a condition and in a <c>??</c>.
 /// </param>
+/// <param name="Group">
+/// Of an operand <see cref="SqlSpelling.ConcatenationWithGroups" /> is handed that is a group of the lambda's, the operands in it; null for any other.
+/// The <paramref name="Sql" /> is what the spelling writes for these without the empty text for a null the query does not have it for, its type is
+/// <see cref="string" />, and it can be null.
+/// </param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null, bool IsCastInTheQuery = false, bool IsCoalescedInTheQuery = false);
+public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null, bool IsCastInTheQuery = false, bool IsCoalescedInTheQuery = false, IReadOnlyList<SpelledOperand>? Group = null);
 
 /// <summary>Writes a call from its target and its arguments, each already SQL.</summary>
 /// <param name="target">What the method is called on, as SQL, with each column as <c>{Path}</c>.</param>
@@ -240,14 +245,33 @@ public abstract class SqlSpelling
     /// <remarks>
     /// What the kernel asks. By default each operand is what <see cref="ConcatenationOperand" /> writes of it, joined
     /// by <see cref="Concatenation(string, string)" />, which is right where any two operands can be joined.
-    /// The lambda's own groups are not in the list, and with them goes what C# promises of a
-    /// group, that one side of each <c>+</c> is a text: of <c>x.TenantId + (x.Year + x.Number)</c> the first
+    /// The lambda's own groups are not in the list (<see cref="ConcatenationWithGroups" /> has the ones that count),
+    /// and with them goes what C# promises of a group, that one side of each <c>+</c> is a text: of <c>x.TenantId + (x.Year + x.Number)</c> the first
     /// two operands are numbers. A database that joins no two numbers, as PostgreSQL, needs an
     /// override that makes a text of the first.
     /// </remarks>
     /// <param name="operands">The operands, two at least, as C# joins them.</param>
     public virtual string Concatenation(IReadOnlyList<SpelledOperand> operands)
         => operands.Select(ConcatenationOperand).Aggregate((left, right) => Concatenation(left, right));
+
+    /// <summary>
+    /// The concatenation of a key with a group in it that EF Core's query coalesces as one operand, or null for a key that is written by
+    /// <see cref="Concatenation(IReadOnlyList{SpelledOperand})" />, which is what this says unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A group that has the type of a class is null where an operand of it is, and where the lambda joins it to a text the query has the empty text
+    /// for the whole of it: on PostgreSQL <c>x.Code + (x.Blob + x.Nick)</c> is <c>"Code" || COALESCE("Blob" || "Nick", '')</c>. Joined from left to right it is
+    /// another expression, with another value where <c>Nick</c> is null, and its index serves no such query. Asked when the model is finalized, ahead of the other, of
+    /// a key with such a group that EF Core has a query for, and never of a condition.
+    /// </para>
+    /// <para>
+    /// How a query joins the two in the group is the provider's: SQLite's has a <c>+</c> there, which adds two numbers. And a database can reject the query
+    /// for the types in it. A key is right as null for both.
+    /// </para>
+    /// </remarks>
+    /// <param name="operands">The operands of the key, each such group one of them (<see cref="SpelledOperand.Group" />). Every other group is its operands, in the same row.</param>
+    public virtual string? ConcatenationWithGroups(IReadOnlyList<SpelledOperand> operands) => null;
 
     /// <summary>
     /// The places of the operands of a concatenation that the database joins by an operator of their own type, and not as

@@ -779,7 +779,10 @@ of its column types makes something else than a text, as an array does on Postgr
 fails to build with the reason you return (`A_key_is_refused_for_what_its_spelling_does_not_join`). If you do
 not override it, every key is joined (`A_spelling_that_does_not_say_what_it_joins_joins_every_key`). Inside `Sql.Unchecked(…)` it is taken where
 EF Core has a query for it, and `IsCastInTheQuery` and `IsCoalescedInTheQuery` of each operand tell you what
-that query does with it.
+that query does with it. Override `ConcatenationWithGroups` if your users' keys should serve a query that puts the
+empty text in place of a whole group, as in `x.Code + (x.Data + x.Nick)`. Look at what your provider's query writes
+inside the group first: SQLite's has a `+` there, which adds two numbers. If you do not override it, the key is
+joined from left to right (`A_group_the_query_coalesces_as_one_is_one_operand_of_a_key`).
 
 If you take lambdas with PostgreSQL's or SQL Server's own spelling, `PgSchema.Spelling` or
 `SqlServerSchema.Spelling`, that package's list holds for your lambdas too. It has none of an extension's

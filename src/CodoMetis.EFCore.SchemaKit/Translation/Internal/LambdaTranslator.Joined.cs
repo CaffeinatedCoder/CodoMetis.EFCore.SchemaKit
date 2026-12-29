@@ -63,15 +63,16 @@ internal static partial class LambdaTranslator
     // two classes are joined by an operator only their provider knows, + for most. And a part that is null where an operand of it is,
     // joined to a text, is coalesced as a whole, which no operand says. Nor does one say that a group the lambda converts to object itself is cast
     // as a whole: the compiler writes no conversion around a group unasked. And a value that is null is the empty text here, and beside
-    // some operands a NULL in the query: no key needs one, so none is taken.
-    private static bool HasAQuery(BinaryExpression concat, Scope root)
+    // some operands a NULL in the query: no key needs one, so none is taken. A key that joins no array has its groups said to the
+    // spelling (WithTheGroupsOfTheQuery).
+    private static bool HasAQuery(BinaryExpression concat, Scope root, bool saysItsGroups = false)
     {
         var isAText = As(concat, root) is not JoinedAs.AClass;
         return (isAText || IsAString(concat.Left) || IsAString(concat.Right)) && Has(concat.Left) && Has(concat.Right);
 
         bool Has(System.Linq.Expressions.Expression operand)
             => IsJoined(operand, root) is { } inner
-                   ? ReferenceEquals(operand, inner) && HasAQuery(inner, root) && !(isAText && IsNullForANull(inner))
+                   ? ReferenceEquals(operand, inner) && HasAQuery(inner, root, saysItsGroups) && (saysItsGroups || !(isAText && IsNullForANull(inner)))
                    : DependsOnParameter(operand, root) || Evaluate(operand) is not null;
 
         // Whether one of its operands can be null that the query has no empty text for.
@@ -79,5 +80,35 @@ internal static partial class LambdaTranslator
             => Concatenated(inner, root).Zip(AreCoalescedInTheQuery(inner, root)).Any(part => !part.Second && CanBeNull(part.First, root));
 
         bool IsAString(System.Linq.Expressions.Expression side) => As(side, root) is JoinedAs.AString or JoinedAs.AStringOfAType or JoinedAs.AText;
+    }
+
+    // A group that has the type of a class is null where an operand of it is, and joined to a text EF Core's query has the empty text for the whole of it:
+    // x.Doc + (x.Sheet + x.Nick) is "Doc" || COALESCE("Sheet" || "Nick", ''), and joined from the left the two jsonb in front were merged, 1 and [1] beside
+    // one Sheet a single value (#782, decided by the maintainer on 2026-12-28). So the spelling is asked for a key with such a group as one operand,
+    // where EF Core has a query for it. Null where there is none, or the spelling has no word on it.
+    private static string? WithTheGroupsOfTheQuery(BinaryExpression concat, IReadOnlyList<SpelledOperand> operands, Scope root)
+    {
+        if (root.OfACondition || !root.Facts.OfTheModel || !HasAQuery(concat, root, saysItsGroups: true)) return null;
+
+        var at = 0;
+        var grouped = Operands(concat);
+        return grouped.Any(operand => operand.Group is not null) ? root.Spelling.ConcatenationWithGroups(grouped) : null;
+
+        List<SpelledOperand> Operands(BinaryExpression joined)
+        {
+            var isAText = As(joined, root) is not JoinedAs.AClass;
+            return [.. Side(joined.Left), .. Side(joined.Right)];
+
+            List<SpelledOperand> Side(System.Linq.Expressions.Expression side)
+            {
+                if (IsJoined(side, root) is not { } inner) return [operands[at++]];
+
+                var group = Operands(inner);
+                return isAText && group.Any(operand => operand is { CanBeNull: true, IsCoalescedInTheQuery: false })
+                           ? [new SpelledOperand(root.Spelling.Concatenation([.. group.Select(operand => operand with { CanBeNull = operand.IsCoalescedInTheQuery })]), typeof(string), CanBeNull: true,
+                               HasDefaultStoreType(inner, root), IsCoalescedInTheQuery: true, Group: group)]
+                           : group;
+            }
+        }
     }
 }
