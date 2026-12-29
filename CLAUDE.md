@@ -33,7 +33,7 @@ verified (#445, the third). The first real kind of the model is the PostgreSQL p
 row guard function, `PgRowConstraintFunction` (#446, the fourth), and the first object that
 depends on another declared one is the guard that calls it, `pg.DeleteGuard(…)` (#47).
 `preview.7` is published and
-`rc.1` is what is being prepared** (what is left of
+`preview.8` is what is being prepared** (what is left of
 the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
 the compile probes). The repository holds:
 
@@ -4935,7 +4935,7 @@ contributor of its own, and what the built-in index has is internal to the Postg
 test project that hold them, ported from 5.x (#35). The guards of 5.x whose subject does not exist
 here yet are listed in #152, each with what has to exist first.
 
-- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-rc.1]`,
+- **The PostgreSQL package depends on the kernel at exactly its own version,** `[11.0.0-preview.8]`,
   and so does the SQL Server package.
   Pack writes a project reference as a lower bound; the target `ExactKernelVersion` in each
   package's project file brackets it. It hooks `_GetProjectReferenceVersions`, a name of NuGet's
@@ -5254,37 +5254,50 @@ section 4 names the oracles that do: catalog equivalence on a live server, behav
 must fail do fail), the golden corpus per renderer epoch, translator parity against EF's own query
 SQL, and the removal of each registration in turn from a packed consumer.
 
-A guard is not done until it has been shown to fail without what it guards.
+A guard is not done until it has been shown to fail without what it guards. That is one run for the guard a
+change adds, and no campaign of seeded defects over the code around it.
 
-- **EF Core's own query says whether a finding is a defect** (#715, points 4 to 7; #729; decided by the
-  maintainer on 2026-12-27). A lambda whose parts are measured means what C# says. Everything else means what
-  the same lambda means in an EF Core query on that database. So before a finding is filed, or called silent,
-  the query is asked: `Where(lambda)`, or for a key the query that orders or filters by it, over the same rows
-  in the same database, once with the value as a constant and once as a variable. It is judged by its rows,
-  never by its text. The answer sorts the finding:
-  (a) the query answers as C# does and the object does not: `bug`, with `silent` where the migration applies,
-  and it is fixed or refused;
-  (b) the query answers as the object does: `documentation`, neither `bug` nor `silent`. It gets a point on
-  `docs/where-the-database-answers-otherwise.md` with its row. The issue says whether an enforcing object lets
-  rows through and how likely a consumer writes it, which decide whether it is refused by default;
+- **A finding counts when a project would write the lambda** (#810, decided by the maintainer on 2026-12-29;
+  #783 has what came before). After `preview.7` the release waited for days on findings that came out of
+  generated grids alone: a cast to `object` in a comparison, a cast to an interface around a joined array, a
+  `?:` with a cast in it. No model had reported one. Each was filed as a silent bug, each fix was a narrow
+  rule with edges of its own, each review generated the next grid, and what that grid met beside the change
+  was filed in turn. So the first question of a finding is who writes it, and only then what the database
+  does.
+- **What holds a release** is a silent wrong answer, a migration that applies while the database differs
+  from the model, in one of three places: a declaration that a model reported; an everyday declaration,
+  which is a sample of the README or of a guide, or a model of the 5.x fixtures, of the published previews
+  (`test/Fixtures/Previews`) or of the consumer smoke tests; or something of those that the last published
+  version got right. The maintainer may hold a release for anything else, and says so on the issue. Nothing
+  else holds one: no finding from a generated lambda, no statement the server rejects, no gap inside
+  `Sql.Unchecked(…)`. The list of what holds `rc.1` is closed on the day the next preview is published, and
+  only a finding of this kind is added to it afterwards.
+- **A finding from a generated lambda is a line and no issue.** It goes on the tracking issue of its
+  family as one line, the lambda and what differs: #808 for a comparison under `object`, #783 for any other.
+  It gets no `bug`, no `silent`, no milestone and no fix, unless the maintainer picks it up.
+- **EF Core's own query judges a finding that counts** (#715, points 4 to 7; decided by the maintainer on
+  2026-12-27). A lambda whose parts are measured means what C# says. Everything else means what the same
+  lambda means in an EF Core query on that database. So the query is asked: `Where(lambda)`, or for a key
+  the query that orders or filters by it, over the same rows in the same database, once with the value as a
+  constant and once as a variable. It is judged by its rows, never by its text. The answer sorts the finding:
+  (a) the query answers as C# does and the object does not: `bug`, with `silent` where the migration applies;
+  (b) the query answers as the object does: `documentation`, and a point on
+  `docs/where-the-database-answers-otherwise.md` with its row;
   (c) EF Core has no query for it, or the query throws: `bug`, and the proposal is a refusal;
   (d) the server rejects the statement: `bug` without `silent`.
-  Only (a) changes what is written; no text is invented for a (b) or a (c).
-- **An issue for a finding names where it belongs.** It names its group in part 3 of
-  `design/coverage-inventory.md`, or says that the inventory lacks the dimension. A value or an operand beside
-  a column whose pair of store type and C# type no grid measures is #715's and gets no issue of its own. The
-  issue has the declaration, the rows, what C#, the object and EF Core's query in both forms answer, which of
-  (a) to (d) it is, the group and the servers. One that was only read has `question` beside its labels.
-- **A review holds a merge for a regression or a false statement, and for nothing else** (decided by the
-  maintainer on 2026-12-28, on #631). A regression is something `main` does right, or refuses out loud, that
-  the pull request makes wrong or silent. A false statement is one in the changelog, a page, this file, a
-  message or a test's claim. What `main` already does wrong is filed as an issue of its own, sorted as above,
-  and is not fixed in that pull request. A second review of a pull request reads what changed since the
-  first. Until `rc.1` nobody writes a new probe or sweep: a change is measured as far as it reaches, and what
-  is found beside it is filed.
-- **`rc.1` waits for one thing: no known silent bug in a declaration that does not use `Sql.Unchecked(…)`**
-  (the same decision). A statement the server rejects and a gap inside the marker are documented and hold
-  nothing. The review of the whole release (#631) is held to regressions against `preview.7`.
+  No text is invented for a (b) or a (c). The issue has the declaration, the rows, the three answers, which
+  of (a) to (d) it is, and who wrote the lambda or which everyday declaration it is.
+- **A fix is the coarsest rule that is right.** Refuse the construct, or say it on
+  `docs/where-the-database-answers-otherwise.md`. A rule that tells an odd lambda that is right from an odd
+  one that is wrong is not written without the maintainer's word: every such rule had edges, and the edges
+  were the next findings.
+- **A review is one read** (#810). The diff, the repository's own tests and CI. It holds a pull request for
+  a red lane, for a regression in what holds a release, and for a false sentence in the changelog or on a
+  page. It generates no lambdas, builds no second tree, starts no server but the tests' own, and seeds no
+  defect but the one that shows the change's own guard. What it notices beside the change is a line, as
+  above. After one round of fixes the pull request is merged or closed.
+- **No sweep, probe or grid is written or run unless the maintainer asks for that one.**
+  `design/coverage-inventory.md` is a map of what the tests vary, and no list of work.
 
 ## Upstream pins
 

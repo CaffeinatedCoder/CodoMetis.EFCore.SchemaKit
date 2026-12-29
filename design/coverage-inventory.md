@@ -3,6 +3,9 @@
 This is the inventory [#714](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/714)
 asks for. It was read from `main` at `d683074`, 27 December 2026. It proposes nothing.
 
+It is a map of what the tests vary and no list of work (#810, decided 2026-12-29): no sweep, probe or grid is
+written or run from it unless the maintainer asks for that one.
+
 A **dimension** is anything that can differ between two uses of the packages and that a statement, a
 refusal or a finding depends on. A **pair** of them is covered when a test crosses the two. **Silent** means
 that the migration applies and the database holds something else than the model says, or an index that serves no

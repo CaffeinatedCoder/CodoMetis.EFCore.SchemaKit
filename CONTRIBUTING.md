@@ -49,18 +49,24 @@ Work is tracked as labelled issues. Open the issue before the work.
 | `stacked` | A PR whose base is another open PR |
 | `epic`, `roadmap` | A release or theme, and the pinned issue that lists them |
 
-Before you file a finding, ask EF Core's own query over the same rows, with the value as a
+A finding counts when a project would write the lambda. What holds a release is a silent wrong
+answer in a declaration that a model reported, in an everyday one (a sample of the pages, a model
+of the 5.x fixtures, of the published previews or of the consumer smoke tests), or a regression
+against the last published version in those. The maintainer may hold a release for anything else.
+A finding from a lambda that only a generator wrote is one line on the tracking issue of its
+family, and no issue of its own.
+
+For a finding that counts, ask EF Core's own query over the same rows, with the value as a
 constant and as a variable. It answers as C# does and the object does not: `bug`, and `silent`
 where the migration applies. It answers as the object does: `documentation`, and a point on the
 [page of differences](docs/where-the-database-answers-otherwise.md) with its row. EF Core has no
 query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
 `silent`. [CLAUDE.md](CLAUDE.md#what-counts-as-correct) says what the issue has to hold.
 
-A review holds a pull request for two things: a regression, which is something `main` does right
-or refuses out loud that the pull request makes wrong or silent, and a sentence of the pull
-request that is not true. What `main` already does wrong gets an issue of its own and is not fixed
-in that pull request. A second review reads what changed since the first. `rc.1` waits for one
-thing: no known silent bug in a declaration that does not use `Sql.Unchecked(…)`.
+A fix is the coarsest rule that is right: refuse the construct, or say it on the page of
+differences. A review is one read of the diff, with the repository's own tests and CI. It holds a
+pull request for a red lane, for a regression in what holds a release, and for a false sentence in
+the changelog or on a page. After one round of fixes the pull request is merged or closed.
 
 A release is an `epic` with a milestone of the same version. Its work is attached as sub-issues
 and carries the milestone.
