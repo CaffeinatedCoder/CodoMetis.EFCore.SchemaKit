@@ -1453,7 +1453,8 @@ internal static partial class LambdaTranslator
             {
                 List<System.Linq.Expressions.Expression> nodes = [.. Concatenated(concat, root)];
                 var isCastAsOne = HoldsTwoCastAsOne(concat, root);
-                List<SpelledOperand> operands = [.. nodes.Zip(JoinedToAText(concat, JoinedAs.Nothing, root), (operand, isJoinedToAText) => ConcatOperand(operand, isJoinedToAText && !isCastAsOne, root))];
+                List<SpelledOperand> operands = [.. nodes.Zip(JoinedToAText(concat, JoinedAs.Nothing, root), (operand, isJoinedToAText) => ConcatOperand(operand, isJoinedToAText && !isCastAsOne, root))
+                    .Zip(AreCoalescedInTheQuery(concat, root), (operand, isCoalesced) => operand with { IsCoalescedInTheQuery = isCoalesced && operand.CanBeNull && !root.OfACondition })];
 
                 // A condition answers as C# does or is refused, and a key is there for EF Core's query, which has the
                 // same operator (#688). Only the model knows a store type, so it is not asked where the lambda is written.
@@ -1462,6 +1463,7 @@ internal static partial class LambdaTranslator
                         ? SchemaKitStrings.MembersJoinedAsJson(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].MemberStoreType))])
                         : SchemaKitStrings.JoinedAsNoText(concat, [.. kind.Select(at => ((object)nodes[at], operands[at].StoreType))]))));
 
+                operands = RequireJoinable(concat, nodes, operands, root);
                 RequireMeasured(concat, nodes, root);
                 return root.Spelling.Concatenation(operands);
             }
@@ -1621,11 +1623,12 @@ internal static partial class LambdaTranslator
             var (left, _)                                                                                   => left,
         };
 
-        // What is made of such a column has its length too, and no store type to say so. Two joined have one where both do.
+        // What is made of such a column has its length too, and no store type to say so. Two joined have one where both do. The length of
+        // a varchar(20)[] is its elements'.
         bool HasALength(System.Linq.Expressions.Expression node)
             => IsJoined(node, root) is { } both
                    ? HasALength(both.Left) && HasALength(both.Right)
-                   : !HasDefaultStoreType(node, root) && (StoreType(node, root) ?? MemberStoreType(node, root))?.Contains('(') is not false;
+                   : !HasDefaultStoreType(node, root) && (StoreType(node, root) ?? MemberStoreType(node, root))?.TrimEnd().EndsWith(')') is not false;
     }
 
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>

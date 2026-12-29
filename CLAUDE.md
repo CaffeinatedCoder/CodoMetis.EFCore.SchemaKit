@@ -1937,28 +1937,19 @@ what is still missing: `[SchemaFunction]`).
   what stands beside a text column, a `byte[]`'s four forms among them; bits beside a literal of their two digits, and a `bytea`, an
   `hstore`, a `tsvector` or a `tsquery` beside the empty text, with a text column behind them (`HoldsTheTextAsItIs`: such a key was
   right, and where a query runs it serves it; the value grid's `bit(4)` found the first on the server alone); and what stands in
-  front of an array or a string in an `ltree`, where the server rejected the operand and would take a text as an element or with a dot
-  (`Nothing_is_cast_in_front_of_an_array`, but for a `JsonElement`, whose query has the same cast; #727 below for the older rules). An array is cast beside a literal and
-  behind a number, and rejected then (42P17); beside a text it stays the array the query has. `OwnOperatorKeyGridLiveTests` holds
+  front of a string in an `ltree`, where the server rejected the operand and would take a text with a dot. `OwnOperatorKeyGridLiveTests` holds
   it for every operand beside every other, two and three in a row, and asks what each key was without the rule's casts: it is the text
-  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **In front of an array
-  the first operand is cast by the three rules where EF Core's query joins the first two operands, and left as it is elsewhere** (#727, `IsCastInFrontOfAnArrayAlone`; chosen by the
-  coordinating session on 2026-12-27, sort (c) of #715, and the maintainer's to overturn): a text beside an array is one element more of it, so
-  `("Data"::text || "Doc") || "Tags"` was taken where the server had rejected the two. The first operand is cast there only where the query
-  joins the first two, and the query casts what C# boxes, a struct, and what the lambda casts to `object` itself, and nothing else that is a class: `"Data" || "Number"::text` runs, `"Data" || "Doc"` does
-  not, and in front of a class the number is cast to that one's type, `"Number"::hstore` (42846), but for a type with a size, a `bit(4)` or a `vector(2)`, where it has `"Number"::text`. An `ltree` and an `hstore` in front
-  run in no query, and no `string` that can be null is cast with an array anywhere beside it (22P02). Several of one type with a text behind them were an array before
-  the cast, which keeps them apart, and stay. Asked by the C# type of the first alone it was wrong both ways: `x.Doc + x.Number + x.Tags` is what
-  the query has. `ArrayKeyGridLiveTests` holds it for every chain of two and three operands with an array in it, and for one of four only with a `string` or a
-  `jsonb` in third place and the array in fourth: there a key is what the query has, or the server took it without the three rules' casts too, or rejects it,
-  and what it rejects though the query has it is on a list, 28 chains that were rejected before the rule too: a number behind an array behind a text (`x.Code + x.Tags + x.Total`).
-  42P17 alone is excused without a name, the text of an array. Two more records: a `JsonElement` beside a literal is cast in front of an array though its query throws (#705), and
-  some 390 chains the server takes without the casts of the three rules are not what a query has (#746).
-  **It does not close the chain.** The clause asks the types of the first two operands, and the query joins those two only when the string behind them stands
-  ahead of the array and is no literal: some 270 chains of four operands, `x.Data + (x.I + (x.Tags + x.T))`, are still an array by a cast alone that no query
-  has, and a `byte[]` that can be null in front has the cast of every such operand. No clause is added for them: a key in which `+` joins an array
-  is to be refused by default, and taken as the query writes it inside the marker #715 brings (#756, decided by the maintainer on 2026-12-27, built after #715),
-  and what is written here is what stands inside that marker. **A `string` member stated `json` or `jsonb` is read
+  of each joined, or rejected, or joined by another operand's operator as it was, and no cast is one the key did not need. **A key in which `+` joins
+  an array is refused when the model is built, and no rule asks what stands where in the chain** (#756, decided by the maintainer on 2026-12-27; it took out the clauses of
+  #705 and #727 and settled #746). A text beside an array is one element more of it, and C# has `System.String[]` there, so nothing says what such a key should be, and each clause left keys no query of
+  EF Core's has, applied without an error. The provider's spelling says so through `SqlSpelling.WhyNotJoined`, by the column's store type (`IsAnArray`: a `byte[]` in a `bytea` is none, #705) and never by the C# type, since a `List<Point>` is in a `jsonb` as well: a `??` without a store type of its own is asked about by each of its columns (`ToldByAColumn`). And the kernel
+  refuses, with the lambda, and takes the array that stands in `Sql.Unchecked` (`RequireJoinable`, `LambdaTranslator.Joined.cs`). There the key is **EF Core's own text and no rule of the package's**
+  (`ConcatenationWithAnArray`): `IsCastInTheQuery` writes the cast and `IsCoalescedInTheQuery` the empty text, which the query has where the lambda joins the operand to a text and not where it joins it to a
+  class, `"Tags" || "Nick"`. Do not give it a cast the server would like better: what the server rejects then, it rejects in the query too. **Where the groups show no query the marker takes none** (`HasAQuery`): a
+  value beside a class, which EF Core throws for; two classes in one join, whose operator only their provider picks, `+` for most, and `||` in its place was taken for some 350 chains whose
+  query is rejected; a part that is a class and can be null, coalesced as a whole; and a group the lambda converts to `object` as a whole, `(object)(x.Tags + x.Code) + x.Code`, whose cast no operand says: flattened, it was a longer array than the query's text, applied without an error; and a value that is null, a `NULL` in some queries. That refuses 657 chains of 39,040 whose query does run on PostgreSQL 18, 651 on 16, 415 with a null and 188 with two arrays, by name in `RefusedThoughItRuns`. The judge is the query that orders
+  by the key: one by a variable is rejected for every array (42883, `The_query_by_a_variable_is_rejected_whatever_the_key_is`). `ArrayKeyTextTests` holds the texts to each other offline, `ArrayKeyGridLiveTests` asks the
+  server: the index serves the query, or the key is rejected with the code an index over the query's own expression is. SQL written by hand is no array, whichever type the lambda gives it. A new kind of operand gets its property there. **A `string` member stated `json` or `jsonb` is read
   with `->`, so with its quotes** (#693, rule 5): it is refused in a condition beside everything, a text column in front included,
   by `JoinedAsNoText` from `MemberStoreType`, and left in a key. A message of its own names the way out, since #688's cast keeps the
   quotes (`Read_as_a_text_by_SQL_a_condition_over_a_member_is_true_of_the_rows_its_lambda_is`). Of a `??` the first
@@ -1972,8 +1963,8 @@ what is still missing: `[SchemaFunction]`).
   the one beside it, and a string joined to a literal is a text behind a class too (`What_the_query_casts_to_a_text_is_told_so_in_every_group` asks EF Core's own text for every group of two to four). The compiler writes no conversion of a class that the lambda does not state, so
   `x.Doc + x.Sheet` stays merged (#688). It is false in a condition, whose text no rule of this moved. A key that moves for one of the two has every cast it needs to be the query's, of a
   `JsonElement` behind two merged `jsonb` and of a domain as well, whose type nobody knows and which stands in `Sql.Unchecked` alone (#715), and what stands beside one. A domain the lambda converts moves a key by itself, whatever it is over (#769, decided by the maintainer on 2026-12-28, `A_domain_the_lambda_converts_is_the_text_the_query_joins`); an enum, unknown too and taken outside the marker, does not (`An_enum_beside_a_text_is_written_as_it_was`). A `jsonb` column
-  is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree`, a type nobody knows or an array.
-  In front of an array the rule of #727 decides, and an array converted by hand leaves the key as it was, both #756's. `CastInTheQueryKeyGridLiveTests` holds it for
+  is such a string too, beside a character and in front of a value where two are merged (#768, `A_value_beside_merged_jsonb_has_the_cast_of_the_query`), in a key without an `ltree` or a type nobody knows.
+  `CastInTheQueryKeyGridLiveTests` holds it for
   every operand beside every other, two and three in a row: a key moved only where the server rejected it or its index served no query, by the planner's word, and holds what the query has, or C#'s text where that is what #706 keeps.
   One that did not move, is taken and holds another value than a query that runs has its reason there by name, and a key that moved has none: a cast of one operand alone made a silently wrong index of a
   loud rejection, `x.Doc + (object)"1" + x.Total` as `[1, 1]5` for `1` and for `[1]`. For the same reason a key that converts two joined as one, `(object)(x.Doc + x.Doc) + "1"`, is told of no cast at all
@@ -2136,7 +2127,7 @@ what is still missing: `[SchemaFunction]`).
   text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
   (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
-- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720) and the one of a value that does not come back (#766), and no other.** `UncheckedParts` takes it out of
+- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720), the one of a value that does not come back (#766) and the one of a key that joins an array (#756), and no other.** Of the last alone the text may be another than what was stored. `UncheckedParts` takes it out of
   the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
   a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:

@@ -60,8 +60,7 @@ public sealed class CastInTheQueryKeyTests
             // And one and a JsonDocument, on either side of it. That the member states no length is what says whose type the two have.
             (x => x.Papers.J + x.Sheet + x.Total, $"({J} || \"Sheet\") || \"Total\"::text", $"{J} || \"Sheet\" || \"Total\"::text"),
             (x => x.Total + (x.Papers.J + x.Sheet), $"(\"Total\"::text || {J}) || \"Sheet\"", $"\"Total\"::text || {J} || \"Sheet\""),
-            // The query has the text as an element of the array too (#727), and in front of an ltree with a dot.
-            (x => x.Total + x.Papers.J + x.Tags, $"(\"Total\"::text || {J}) || \"Tags\"", $"\"Total\"::text || {J} || \"Tags\""),
+            // In front of an ltree the query has it with a dot.
             (x => x.Papers.J + x.Total + x.Path, $"({J} || \"Total\"::text) || \"Path\"", $"{J} || \"Total\"::text || \"Path\""));
     }
 
@@ -113,8 +112,7 @@ public sealed class CastInTheQueryKeyTests
             (x => (object)x.Sheet + x.Doc, "\"Sheet\"::text || \"Doc\"", "\"Sheet\"::text || \"Doc\""),
             (x => x.Doc + x.Sheet, "\"Doc\" || \"Sheet\"", "\"Doc\" || \"Sheet\""),
             (x => x.Papers.J + (object)x.Data, $"{J} || \"Data\"::text", $"{J} || \"Data\"::text"),
-            (x => x.Papers.J + (object)x.Pairs, $"{J} || \"Pairs\"::text", $"{J} || \"Pairs\"::text"),
-            (x => (object)x.Data + x.Doc + x.Tags, "(\"Data\"::text || \"Doc\") || \"Tags\"", "\"Data\"::text || \"Doc\" || \"Tags\""));
+            (x => x.Papers.J + (object)x.Pairs, $"{J} || \"Pairs\"::text", $"{J} || \"Pairs\"::text"));
 
     /// <summary>A text beside an <c>ltree</c> is joined with a dot, so the cast is there beside a text too, and what stands beside it is cast as beside any text.</summary>
     [TestMethod]
@@ -162,14 +160,13 @@ public sealed class CastInTheQueryKeyTests
             (x => x.Papers.J + one, $"{J} || '1'::text"),
             (x => x.Code + one, "\"Code\" || '1'"));
 
-        // Beside a text, and where an older rule has cast one of the two. With an ltree or an array in the key it is left as it was.
+        // Beside a text, and where an older rule has cast one of the two. With an ltree in the key it is left as it was.
         Hold(
             (x => x.Code + letter + x.Doc, "(\"Code\" || '9') || \"Doc\""),
             (x => x.Code + x.Doc + letter, "(\"Code\" || \"Doc\") || '9'"),
             (x => x.Doc + (x.Total + x.Code), "(\"Doc\"::text || \"Total\") || \"Code\""),
             (x => x.Page + letter, "\"Page\" || '9'"),
             (x => x.Doc + x.Doc + x.Total + x.Path, "((\"Doc\" || \"Doc\") || \"Total\") || \"Path\""),
-            (x => x.Doc + letter + x.Tags, "(\"Doc\" || '9') || \"Tags\""),
             (x => x.Code + x.Path + x.Total, "(\"Code\" || \"Path\") || \"Total\""));
     }
 
@@ -287,23 +284,8 @@ public sealed class CastInTheQueryKeyTests
             (x => (object)x.Page + "1", "\"Page\" || '1'"),
             (x => "1" + (object)x.Page + (object)x.Doc, "('1' || \"Page\") || \"Doc\""),
             (x => (object)x.Data + x.Code, "\"Data\" || \"Code\""),
-            // One read as a text is the element of an array, and is joined with a dot, as it is.
-            (x => x.Code + x.Tags + (object)x.Papers.Xml, "(\"Code\" || \"Tags\") || (\"Papers\" ->> 'Xml')"),
+            // One read as a text is joined with a dot, as it is.
             (x => (object)x.Papers.Xml + x.Path, "(\"Papers\" ->> 'Xml') || \"Path\""));
-
-    /// <summary>
-    /// Behind an array the query has the text as one element more. The text of an array itself is no key (42P17), so one the lambda casts
-    /// leaves the whole as it was: with a cast behind it the server took an array the query does not have.
-    /// </summary>
-    [TestMethod]
-    public void An_array_the_lambda_casts_to_object_leaves_the_key_as_it_was()
-        => Hold(
-            (x => x.Code + x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\"::text"),
-            // The query over an hstore joins no text to it, and the server rejects the key as before (#727).
-            (x => x.Pairs + ((object)x.Page + x.Code) + x.Tags, "((\"Pairs\" || \"Page\") || \"Code\") || \"Tags\""),
-            (x => x.Code + (object)x.Tags, "\"Code\" || \"Tags\""),
-            (x => x.Code + (object)x.Tags + (object)x.Doc, "(\"Code\" || \"Tags\") || \"Doc\""),
-            (x => x.Code + (object)x.Path + (object)x.Tags, "(\"Code\" || \"Path\") || \"Tags\""));
 
     /// <summary>A condition is refused or cast by rules of its own, and no text of one moved (#688).</summary>
     [TestMethod]

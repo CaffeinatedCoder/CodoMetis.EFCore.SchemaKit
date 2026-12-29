@@ -44,7 +44,6 @@ public sealed class CastInTheQueryKeyLiveTests
             (x => x.Total + x.Papers.J, $"\"Total\" || {j}", "42883", "text 5\"w\""),
             (x => x.Papers.J + x.Total, $"{j} || \"Total\"", "42883", "text \"w\"5"),
             (x => x.Papers.J + x.Papers.K + x.Total, $"({j} || (\"Papers\" -> 'K')) || \"Total\"", "42883", "text [\"w\", \"k\"]5"),
-            (x => x.Total + x.Papers.J + x.Tags, $"(\"Total\" || {j}) || \"Tags\"", "42883", "text[] {\"5\\\"w\\\"\",p}"),
             (x => x.Doc + (object)x.Doc, "\"Doc\" || \"Doc\"", "jsonb [1, 1]", "text [1][1]"),
             (x => (object)x.Doc + "1", "\"Doc\" || '1'", "jsonb [1, 1]", "text [1]1"),
             (x => "1" + (object)x.Doc, "'1' || \"Doc\"", "jsonb [1, 1]", "text 1[1]"),

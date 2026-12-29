@@ -115,13 +115,28 @@ and a text PostgreSQL puts a dot. To compare the texts, write
 `pg.Unique(x => Sql.Raw<string>("{Doc}::text || {Other}::text"))`. In a condition such a `+` is
 rejected when your model is built, and the message says what to write.
 
-A key that joins an array is an array. For `x.Title + x.Tags` with a `string[]`, PostgreSQL puts the
-title in front as one more element, `{title,first,second}`. EF Core's query for the same lambda has that
-array too, so PostgreSQL uses the index for it. The same goes for `x.Number + x.Doc + x.Tags` with a `string`
-stored as `jsonb`: the number and the document become one element. EF Core has no working query for
-some keys of this kind, such as `x.Data + x.Doc + x.Tags` with a `byte[]`, or `x.Doc + x.Tags`. The migration
-fails for those (42883, or 22P02 for a document that can be null). Write such a key as SQL:
-`pg.BTree(x => Sql.Raw<string>("{Data}::text || {Doc}::text || {Tags}"))`.
+If a key joins an array with `+`, your model fails to build (`NotSupportedException`). For `x.Title + x.Tags` with a
+`string[]`, C# writes `System.String[]` for the array, and PostgreSQL makes one longer array,
+`{title,first,second}`. In most cases you want a key for each property:
+`pg.BTree([pg.Key(x => x.Title), pg.Key(x => x.Tags)])`.
+
+If you want the longer array, put the key into `Sql.Unchecked(…)`:
+`pg.BTree(x => Sql.Unchecked(x.Title + x.Tags))`. The key is then what the same lambda is in an EF Core
+query, so PostgreSQL uses the index when a query sorts by it. Good to know:
+
+- **It is for sorting.** A query that compares the joined value with a variable fails in PostgreSQL (42883),
+  with an index or without one.
+- **Some keys have no query to follow.** Your model fails to build for these inside `Sql.Unchecked(…)` too. EF Core
+  cannot translate an array beside a text you wrote, `x.Tags + "a"`. SchemaKit knows of no query for
+  `x.Data + x.Title + x.Tags` with a `byte[]`, for a value of yours that is null, or for a cast around a part of the
+  key, `(object)(x.Tags + x.Title) + x.Title`. Nor for some keys with two arrays: `x.Tags + x.Title + x.Labels` fails,
+  and `x.Title + x.Tags + x.Labels` works. Write the ones that fail as SQL:
+  `pg.BTree(x => Sql.Raw<string>("{Data}::text || {Title} || {Tags}"))`.
+- **PostgreSQL can still reject the key.** `Sql.Unchecked(…)` gives you the text of EF Core's query. It does not
+  promise that PostgreSQL accepts that text. The migration then fails when it runs, as the query does (42883): for
+  `x.Doc + x.Tags` with a `string` stored as `jsonb`, or for an `int[]` beside a text. It also fails if the key holds
+  the text of an array, as `x.Title + (object)x.Tags` does, which no index accepts (42P17). SQL of your own is the
+  way there too.
 
 A text with a line break is fine in a condition or a key. The migration has it on one line, as
 `E'first line\nsecond line'`, so `migrations script --idempotent`, which indents every line, does

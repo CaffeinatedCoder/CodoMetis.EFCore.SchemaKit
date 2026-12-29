@@ -227,11 +227,13 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     /// <inheritdoc />
     public override string Concatenation(IReadOnlyList<SpelledOperand> operands)
     {
+        if (operands.Any(IsAnArray)) return ConcatenationWithAnArray(operands);
+
         operands = AsTheQueryCastsThem(operands);
         var written = operands.Select(ConcatenationOperand).ToList();
 
         CastWhatIsNoTextInItsColumn(operands, written);
-        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]) && !IsCastInFrontOfAnArrayAlone(operands))
+        if (!IsATextToCSharp(operands[0]) && !IsATextToCSharp(operands[1]))
             written[0] = Text(operands[0]);
         CastWhatIsJoinedByItsOwn(operands, written);
         CastWhatTheQueryCasts(operands, written);
@@ -259,13 +261,13 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
         // A text in front of an ltree is joined to it with a dot: "Total"::text || "Path" is the ltree 5.a.b. So is a cast in
         // front of one. What a type the package does not know does with a text nobody knows: ext.ltree does the same, and a
-        // domain may be over one. And an array takes a text beside it as an element, on either side (#727).
-        if (!operands.Any(operand => MayJoinATextAsItself(operand) || OwnTypeOf(operand) is AnArray))
+        // domain may be over one.
+        if (!operands.Any(MayJoinATextAsItself))
             for (var i = 0; i < operands.Count; i++)
                 if (operands[i].CanBeNull && IsNoText(operands[i]) && !PgKeyTypes.HasAnEmptyText(operands[i].StoreType!))
                     written[i] = Text(operands[i]);
 
-        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself) && !IsCastInFrontOfAnArrayAlone(operands))
+        if (!IsText(first) && !IsText(second) && !operands.Skip(1).Any(MayJoinATextAsItself))
             written[0] = Text(first);
 
         // One that can be null is the text it is cast to.
@@ -274,66 +276,30 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
     private static bool MayJoinATextAsItself(SpelledOperand operand) => operand.StoreType is { } storeType && (!PgKeyTypes.IsKnown(storeType) || PgKeyTypes.NameOf(storeType) is "ltree");
 
-    // With an array behind, the text a cast makes of the first operand is no part of a text but one more element of the array:
-    // ("Data"::text || "Doc") || "Tags" is {"\x01{}",a,b}, and the server took it where it had rejected the two (42883, #727).
-    // So the first is cast there only where EF Core's query joins the two and has that element too. The query casts what
-    // C# boxes, a number, a Guid or a JsonElement, and nothing that is a class: "Data" || "Number"::text runs, and "Data" || "Doc"
-    // does not. In front of a class it casts the number to that one's type, "Number"::hstore (42846), but for a type with a
-    // size, a bit(4) or a vector(2), where it has "Number"::text.
-    private static bool IsCastInFrontOfAnArrayAlone(IReadOnlyList<SpelledOperand> operands)
-    {
-        var (first, second) = (operands[0], operands[1]);
-        // One right behind what is no string is a text itself (#705), and rejected.
-        return operands.Skip(IsAStringToCSharp(first) ? 1 : 2).Any(operand => OwnTypeOf(operand) is AnArray)
-               && !(IsCastByTheQuery(second) && !IsAnLtree(first) && OwnTypeOf(first) is not "hstore"
-                    || IsCastByTheQuery(first) && (IsAStringToCSharp(second) || (second.StoreType ?? second.MemberStoreType)?.Contains('(') is true)
-                    || IsJoinedByTheServer());
-
-        // A string the lambda casts to object by hand has the cast of the query as well: "Json" || "Doc"::text.
-        static bool IsCastByTheQuery(SpelledOperand operand) => operand.Type == typeof(object) || !IsAStringToCSharp(operand) && operand.Type.IsValueType || operand.IsCastInTheQuery;
-
-        static bool IsAnLtree(SpelledOperand operand) => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree");
-
-        // Several of one type with a text behind them were an array before the cast too: it keeps them apart.
-        bool IsJoinedByTheServer()
-        {
-            var alike = FamilyOf(first) is { } family ? operands.TakeWhile(operand => FamilyOf(operand) == family).Count() : 0;
-            return alike >= 2 && alike < operands.Count && IsText(operands[alike]);
-        }
-
-        static string? FamilyOf(SpelledOperand operand) => OwnTypeOf(operand) switch { "bit varying" => "bit", "halfvec" => "vector", var type => type };
-    }
-
     // What is no string to C# and has a || of its own is a text by a cast, as it is where it can be null (#705). A literal beside
     // it took its type, and "Doc" || '1' was the jsonb [{"a": 1}, 1] in an index of a lambda that has {"a": 1}1. A JsonElement
     // is cast beside a string that is a jsonb too, as the query casts it; a JsonDocument is not, and neither is the key. Nor
     // is a vector or a halfvec beside a string stored as one: the query merges the two, and the key is there for it (#740).
     // Beside a text column the server makes a text of it by itself, and the query's key has no cast: it stays as it is, with
-    // what stands further back, where there is a text on the left. An array is no text there either, "Text" || "Tags" is a
-    // text[] in the query too. Behind a number no query runs, and the number is a text already, so the array is cast. The server
-    // takes no array's text into an index (42P17), and rejects what was silent. A text in front of an ltree is joined with a
-    // dot, and one in front of an array is an element of it, where the server rejected the operand it was before: there only
-    // a JsonElement is cast, as the query has it.
+    // what stands further back, where there is a text on the left. A text in front of an ltree is joined with a dot, where the server
+    // rejected the operand it was before.
     private static void CastWhatIsJoinedByItsOwn(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         if (operands.Any(operand => IsAStringToCSharp(operand) && operand.StoreType is { } storeType && PgKeyTypes.IsNamed(storeType, "ltree")) || HoldsTheTextAsItIs(operands))
             return;
-
-        var inFrontOfAnArray = operands.Skip(2).Any(operand => OwnTypeOf(operand) is AnArray);
 
         // One that can be null is written so already, and stays the same text.
         for (var i = 0; i < 2; i++)
         {
             var (operand, other) = (operands[i], operands[1 - i]);
             var isJsonElement = operand.Type == typeof(System.Text.Json.JsonElement);
-            if (OwnTypeOf(operand) is not { } type || inFrontOfAnArray && !isJsonElement && type is not AnArray)
+            if (OwnTypeOf(operand) is not { } type)
                 continue;
 
             // Beside a string column a member is a text already: the column has a cast itself (#673).
             if (IsAStringToCSharp(other)
-                    ? other.IsValue || (type is not ("jsonb" or "vector" or "halfvec") || isJsonElement)
-                      && (type is "jsonb" && IsReadAsJson(other) || operand.StoreType is not null && other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type))
-                    : type is AnArray)
+                && (other.IsValue || (type is not ("jsonb" or "vector" or "halfvec") || isJsonElement)
+                    && (type is "jsonb" && IsReadAsJson(other) || operand.StoreType is not null && other is { CanBeNull: false, StoreType: { } same } && PgKeyTypes.IsNamed(same, type))))
                 written[i] = Text(operand);
         }
     }
@@ -359,19 +325,10 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
 
     // An ltree is joined to a text with a dot, on either side, and to nothing else: "Code" || "Path" is z.a.b. Where the lambda casts it to
     // object the query joins its text (#757), which stands in no other operand's way.
-    //
-    // With an array in it a key is cast for the query only where that joins the first two (#727), since the server takes a text beside
-    // one as an element. And the text of an array itself is no key (42P17): one the lambda casts stays an array, which the query has
-    // not, so everything beside it is written as before too. Both are #756's.
     private static IReadOnlyList<SpelledOperand> AsTheQueryCastsThem(IReadOnlyList<SpelledOperand> operands)
-    {
-        List<SpelledOperand> cast = [.. operands.Select(operand => operand is { IsCastInTheQuery: true, StoreType: { } storeType } && IsAStringToCSharp(operand) && PgKeyTypes.IsNamed(storeType, "ltree")
+        => [.. operands.Select(operand => operand is { IsCastInTheQuery: true, StoreType: { } storeType } && IsAStringToCSharp(operand) && PgKeyTypes.IsNamed(storeType, "ltree")
             ? new SpelledOperand(Text(operand), typeof(string), CanBeNull: false, HasDefaultStoreType: true, IsCastInTheQuery: !operand.CanBeNull)
             : operand)];
-        return operands.Any(operand => operand.IsCastInTheQuery && TypeWithItsOwn(operand) is AnArray) || !IsText(cast[0]) && IsCastInFrontOfAnArrayAlone(cast)
-            ? [.. operands.Select(operand => operand with { IsCastInTheQuery = false })]
-            : cast;
-    }
 
     // What the lambda casts to object by hand has a cast in EF Core's query. Beside a text the server makes the same of it without one,
     // so it stays as it was; joined to anything else it is cast: "Doc" || '1' merged the two, and the query has "Doc"::text || '1' (#757).
@@ -379,8 +336,8 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     // vector: the server rejects "Total" || ("Papers" -> 'J'), and the query has "Total"::text (#747).
     // One of those that can be null is rejected whatever stands beside it, coalesce("Papers" -> 'J', ''), and in the query too.
     // So it is beside a jsonb column where no older rule has cast one of the two: a character took the column's type, "Doc" || '9', and a value
-    // behind two that are merged was merged with them or rejected (#768). Not with an ltree, a type nobody knows or an array in the key,
-    // which take a text in: the server's rejection stays there (#673), and an array is #756's.
+    // behind two that are merged was merged with them or rejected (#768). Not with an ltree or a type nobody knows in the key,
+    // which take a text in: the server's rejection stays there (#673).
     //
     // A key that moves for one of these has every cast it needs to be the query's: of whatever C# boxes, and of a string in a type the
     // package does not know, a domain over an ltree or over a text, of which nobody can say whether the server makes the same without it, or of
@@ -390,7 +347,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
     private static void CastWhatTheQueryCasts(IReadOnlyList<SpelledOperand> operands, List<string> written)
     {
         var before = written.ToList();
-        var isAJsonColumnMerged = !operands.Any(operand => MayJoinATextAsItself(operand) || TypeWithItsOwn(operand) is AnArray);
+        var isAJsonColumnMerged = !operands.Any(MayJoinATextAsItself);
         Cast(everything: false);
         // An ltree is cast already.
         if (written.SequenceEqual(before) && !operands.Any(operand => operand.IsCastInTheQuery && (operand.Type == typeof(string) || IsOfAnUnknownType(operand) && TypeWithItsOwn(operand) is null && !operand.Type.IsEnum)))
@@ -420,7 +377,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
             => written[i] == Text(operands[i])                                  ? Joined.Text
              : everything && IsOfAnUnknownType(operands[i])                     ? Joined.ByItsOwn
              : operands[i].IsValue && IsAStringToCSharp(operands[i])            ? Joined.Literal
-             : TypeWithItsOwn(operands[i]) is { } type                          ? type is AnArray or "ltree" ? Joined.TakesATextIn : Joined.ByItsOwn
+             : TypeWithItsOwn(operands[i]) is { } type                          ? type is "ltree" ? Joined.TakesATextIn : Joined.ByItsOwn
              : IsText(operands[i])                                              ? Joined.Text
              :                                                                    Joined.AsAnything;
 
@@ -448,7 +405,7 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         /// <summary>A type with one, a <c>jsonb</c>.</summary>
         ByItsOwn,
 
-        /// <summary>An array, which takes a text as an element, or an <c>ltree</c>, which takes it with a dot.</summary>
+        /// <summary>An <c>ltree</c>, which takes a text with a dot.</summary>
         TakesATextIn,
     }
 
@@ -468,12 +425,9 @@ internal sealed partial class NpgsqlSpelling : SqlSpelling
         if ((operand.StoreType ?? (IsAStringToCSharp(operand) ? null : NpgsqlSchemaDialect.IsReadAsJson(operand.MemberStoreType) ? "jsonb" : operand.MemberStoreType)) is not { } storeType)
             return null;
 
-        return storeType.EndsWith(AnArray, StringComparison.Ordinal) ? AnArray
-             : IsAStringToCSharp(operand) && PgKeyTypes.IsNamed(storeType, "ltree") ? "ltree"
+        return IsAStringToCSharp(operand) && PgKeyTypes.IsNamed(storeType, "ltree") ? "ltree"
              : HasItsOwnToCSharp.FirstOrDefault(type => PgKeyTypes.IsNamed(storeType, type));
     }
-
-    private const string AnArray = "[]";
 
     // The types with a || of their own that something else than a string is stored in, but for ltree, whose LTree has a converter
     // and is refused in a concatenation.

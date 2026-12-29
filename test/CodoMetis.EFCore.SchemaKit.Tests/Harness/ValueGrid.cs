@@ -987,9 +987,10 @@ internal static class ValueGrid
 
     /// <summary>
     /// The cells that say something else without <c>Sql.Unchecked</c> than with it: of a column on the list none may, and of any other every
-    /// cell that is written with it has to be refused for not being measured. One cell of each place is asked.
+    /// cell that is written with it has to be refused for not being measured. A key that joins a column the provider's spelling does not join is
+    /// refused for that. One cell of each place is asked.
     /// </summary>
-    public static string HoldUnmarked(IProvider provider, IReadOnlyList<Column> columns, Func<Column, bool> isOnTheList)
+    public static string HoldUnmarked(IProvider provider, IReadOnlyList<Column> columns, Func<Column, bool> isOnTheList, Func<Column, bool>? isNotJoined = null)
     {
         var answers = Answers(provider, columns);
         ConcurrentBag<string> wrong = [];
@@ -1002,7 +1003,8 @@ internal static class ValueGrid
                 if (kind is null || place.FirstOrDefault(cell => !answers[column.Name][(cell, kind)].IsRefused) is not { } cell) continue;
 
                 // An order over an enum type is the other refusal the marker lifts.
-                var expected = !isOnTheList(column) || column.Clr.IsEnum && place.Key[^1] is ('<' or '>');
+                var notJoined = cell.IsKey && cell.Place.Contains(" + ", StringComparison.Ordinal) && isNotJoined?.Invoke(column) is true;
+                var expected  = notJoined || !isOnTheList(column) || column.Clr.IsEnum && place.Key[^1] is ('<' or '>');
                 string? refused = null;
                 try
                 {
@@ -1015,7 +1017,8 @@ internal static class ValueGrid
                 }
 
                 Interlocked.Increment(ref taken);
-                if ((refused is not null) != expected || refused is not null && !refused.Contains("SchemaKitStrings.PairNotMeasured", StringComparison.Ordinal) && !refused.Contains("SchemaKitStrings.OrderOfAnEnum", StringComparison.Ordinal))
+                string[] reasons = notJoined ? ["SchemaKitStrings.NotJoined"] : ["SchemaKitStrings.PairNotMeasured", "SchemaKitStrings.OrderOfAnEnum"];
+                if ((refused is not null) != expected || refused is not null && !reasons.Any(reason => refused.Contains(reason, StringComparison.Ordinal)))
                     wrong.Add($"{column.Name} | {cell.Name}: {refused ?? "is taken"}");
             }
 

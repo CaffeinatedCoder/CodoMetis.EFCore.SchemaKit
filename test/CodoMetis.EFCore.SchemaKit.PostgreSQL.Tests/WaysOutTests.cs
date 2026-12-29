@@ -21,6 +21,7 @@ public sealed class Cabin : ILabelled
     public int A { get; set; }
     public string T { get; set; } = "";
     public NpgsqlRange<DateOnly> Open { get; set; }
+    public string[] Tags { get; set; } = [];
     public decimal Price { get; set; }
     public NpgsqlPoint Spot { get; set; }
     public TimeSpan At { get; set; }
@@ -258,6 +259,10 @@ public sealed class WaysOutTests
         {
             Refused = Both(OnShout, Generated(stored: false)), Before = Cabins, Followed = Declared(pg => pg.BTree(x => x.T.ToUpper(), name: "ix")), Writes = "((upper(\"T\")));", Provider = OnPostgres18,
         },
+
+        // ── A key that joins an array (#756) ──
+        Row("JoinsAnArray", "Make each property a key of its own, pg.BTree([pg.Key(x => x.Title), pg.Key(x => x.Tags)])",
+            Declared(pg => pg.BTree(x => x.T + x.Tags, name: "ix")), Declared(pg => pg.BTree([pg.Key(x => x.T), pg.Key(x => x.Tags)], name: "ix")), "(\"T\", \"Tags\");"),
 
         // ── The order of an enum type (#720) ──
         Row("OrderOfTheLabels", "Compare the property with each value you mean by ==", Where(x => x.Rank > CabinRank.Low), Where(x => x.Rank == CabinRank.Medium || x.Rank == CabinRank.High),

@@ -61,8 +61,13 @@ public readonly record struct SpelledArgument(string Sql, bool IsValue, object? 
 /// join the operand otherwise without it. False in a condition, which answers as C# does, in a <c>??</c>, and in a whole key that converts
 /// two joined as one, <c>(object)(x.Doc + x.Doc) + "1"</c>, which the query casts as one: no operand here is the two.
 /// </param>
+/// <param name="IsCoalescedInTheQuery">
+/// Of an operand of a concatenation in a key that can be null, whether EF Core's query puts the empty text in place of its null. It does so where
+/// the lambda joins the operand to a text, and not beside a class the lambda does not convert, a <c>byte[]</c>, whose type EF Core gives the
+/// whole. False in a condition and in a <c>??</c>.
+/// </param>
 [Experimental(SchemaKitDiagnosticIds.ContributorContract)]
-public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null, bool IsCastInTheQuery = false);
+public readonly record struct SpelledOperand(string Sql, Type Type, bool CanBeNull, bool HasDefaultStoreType, string? StoreType = null, bool IsValue = false, string? MemberStoreType = null, bool IsCastInTheQuery = false, bool IsCoalescedInTheQuery = false);
 
 /// <summary>Writes a call from its target and its arguments, each already SQL.</summary>
 /// <param name="target">What the method is called on, as SQL, with each column as <c>{Path}</c>.</param>
@@ -258,6 +263,29 @@ public abstract class SqlSpelling
     /// </remarks>
     /// <param name="operands">The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed.</param>
     public virtual IReadOnlyList<int> JoinedAsNoText(IReadOnlyList<SpelledOperand> operands) => [];
+
+    /// <summary>
+    /// Why a key does not join these operands to a text, by what they are stored as; null where it is to be written, which is what
+    /// this says unless a spelling says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Asked when the model is finalized, of each concatenation in a key, behind every rule for its operands and ahead of
+    /// <see cref="IsMeasured" />. It is for a type whose operator beside a text makes something else than a text. A condition is not asked:
+    /// it joins what <see cref="JoinedAsNoText" /> lets through.
+    /// </para>
+    /// <para>
+    /// The answer is one or more whole sentences, for whoever builds the model. The kernel names the lambda ahead of it, and behind it
+    /// <see cref="Sql.Unchecked{T}" />, which takes the key as EF Core's query has it, and SQL written by hand.
+    /// </para>
+    /// </remarks>
+    /// <param name="operands">
+    /// The operands <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> is handed, in their order, without the columns that stand in
+    /// <see cref="Sql.Unchecked{T}" />. One alone where the others do. Where the answer is null for those, all of them: an answer then says that the
+    /// key stands in the marker for it, and the kernel refuses one EF Core has no query for. A <c>??</c> whose columns have several store types, or that
+    /// has SQL written by hand in it, is asked about by itself ahead of that, as one of the store type of each column, and keeps the first one there is an answer for.
+    /// </param>
+    public virtual string? WhyNotJoined(IReadOnlyList<SpelledOperand> operands) => null;
 
     /// <summary>
     /// Whether the package has measured what its database makes of a value, or of a second operand, beside a column of this

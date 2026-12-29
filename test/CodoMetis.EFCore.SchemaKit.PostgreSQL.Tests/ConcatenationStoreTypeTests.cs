@@ -104,7 +104,6 @@ public sealed class ConcatenationStoreTypeTests
         public string Path { get; set; } = "";
         public string Leaf { get; set; } = "";
         public string Label { get; set; } = "";
-        public string Tags { get; set; } = "";
         public LetterExtra Extra { get; set; } = new();
     }
 
@@ -124,7 +123,6 @@ public sealed class ConcatenationStoreTypeTests
             foreach (var property in new[] { "Path", "Leaf" }) letter.Property(property).HasColumnType("ltree");
             letter.Property(x => x.Json).HasColumnType("json");
             letter.Property(x => x.Label).HasColumnType("ext.ltree");
-            letter.Property(x => x.Tags).HasColumnType("jsonb[]");
             letter.ComplexProperty(x => x.Extra, extra =>
             {
                 extra.ToJson();
@@ -157,9 +155,6 @@ public sealed class ConcatenationStoreTypeTests
             (x => x.Code + x.Extra.Hint, "({Code} || coalesce({Extra.Hint}, ''))"),
             (x => x.Extra.Raw + x.Extra.Raw2, "({Extra.Raw} || {Extra.Raw2})"),
             (x => x.Path + x.Extra.Note, "({Path} || {Extra.Note})"),
-
-            // An array is joined with another.
-            (x => x.Tags + x.Tags, "({Tags} || {Tags})"),
         ];
 
         foreach (var (key, written) in rows) Assert.AreEqual(written, Stored(key), key.ToString());
@@ -202,7 +197,6 @@ public sealed class ConcatenationStoreTypeTests
     [DataRow("name")]
     [DataRow("email")]
     [DataRow("ext.mood")]
-    [DataRow("jsonb[]")]
     public void A_string_that_is_a_text_to_the_server_has_no_cast(string storeType)
     {
         Assert.AreEqual("(({Total} || {Doc}) || {Code})", Stored(storeType, x => x.Total + (x.Doc + x.Code)));

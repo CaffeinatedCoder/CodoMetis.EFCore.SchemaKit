@@ -372,8 +372,9 @@ Good to know:
 
 - **Put it around the part it is for,** the comparison, the `??` or the `+` with that column. The rest of
   the lambda, `x.Open` above, keeps the meaning C# gives it.
-- **It changes nothing in your migrations.** The SQL is the same with it and without it, so adding it to
-  a lambda you already have makes no migration.
+- **It changes nothing in your migrations, but for a key that joins an array.** The SQL is the same with it and
+  without it, so adding it to a lambda you already have makes no migration. A key that joins an array on PostgreSQL
+  can have another text than the one an earlier version wrote. The next migration then drops the index and creates it once.
 - **It is also for an enum mapped with `MapEnum`,** when you compare by `<`, `<=`, `>` or `>=`.
   PostgreSQL has an order of its own for such an enum, and inside `Sql.Unchecked` you take that order.
   [Where the database answers otherwise than C#](docs/where-the-database-answers-otherwise.md#what-is-rejected-instead)
@@ -383,6 +384,9 @@ Good to know:
   numbers. `x.Rank == 5` works without `Sql.Unchecked`. The same goes for an enum with a value that is too
   large for its column. Store the property in a larger type if you need the value. A member of a JSON
   document is not checked.
+- **It is also for a key that joins an array on PostgreSQL,** `x.Title + x.Tags`. The
+  [PostgreSQL package's page](src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md)
+  says what such a key is.
 - **Everything else that is rejected stays rejected inside it,** such as a time of day beside a `date` column.
 - **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
   `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is
