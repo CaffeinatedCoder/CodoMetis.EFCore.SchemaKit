@@ -88,7 +88,8 @@ internal static partial class LambdaTranslator
     // where EF Core has a query for it, which it has for no lambda with SQL written by hand anywhere in it. Null where there is none, or the spelling has no word on it.
     private static string? WithTheGroupsOfTheQuery(BinaryExpression concat, IReadOnlyList<SpelledOperand> operands, Scope root)
     {
-        if (root.OfACondition || root.HoldsSqlByHand || !root.Facts.OfTheModel || !HasAQuery(concat, root, saysItsGroups: true) || HoldsADictionaryBeforeAText(concat, root)) return null;
+        if (root.OfACondition || root.HoldsSqlByHand || !root.Facts.OfTheModel || !HasAQuery(concat, root, saysItsGroups: true) || HoldsADictionaryBeforeAText(concat, root)
+            || Concatenated(concat, root).Any(operand => HidesItsType(operand, root))) return null;
 
         var at = 0;
         var grouped = Operands(concat);
@@ -112,7 +113,40 @@ internal static partial class LambdaTranslator
         }
     }
 
-    // (x.Pairs + x.Nick) + (x.Total + x.Code): a class in front of what a text made a text of what has no type gives way to that text, and so its group is coalesced.
+    // An operand whose type the rules here do not say as the query has it, so that a key with one is written as it was. name ?? x.Nick is the value alone in the SQL
+    // and a parameter in the query, whose type is the one beside it: "MaybePairs" || 'p' is no hstore (42601). "v-{c}".Replace("{c}", x.Short) has the type of the
+    // column it is handed, where every rule asks what a method is called on: over a text the two are one. And two joined inside a method or a ?? are taken for a
+    // string of the provider's own, where the query has one operand's type, the text's of ("a" + x.Code).ToLower(), and coalesces what is in them by it.
+    private static bool HidesItsType(System.Linq.Expressions.Expression operand, Scope root)
+    {
+        var search = new JoinSearch();
+        search.Visit(operand);
+        return search.Found || BeginsWithAValue(operand);
+
+        bool BeginsWithAValue(System.Linq.Expressions.Expression node)
+            => DependsOnParameter(node, root) && Conversions.Unconverted(node) switch
+            {
+                MethodCallExpression { Object: { } target } when DependsOnParameter(target, root) => BeginsWithAValue(target),
+                MethodCallExpression { Object: not null } call
+                    => call.Arguments.FirstOrDefault(argument => argument.Type == typeof(string) && DependsOnParameter(argument, root)) is { } handed && (!HasDefaultStoreType(handed, root) || BeginsWithAValue(handed)),
+                BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce => Coalesced(coalesce, root).First() is var first && (!DependsOnParameter(first, root) || BeginsWithAValue(first)),
+                _ => false,
+            };
+    }
+
+    // What reads nothing of the row is one value by now, a + of two of them too (UnboundLambda).
+    private sealed class JoinSearch : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override System.Linq.Expressions.Expression VisitBinary(BinaryExpression node)
+        {
+            Found |= IsConcatenation(node);
+            return base.VisitBinary(node);
+        }
+    }
+
+    // (x.Pairs + x.Nick) + (x.Total + x.Code): a class in front of a text and what has no type gives way to that text, and so its group is coalesced.
     // A provider can keep a dictionary's type there: Npgsql does for an hstore, whatever stands behind it, and coalesces nothing in front or behind. Which it is no
     // facts say, so such a key is written as it was.
     private static bool HoldsADictionaryBeforeAText(BinaryExpression concat, Scope root)

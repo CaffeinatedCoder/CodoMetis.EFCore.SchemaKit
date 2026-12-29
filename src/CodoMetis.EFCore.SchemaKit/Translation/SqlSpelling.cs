@@ -268,8 +268,9 @@ public abstract class SqlSpelling
     /// </para>
     /// <para>
     /// Not asked of a key EF Core has no query for, one with SQL written by hand among them, and not of every key it has one for: not where two classes, or a class and
-    /// a value, what C# boxes or what the lambda converts to <c>object</c>, are joined in a group, where a method is called on the group, or where a dictionary stands in front of a text that
-    /// begins with what has no type of its own. Those are asked of the other alone.
+    /// a value, what C# boxes or what the lambda converts to <c>object</c>, are joined in a group, where a method or a <c>??</c> has two joined in it, where a dictionary stands in front of a group that
+    /// joins a text to what has no type of its own, or where an operand begins with a value and reads the row behind it, <c>name ?? x.Nick</c> or
+    /// <c>"v-{c}".Replace("{c}", x.Short)</c> over a column not stored as a string is by default. Those are asked of the other alone.
     /// </para>
     /// <para>
     /// How a query joins the two in the group is the provider's: SQLite's has a <c>+</c> there, which adds two numbers. And a database can reject the query

@@ -78,21 +78,27 @@ public sealed class CoalescedGroupKeyLiveTests
                 }
 
                 CollectionAssert.AreEqual(Enumerable.Range(1, 4).Where(id => holds.Split('|')[id - 1] == value).ToArray(), where.ToList().Order().ToArray(), where.ToQueryString());
-                using var asked = (NpgsqlCommand)where.CreateDbCommand();
-                using var plan  = new NpgsqlCommand("EXPLAIN " + asked.CommandText, connection);
-                foreach (NpgsqlParameter parameter in asked.Parameters) plan.Parameters.Add(parameter.Clone());
-                using var reader = plan.ExecuteReader();
-                List<string> lines = [];
-                while (reader.Read()) lines.Add(reader.GetString(0));
-                Assert.IsTrue(IsUsed(lines), where.ToQueryString());
+                Assert.IsTrue(IsUsed(Plan(where, connection)), where.ToQueryString());
             }
 
             connection.Execute("DROP INDEX ix_key");
         }
 
         string Values(string sql) => string.Join("|", connection.Column($"SELECT ({sql})::text FROM satchels ORDER BY \"Id\""));
+    }
 
-        static bool IsUsed(IEnumerable<string> plan) => plan.Any(line => line.Contains(" using ix_key ", StringComparison.Ordinal));
+    private static bool IsUsed(IEnumerable<string> plan) => plan.Any(line => line.Contains(" using ix_key ", StringComparison.Ordinal));
+
+    /// <summary>The plan of a query with its variables, which its text does not have.</summary>
+    private static List<string> Plan(IQueryable query, NpgsqlConnection connection)
+    {
+        using var asked = (NpgsqlCommand)query.CreateDbCommand();
+        using var plan  = new NpgsqlCommand("EXPLAIN " + asked.CommandText, connection);
+        foreach (NpgsqlParameter parameter in asked.Parameters) plan.Parameters.Add(parameter.Clone());
+        using var reader = plan.ExecuteReader();
+        List<string> lines = [];
+        while (reader.Read()) lines.Add(reader.GetString(0));
+        return lines;
     }
 
     /// <summary>
@@ -193,7 +199,7 @@ public sealed class CoalescedGroupKeyLiveTests
             var query = context.Set<Satchel>().OrderBy(key).Select(x => x.Id);
             Assert.HasCount(4, query.ToList(), key.ToString());
             connection.Execute(Statement(context));
-            Assert.IsFalse(connection.Column("EXPLAIN " + query.ToQueryString()).Any(line => line.Contains(" using ix_key ", StringComparison.Ordinal)), key.ToString());
+            Assert.IsFalse(IsUsed(Plan(query, connection)), key.ToString());
             connection.Execute("DROP INDEX ix_key");
         }
     }

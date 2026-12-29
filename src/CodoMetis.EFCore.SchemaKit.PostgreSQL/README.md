@@ -108,7 +108,7 @@ session's setting `bytea_output`. A session with another setting writes another 
 index accepts the same bytes a second time from there. EF Core's query depends on the setting in the
 same way. Use one setting for every connection that writes to the table.
 
-Brackets matter in a key that joins a `byte[]`, a `JsonDocument` or another class to a value that can be null. In
+Brackets matter in a key when they begin with a `byte[]`, a `JsonDocument` or another class and hold a value that can be null. In
 `x.Code + (x.Data + x.Nick)` everything in the brackets is empty for a row without a `Nick`, as in EF Core's
 query. A unique index then takes two such rows with the same `Code` and different `Data` for the same. C# may tell
 such rows apart. In `x.Code + (x.Ip + x.Nick)`, C# has the address in its text and the index does not, so the

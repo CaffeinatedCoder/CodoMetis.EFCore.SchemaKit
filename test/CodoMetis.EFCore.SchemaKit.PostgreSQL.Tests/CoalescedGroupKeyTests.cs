@@ -28,6 +28,7 @@ public sealed class CoalescedGroupKeyTests
     [TestMethod]
     public void It_is_what_the_query_has()
     {
+        var prefix = "p";
         using var context = new SatchelContext(_ => []);
         foreach (var (key, written, query) in new (Expression<Func<Satchel, string>>, string, string)[]
                  {
@@ -53,6 +54,14 @@ public sealed class CoalescedGroupKeyTests
                      (x => x.Code + (x.MaybeData + (x.Code + x.MaybeData)), "\"Code\" || coalesce(((\"MaybeData\" || \"Code\") || coalesce(\"MaybeData\", '')), '')", "\"Code\" || COALESCE(\"MaybeData\" || \"Code\" || COALESCE(\"MaybeData\", ''), '')"),
                      // A method has the length its column has, and a varchar without one has none: the whole is a text, and so its group is coalesced.
                      (x => x.Name.ToLower() + (x.Data + x.Nick), "lower(\"Name\") || coalesce((\"Data\" || \"Nick\"), '')", "lower(\"Name\") || COALESCE(\"Data\" || \"Nick\", '')"),
+                     // Replace on a value has the type of the column it is handed, a text.
+                     (x => "v-{c}".Replace("{c}", x.Code) + (x.Sheet + x.Nick), "replace('v-{c}', '{c}', \"Code\") || coalesce((\"Sheet\" || \"Nick\"), '')", "replace('v-{c}', '{c}', \"Code\") || COALESCE(\"Sheet\" || \"Nick\", '')"),
+                     (x => (prefix + "{c}").Replace("{c}", x.Code) + (x.Sheet + x.Nick), "replace('p{c}', '{c}', \"Code\") || coalesce((\"Sheet\" || \"Nick\"), '')", "replace(@p, '{c}', \"Code\") || COALESCE(\"Sheet\" || \"Nick\", '')"),
+                     // A ?? has the length of its first column, whatever stands behind it.
+                     (x => x.Code + ((x.MaybeShort ?? x.Short) + x.MaybeData), "\"Code\" || coalesce((coalesce(\"MaybeShort\", \"Short\") || \"MaybeData\"), '')", "\"Code\" || COALESCE(COALESCE(\"MaybeShort\", \"Short\") || \"MaybeData\", '')"),
+                     (x => x.Code + ((x.MaybeShort ?? x.Code) + x.MaybeData), "\"Code\" || coalesce((coalesce(\"MaybeShort\", \"Code\") || \"MaybeData\"), '')", "\"Code\" || COALESCE(COALESCE(\"MaybeShort\", \"Code\") || \"MaybeData\", '')"),
+                     // What the query casts to a text is one, an int in front of an xml too.
+                     (x => (x.Total + x.Page) + (x.Short + x.MaybePairs), "(\"Total\"::text || \"Page\") || coalesce((\"Short\" || \"MaybePairs\"), '')", "\"Total\"::text || \"Page\" || COALESCE(\"Short\" || \"MaybePairs\", '')"),
                      // For the same reason a text the lambda converts is cast behind it, with no group in the key.
                      (x => x.Name.ToLower() + x.Data + (object)x.Path, "(lower(\"Name\") || \"Data\") || \"Path\"::text", "lower(\"Name\") || \"Data\" || \"Path\"::text"),
                  })
@@ -75,6 +84,7 @@ public sealed class CoalescedGroupKeyTests
                      (x => x.Code + ((x.MaybeName ?? x.Code) + x.MaybeData), "(\"Code\" || coalesce(\"MaybeName\", \"Code\")) || coalesce(\"MaybeData\"::text, '')", "\"Code\" || COALESCE(\"MaybeName\", \"Code\") || COALESCE(\"MaybeData\", '')"),
                      // An hstore keeps its type in front of a text (NpgsqlSqlExpressionFactory), where a byte[] gives way to it. The query is NULL for a row without a Nick.
                      (x => (x.Pairs + x.Nick) + (x.Total + x.Code), "((\"Pairs\" || coalesce(\"Nick\", '')) || \"Total\") || \"Code\"", "\"Pairs\" || \"Nick\" || \"Total\"::text || \"Code\""),
+                     (x => (x.Short + x.MaybePairs) + (x.Code + x.Total), "((\"Short\" || coalesce(\"MaybePairs\"::text, '')) || \"Code\") || \"Total\"", "\"Short\" || \"MaybePairs\" || \"Code\" || \"Total\"::text"),
                  })
         {
             Assert.AreEqual(written, Key(key), key.ToString());
@@ -105,7 +115,7 @@ public sealed class CoalescedGroupKeyTests
     {
         get
         {
-            string? none = null;
+            string? none = null, prefix = "p";
             return
             [
                 // A second class, whose operator only the provider picks, and what the lambda converts in front of a class.
@@ -117,6 +127,10 @@ public sealed class CoalescedGroupKeyTests
                 // A method around the group, and a class in front of a text that begins with what C# boxes.
                 (x => x.Code + (x.Data + x.Nick).ToLower(), "\"Code\" || lower((\"Data\" || coalesce(\"Nick\", '')))", "\"Code\" || COALESCE(lower(\"Data\" || \"Nick\"), '')"),
                 (x => x.Code + ((x.Pairs + x.Nick) + (x.Total + x.Code)), "(((\"Code\" || \"Pairs\") || coalesce(\"Nick\", '')) || \"Total\") || \"Code\"", "\"Code\" || COALESCE(\"Pairs\" || \"Nick\" || \"Total\"::text || \"Code\", '')"),
+                (x => x.Code + (x.MaybePairs + (x.Code + x.Total)), "((\"Code\" || coalesce(\"MaybePairs\"::text, '')) || \"Code\") || \"Total\"", "\"Code\" || COALESCE(\"MaybePairs\" || \"Code\" || \"Total\"::text, '')"),
+                // A value in front of a column in an operand.
+                (x => x.Code + (x.MaybePairs + (prefix ?? x.Nick)), "(\"Code\" || coalesce(\"MaybePairs\"::text, '')) || 'p'", "\"Code\" || COALESCE(\"MaybePairs\" || @prefix, '')"),
+                (x => x.Code + ("v-{c}".Replace("{c}", x.Short) + x.MaybeData), "(\"Code\" || replace('v-{c}', '{c}', \"Short\")) || coalesce(\"MaybeData\"::text, '')", "\"Code\" || COALESCE(replace('v-{c}', '{c}', \"Short\") || \"MaybeData\", '')"),
                 (x => x.Code + (x.MaybePairs + (x.Total + x.Code)), "((\"Code\" || coalesce(\"MaybePairs\"::text, '')) || \"Total\") || \"Code\"", "\"Code\" || COALESCE(\"MaybePairs\" || \"Total\"::text || \"Code\", '')"),
             ];
         }
@@ -128,6 +142,7 @@ public sealed class CoalescedGroupKeyTests
     [TestMethod]
     public void Any_other_key_is_written_as_it_was()
     {
+        var (prefix, template) = ("p", "v-{c}");
         foreach (var (key, written) in new (Expression<Func<Satchel, string>>, string)[]
                  {
                      (x => x.Doc + (x.Sheet + x.Code), "(\"Doc\" || \"Sheet\") || \"Code\""),
@@ -144,6 +159,20 @@ public sealed class CoalescedGroupKeyTests
                      (x => x.Code + (x.Data + Sql.Raw<string>("lower({Code})")), "(\"Code\" || \"Data\") || coalesce((lower(\"Code\")), '')"),
                      (x => x.Code + (x.Data + (x.Nick ?? Sql.Raw<string>("{Code}"))), "(\"Code\" || \"Data\") || coalesce(coalesce(\"Nick\", (\"Code\")), '')"),
                      (x => (Sql.Raw<string>("{MaybeDoc} ->> 'a'") ?? x.Code + (x.Data + x.Nick)) + x.Code, "coalesce((\"MaybeDoc\" ->> 'a'), ((\"Code\" || \"Data\") || coalesce(\"Nick\", ''))) || \"Code\""),
+                     (x => x.Code + (x.Data + Sql.Raw<string>("{Nick}").ToLower()), "(\"Code\" || \"Data\") || coalesce(lower((\"Nick\")), '')"),
+                     // A value in front of a ??, which is all of it here and a parameter in the query: "MaybePairs" || 'p' is no hstore (42601).
+                     (x => x.Code + (x.MaybePairs + (prefix ?? x.Nick)), "(\"Code\" || coalesce(\"MaybePairs\"::text, '')) || 'p'"),
+                     (x => x.Code + (x.Sheet + (prefix ?? x.Nick)), "(\"Code\" || \"Sheet\") || 'p'"),
+                     (x => x.Code + ((prefix ?? x.Short) + x.MaybeData), "(\"Code\" || 'p') || coalesce(\"MaybeData\"::text, '')"),
+                     // Replace on a value has the type of the column it is handed, a varchar(20), and so the query coalesces no group.
+                     (x => template.Replace("{c}", x.Short) + (x.Sheet + x.Nick), "(replace('v-{c}', '{c}', \"Short\") || \"Sheet\") || coalesce(\"Nick\", '')"),
+                     (x => "v-{c}".Replace("{c}", x.Short).ToLower() + (x.Ip + x.Nick), "(lower(replace('v-{c}', '{c}', \"Short\")) || \"Ip\") || coalesce(\"Nick\", '')"),
+                     (x => template.Replace("{c}", prefix ?? x.Nick) + (x.Data + x.Nick), "(replace('v-{c}', '{c}', 'p') || \"Data\") || coalesce(\"Nick\", '')"),
+                     (x => (template.Replace("{c}", x.Short) ?? x.Code) + (x.Sheet + x.Nick), "(replace('v-{c}', '{c}', \"Short\") || \"Sheet\") || coalesce(\"Nick\", '')"),
+                     // Two joined inside a method or a ??, whose type the query has from one of them.
+                     (x => x.Code + (x.MaybeData + ("a" + x.Code).ToLower()), "(\"Code\" || coalesce(\"MaybeData\"::text, '')) || lower(('a' || \"Code\"))"),
+                     (x => x.Code + (x.MaybeData + "v-{c}".Replace("{c}", "a" + x.Code)), "(\"Code\" || coalesce(\"MaybeData\"::text, '')) || replace('v-{c}', '{c}', ('a' || \"Code\"))"),
+                     (x => x.Code + (x.Data + (x.Nick ?? x.Code + x.MaybeData)), "(\"Code\" || \"Data\") || coalesce(\"Nick\", (\"Code\" || coalesce(\"MaybeData\"::text, '')))"),
                      // Rejected: '' is no jsonb (22P02), wherever it stands, and a bytea and a jsonb have no || (42883).
                      (x => x.Code + (x.Sheet + x.Nick) + x.MaybeDoc, "((\"Code\" || \"Sheet\") || coalesce(\"Nick\", '')) || coalesce(\"MaybeDoc\"::text, '')"),
                      (x => x.Code + (x.Data + x.MaybeDoc), "(\"Code\" || \"Data\") || coalesce(\"MaybeDoc\"::text, '')"),
