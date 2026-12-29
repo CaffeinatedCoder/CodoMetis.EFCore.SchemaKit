@@ -806,6 +806,7 @@ public sealed class AnalyzerGridTests
         + "public class Made { public static implicit operator Made(string s) => new(); public static bool operator ==(Made? a, Made? b) => false; public static bool operator !=(Made? a, Made? b) => true; } "
         + "public class Tag { public static bool operator ==(Tag? a, string? b) => false; public static bool operator !=(Tag? a, string? b) => true; } "
         + "public enum Kind { Draft, Final } public class Rush : Doc { public int Hours { get; set; } public Kind Haste { get; set; } } "
+        + "public class Held<TKey> { public TKey Field = default!; public TKey Id { get; set; } = default!; public string Code { get; set; } = \"\"; } "
         + "public class Coded : IHasId<string>, IHasCode { public string Id { get; set; } = \"\"; public string Code { get; set; } = \"\"; } public class Hashed : IHasId<byte[]> { public byte[] Id { get; set; } = []; } public class Tagged : IHasId<Tag> { public Tag Id { get; set; } = new(); } "
         + "public class Priced : IHasId<decimal>, IHasCode { public decimal Id { get; set; } public string Code { get; set; } = \"\"; } ";
 
@@ -819,6 +820,8 @@ public sealed class AnalyzerGridTests
     [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode => new PgSchema<T>().Key(x => x.Code + (x.Id ?? x.Id) + Sql.Raw<TKey>(\"{Id}\"))", new[] { "Of<Coded, string>()" }, true, DisplayName = "A coalesce and SQL of any type in a text")]
     [DataRow("Of<T, TKey>() where T : class, IHasId<TKey>, IHasCode where TKey : class => new PgSchema<T>().Key(x => x.Code + (object)x.Id + (object)Sql.Unchecked(x.Id))", new[] { "Of<Coded, string>()" }, true, DisplayName = "A key of any class under object in a text")]
     [DataRow("Of<T>() where T : class, IHasId<string>, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)x.Id)", new[] { "Of<Coded>()" }, true, DisplayName = "What is declared as a type parameter under object in a text")]
+    [DataRow("Of<T>() where T : Held<string> => new PgSchema<T>().Key(x => x.Code + (object)x.Field)", new[] { "Of<Held<string>>()" }, true, DisplayName = "A field declared as a type parameter under object in a text")]
+    [DataRow("Of<T>() where T : Held<string> => new PgSchema<T>().Key(x => x.Code + (object)(x.Id ?? x.Id))", new[] { "Of<Held<string>>()" }, true, DisplayName = "A coalesce declared as a type parameter under object in a text")]
     [DataRow("Of<T>() where T : class, IHasId<string>, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)(x.Id ?? x.Code))", new[] { "Of<Coded>()" }, false, DisplayName = "A class beside what is declared as a type parameter")]
     [DataRow("Of<T>() where T : class, IHasCode => new PgSchema<T>().Key(x => x.Code + (object)Sql.Unchecked(x.Code))", new[] { "Of<Coded>()" }, false, DisplayName = "A text in the marker under object in a text")]
     [DataRow("Of<TKey>(TKey key) => PgSchema.Where<Doc>(x => x.Code + key == \"a1\")", new[] { "Of(1)", "Of(1m)" }, true, DisplayName = "A value of any type in a text")]
