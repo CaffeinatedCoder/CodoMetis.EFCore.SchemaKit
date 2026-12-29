@@ -34,6 +34,8 @@ public sealed class StoredRow
     public char CharAsNumber { get; set; }
     public char? NCharAsNumber { get; set; }
     public char CharAsText { get; set; }
+    public char CharAsLong { get; set; }
+    public char CharAsString { get; set; }
     public char CharAsTheNext { get; set; }
     public char CharAsLower { get; set; }
     public char DigitAsDecimal { get; set; }
@@ -86,6 +88,8 @@ public sealed class ConvertedPropertyTests
         row.Property(x => x.CharAsNumber).HasConversion<int>();
         row.Property(x => x.NCharAsNumber).HasConversion<int?>();
         row.Property(x => x.CharAsText).HasConversion(v => ((int)v).ToString(), v => (char)int.Parse(v));
+        row.Property(x => x.CharAsLong).HasConversion<long>();
+        row.Property(x => x.CharAsString).HasConversion<string>();
         row.Property(x => x.CharAsTheNext).HasConversion(v => (char)(v + 1), v => (char)(v - 1));
         row.Property(x => x.CharAsLower).HasConversion(v => char.ToLowerInvariant(v), v => char.ToUpperInvariant(v));
         row.Property(x => x.DigitAsDecimal).HasConversion(v => (decimal)(v - '0'), v => (char)((int)v + '0')).HasPrecision(18, 2);
@@ -123,7 +127,7 @@ public sealed class ConvertedPropertyTests
         {
             Id = i + 1,
             CharAsNumber = "A5\0\ue000a"[i], NCharAsNumber = new char?[] { 'A', '5', null, '\ue000', 'a' }[i], CharAsText = "A5\u0001\ue000a"[i], PlainChar = "A56xa"[i],
-            CharAsTheNext = "A56xa"[i], CharAsLower = "A5\ue000XB"[i], DigitAsDecimal = "05912"[i], Document = new StoredDocument { Letter = "A56xa"[i] },
+            CharAsLong = "A56xa"[i], CharAsString = "A56xa"[i], CharAsTheNext = "A56xa"[i], CharAsLower = "A5\ue000XB"[i], DigitAsDecimal = "05912"[i], Document = new StoredDocument { Letter = "A56xa"[i] },
             ByteTens = new byte[] { 0, 5, 50, 65, 30 }[i], ShortTens = new short[] { 0, 5, -5, 650, 7000 }[i], IntTens = new[] { 0, 5, -5, 65, 500000000 }[i], NIntTens = new int?[] { null, 5, -5, 65, 500000000 }[i],
             IntAsText = new[] { 0, 5, -5, 65, 500000000 }[i], IntAsLong = new[] { 0, 5, -5, 65, 500000000 }[i], PlainInt = new[] { 0, 5, -5, 65, 500000000 }[i], UintTens = new uint[] { 0, 5, 50, 65, 500000000 }[i], LongAsText = new[] { 0, 5, -5, 65, 5000000000 }[i],
             Cents = new[] { 0m, 0.05m, 5m, 65m, 0.65m }[i], DoubleTens = new[] { 0, 0.5, 5, 6.5, 65 }[i], FloatTens = new[] { 0f, 0.5f, 5f, 6.5f, 0.1f }[i],
@@ -261,6 +265,7 @@ public sealed class ConvertedPropertyTests
         (x => !((object)x.CharAsNumber == One), "CharAsNumber", "", ""), (x => x.Id > 0 && (object)x.CharAsNumber != One, "CharAsNumber", "", ""), (x => (object)(char?)x.CharAsNumber != One, "CharAsNumber", "", ""),
         (x => (object?)x.NCharAsNumber == One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber != One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber == Text, "NCharAsNumber", "", ""), (x => Text != (object?)x.NCharAsNumber, "NCharAsNumber", "", ""),
         (x => (object)x.CharAsText == One, "CharAsText", "", ""), (x => (object)x.CharAsText != Text, "CharAsText", "", ""),
+        (x => (object)x.CharAsLong == One, "CharAsLong", "", ""), (x => (object)x.CharAsLong != Text, "CharAsLong", "", ""),
 
         // A converter that makes another char, one that changes the case alone, and one whose number the query writes with its decimal places.
         (x => (object)x.CharAsTheNext == One, "CharAsTheNext", "", ""), (x => (object)x.CharAsTheNext != One, "CharAsTheNext", "", ""), (x => Text != (object)x.CharAsTheNext, "CharAsTheNext", "", ""),
@@ -280,6 +285,7 @@ public sealed class ConvertedPropertyTests
         (x => x.CharAsNumber == 'A', null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != (object)'A', null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => x.CharAsTheNext != 'A', null, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"),
         (x => (object)x.PlainChar == One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"), (x => (object)x.PlainChar != Text, null, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'"), (x => One != (object)x.PlainChar, null, "'A' <> {PlainChar}", "N'A' <> {PlainChar}"),
         (x => (object)x.PlainChar == (object)One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"),
+        (x => (object)x.CharAsString == One, null, "{CharAsString} = 'A'", "{CharAsString} = N'A'"), (x => (object)x.CharAsString != Text, null, "{CharAsString} <> 'A'", "{CharAsString} <> N'A'"),
 
         // A string with a converter is no char: the text is a value of its own type.
         (x => x.Prefixed == One, null, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'"), (x => x.Prefixed != Text, null, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
