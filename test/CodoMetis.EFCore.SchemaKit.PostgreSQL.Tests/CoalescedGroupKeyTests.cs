@@ -15,11 +15,14 @@ namespace CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests;
 [TestClass]
 public sealed class CoalescedGroupKeyTests
 {
-    private static string Key(Expression<Func<Satchel, string>> key)
+    private static string Key(Expression<Func<Satchel, string>> key, string page = "xml")
     {
-        using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix")]);
+        using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix")], page: page);
         return context.Key("ix")[2..^2];
     }
+
+    private static void IsTheQuery(DbContext context, Expression<Func<Satchel, string>> key, string query)
+        => StringAssert.EndsWith(context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString().Replace("s.", "", StringComparison.Ordinal), "ORDER BY " + query, key.ToString());
 
     /// <summary>Beside EF Core's query for the same lambda, whose keyword is in capitals and whose groups have no parentheses.</summary>
     [TestMethod]
@@ -41,10 +44,78 @@ public sealed class CoalescedGroupKeyTests
                      (x => x.Code + (x.Sheet + x.Nick) + x.MaybeData, "(\"Code\" || coalesce((\"Sheet\" || \"Nick\"), '')) || coalesce(\"MaybeData\", '')", "\"Code\" || COALESCE(\"Sheet\" || \"Nick\", '') || COALESCE(\"MaybeData\", '')"),
                      (x => x.Doc + x.Doc + (x.Sheet + x.Nick), "(\"Doc\" || \"Doc\") || coalesce((\"Sheet\" || \"Nick\"), '')", "\"Doc\" || \"Doc\" || COALESCE(\"Sheet\" || \"Nick\", '')"),
                      (x => x.Page + (x.Data + x.Nick), "\"Page\" || coalesce((\"Data\" || \"Nick\"), '')", "\"Page\" || COALESCE(\"Data\" || \"Nick\", '')"),
+                     (x => x.Code + (x.Data + x.Nick) + x.MaybePairs, "(\"Code\" || coalesce((\"Data\" || \"Nick\"), '')) || coalesce(\"MaybePairs\", '')", "\"Code\" || COALESCE(\"Data\" || \"Nick\", '') || COALESCE(\"MaybePairs\", '')"),
+                     (x => x.Code + (x.Data + x.Nick) + x.MaybePage, "(\"Code\" || coalesce((\"Data\" || \"Nick\"), '')) || coalesce(\"MaybePage\", '')", "\"Code\" || COALESCE(\"Data\" || \"Nick\", '') || COALESCE(\"MaybePage\", '')"),
+                     // And what stands in it.
+                     (x => x.Code + (x.MaybeData + (x.Code + x.MaybeData)), "\"Code\" || coalesce(((\"MaybeData\" || \"Code\") || coalesce(\"MaybeData\", '')), '')", "\"Code\" || COALESCE(\"MaybeData\" || \"Code\" || COALESCE(\"MaybeData\", ''), '')"),
+                     // A method has the length its column has, and a varchar without one has none: the whole is a text, and so its group is coalesced.
+                     (x => x.Name.ToLower() + (x.Data + x.Nick), "lower(\"Name\") || coalesce((\"Data\" || \"Nick\"), '')", "lower(\"Name\") || COALESCE(\"Data\" || \"Nick\", '')"),
+                     // For the same reason a text the lambda converts is cast behind it, with no group in the key.
+                     (x => x.Name.ToLower() + x.Data + (object)x.Path, "(lower(\"Name\") || \"Data\") || \"Path\"::text", "lower(\"Name\") || \"Data\" || \"Path\"::text"),
                  })
         {
             Assert.AreEqual(written, Key(key), key.ToString());
-            StringAssert.EndsWith(context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToQueryString().Replace("s.", "", StringComparison.Ordinal), "ORDER BY " + query, key.ToString());
+            IsTheQuery(context, key, query);
+        }
+    }
+
+    /// <summary>A group with a class in it that the query does not coalesce as one: the key has its operands in one row.</summary>
+    [TestMethod]
+    public void A_group_the_query_does_not_coalesce_is_its_operands()
+    {
+        using var context = new SatchelContext(_ => []);
+        foreach (var (key, written, query) in new (Expression<Func<Satchel, string>>, string, string)[]
+                 {
+                     // A method and a ?? have the length of their column, the first one's, and here that is none.
+                     (x => x.Code + (x.Name.ToLower() + x.MaybePairs), "(\"Code\" || lower(\"Name\")) || coalesce(\"MaybePairs\"::text, '')", "\"Code\" || lower(\"Name\") || COALESCE(\"MaybePairs\", '')"),
+                     (x => x.Code + (x.Name.ToLower().ToUpper() + x.MaybeData), "(\"Code\" || upper(lower(\"Name\"))) || coalesce(\"MaybeData\"::text, '')", "\"Code\" || upper(lower(\"Name\")) || COALESCE(\"MaybeData\", '')"),
+                     (x => x.Code + ((x.MaybeName ?? x.Code) + x.MaybeData), "(\"Code\" || coalesce(\"MaybeName\", \"Code\")) || coalesce(\"MaybeData\"::text, '')", "\"Code\" || COALESCE(\"MaybeName\", \"Code\") || COALESCE(\"MaybeData\", '')"),
+                     // An hstore keeps its type in front of a text (NpgsqlSqlExpressionFactory), where a byte[] gives way to it. The query is NULL for a row without a Nick.
+                     (x => (x.Pairs + x.Nick) + (x.Total + x.Code), "((\"Pairs\" || coalesce(\"Nick\", '')) || \"Total\") || \"Code\"", "\"Pairs\" || \"Nick\" || \"Total\"::text || \"Code\""),
+                 })
+        {
+            Assert.AreEqual(written, Key(key), key.ToString());
+            IsTheQuery(context, key, query);
+        }
+
+        Expression<Func<Satchel, string>> front = x => (x.Data + x.Nick) + (x.Total + x.Code);
+        Assert.AreEqual("(coalesce((\"Data\" || \"Nick\"), '') || \"Total\"::text) || \"Code\"", Key(front));
+        IsTheQuery(context, front, "COALESCE(\"Data\" || \"Nick\", '') || \"Total\"::text || \"Code\"");
+    }
+
+    /// <summary>
+    /// A record: the query coalesces a group, PostgreSQL runs it (<c>CoalescedGroupKeyLiveTests</c>), and the key is written as it was, so its index serves no
+    /// such query. What the kernel hands a spelling does not say what the query makes of these.
+    /// </summary>
+    [TestMethod]
+    public void A_group_that_is_left_as_it_was_though_its_query_runs()
+    {
+        using var context = new SatchelContext(_ => []);
+        foreach (var (key, written, query) in LeftAsTheyWere)
+        {
+            Assert.AreEqual(written, Key(key), key.ToString());
+            IsTheQuery(context, key, query);
+        }
+    }
+
+    internal static (Expression<Func<Satchel, string>> Key, string Written, string Query)[] LeftAsTheyWere
+    {
+        get
+        {
+            string? none = null;
+            return
+            [
+                // A second class, whose operator only the provider picks, and what the lambda converts in front of a class.
+                (x => x.Code + (x.Data + (x.Data + x.Nick)), "((\"Code\" || \"Data\") || \"Data\") || coalesce(\"Nick\", '')", "\"Code\" || COALESCE(\"Data\" || \"Data\" || \"Nick\", '')"),
+                (x => x.Code + ((object)x.Doc + (x.Sheet + x.Nick)), "((\"Code\" || \"Doc\") || \"Sheet\") || coalesce(\"Nick\", '')", "\"Code\" || COALESCE(\"Doc\" || \"Sheet\" || \"Nick\", '')"),
+                // A value beside a class.
+                (x => x.Code + (x.MaybePairs + ""), "(\"Code\" || coalesce(\"MaybePairs\"::text, '')) || ''", "\"Code\" || COALESCE(\"MaybePairs\" || '', '')"),
+                (x => x.Code + (x.Data + none), "(\"Code\" || \"Data\") || ''", "\"Code\" || COALESCE(\"Data\" || NULL, '')"),
+                // A method around the group, and a class in front of a text that begins with what C# boxes.
+                (x => x.Code + (x.Data + x.Nick).ToLower(), "\"Code\" || lower((\"Data\" || coalesce(\"Nick\", '')))", "\"Code\" || COALESCE(lower(\"Data\" || \"Nick\"), '')"),
+                (x => x.Code + ((x.Pairs + x.Nick) + (x.Total + x.Code)), "(((\"Code\" || \"Pairs\") || coalesce(\"Nick\", '')) || \"Total\") || \"Code\"", "\"Code\" || COALESCE(\"Pairs\" || \"Nick\" || \"Total\"::text || \"Code\", '')"),
+                (x => x.Code + (x.MaybePairs + (x.Total + x.Code)), "((\"Code\" || coalesce(\"MaybePairs\"::text, '')) || \"Total\") || \"Code\"", "\"Code\" || COALESCE(\"MaybePairs\" || \"Total\"::text || \"Code\", '')"),
+            ];
         }
     }
 
@@ -65,15 +136,25 @@ public sealed class CoalescedGroupKeyTests
                      (x => "1" + (x.Sheet + x.Nick), "('1' || \"Sheet\"::text) || coalesce(\"Nick\", '')"),
                      (x => x.Code + (x.Sheet + "1" + x.Nick), "((\"Code\" || \"Sheet\") || '1') || coalesce(\"Nick\", '')"),
                      (x => x.Code + (x.Data + x.Nick + x.Total), "((\"Code\" || \"Data\") || coalesce(\"Nick\", '')) || \"Total\""),
+                     // EF Core has no query for SQL written by hand, in the group or elsewhere in the key.
+                     (x => x.Code + (x.Data + Sql.Raw<string>("{Nick}")), "(\"Code\" || \"Data\") || coalesce((\"Nick\"), '')"),
+                     (x => x.Code + (x.Data + Sql.Raw<string>("lower({Code})")), "(\"Code\" || \"Data\") || coalesce((lower(\"Code\")), '')"),
+                     (x => x.Code + (x.Data + (x.Nick ?? Sql.Raw<string>("{Code}"))), "(\"Code\" || \"Data\") || coalesce(coalesce(\"Nick\", (\"Code\")), '')"),
+                     (x => (Sql.Raw<string>("{MaybeDoc} ->> 'a'") ?? x.Code + (x.Data + x.Nick)) + x.Code, "coalesce((\"MaybeDoc\" ->> 'a'), ((\"Code\" || \"Data\") || coalesce(\"Nick\", ''))) || \"Code\""),
                      // Rejected: '' is no jsonb (22P02), wherever it stands, and a bytea and a jsonb have no || (42883).
                      (x => x.Code + (x.Sheet + x.Nick) + x.MaybeDoc, "((\"Code\" || \"Sheet\") || coalesce(\"Nick\", '')) || coalesce(\"MaybeDoc\"::text, '')"),
                      (x => x.Code + (x.Data + x.MaybeDoc), "(\"Code\" || \"Data\") || coalesce(\"MaybeDoc\"::text, '')"),
                      (x => x.Code + (x.MaybeData + x.Doc), "(\"Code\" || coalesce(\"MaybeData\"::text, '')) || \"Doc\""),
                      (x => x.Doc + x.Page + (x.Data + x.Nick), "((\"Doc\"::text || \"Page\") || \"Data\") || coalesce(\"Nick\", '')"),
+                     (x => x.Page + x.Page + (x.Data + x.Nick), "((\"Page\"::text || \"Page\") || \"Data\") || coalesce(\"Nick\", '')"),
                      // An ltree takes the group in as labels, which most of them are none (42601).
                      (x => x.Path + (x.Data + x.Nick), "(\"Path\"::text || \"Data\") || coalesce(\"Nick\", '')"),
                  })
             Assert.AreEqual(written, Key(key), key.ToString());
+
+        // A domain: over a jsonb a bytea is joined to none (42883), and no store type says what it is over.
+        Assert.AreEqual("(\"Code\" || coalesce(\"MaybeData\"::text, '')) || \"Page\"", Key(x => Sql.Unchecked(x.Code + (x.MaybeData + x.Page)), "ext_paper"));
+        Assert.AreEqual("((\"Code\" || \"Data\") || coalesce(\"Nick\", '')) || \"Page\"", Key(x => Sql.Unchecked(x.Code + (x.Data + x.Nick) + x.Page), "ext_paper"));
     }
 
     /// <summary>A snapshot of a version before holds the text it wrote: the index is dropped and created, once, and each way.</summary>

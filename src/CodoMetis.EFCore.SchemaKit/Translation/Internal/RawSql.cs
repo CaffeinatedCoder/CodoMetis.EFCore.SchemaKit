@@ -27,6 +27,25 @@ internal static class RawSql
     public static bool Is(Expression? node)
         => node is MethodCallExpression { Method: { IsGenericMethod: true } method } && method.GetGenericMethodDefinition() == Marker;
 
+    /// <summary>Whether a call of the marker stands anywhere in an expression.</summary>
+    public static bool IsIn(Expression node)
+    {
+        var search = new Search();
+        search.Visit(node);
+        return search.Found;
+    }
+
+    private sealed class Search : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            Found |= Is(node);
+            return base.VisitMethodCall(node);
+        }
+    }
+
     /// <summary>Whether what the marker stands for can be NULL, which only its type says.</summary>
     public static bool CanBeNull(Expression marker) => !marker.Type.IsValueType || Nullable.GetUnderlyingType(marker.Type) is not null;
 

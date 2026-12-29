@@ -139,11 +139,36 @@ public sealed class CoalescedGroupKeyLiveTests
                  {
                      (x => x.Code + (x.Sheet + x.Nick) + x.MaybeDoc, "22P02"), (x => x.Code + (x.Data + x.MaybeDoc), "42883"), (x => x.Code + (x.MaybeData + x.Doc), "42883"),
                      (x => x.Doc + x.Page + (x.Data + x.Nick), "42883"), (x => x.Path + (x.Data + x.Nick), "42601"), (x => x.Code + (x.Sheet + "1" + x.Nick), "42883"), (x => x.Total + (x.Sheet + x.Nick), "42846"),
+                     (x => x.Page + x.Page + (x.Data + x.Nick), "42883"),
                  })
         {
             using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix_key")], database.ConnectionString);
             Assert.AreEqual(said, Assert.ThrowsExactly<PostgresException>(() => context.Set<Satchel>().OrderBy(key).Select(x => x.Id).ToList(), key.ToString()).SqlState, key.ToString());
             connection.Execute(Statement(context));
+            connection.Execute("DROP INDEX ix_key");
+        }
+
+        // And a domain over a jsonb, which stands beside something in the marker alone.
+        connection.Execute("CREATE DOMAIN ext_paper AS jsonb; ALTER TABLE satchels ALTER \"Page\" TYPE ext_paper USING '1'");
+        Expression<Func<Satchel, string>> plain = x => x.Code + (x.MaybeData + x.Page);
+        using var marked = new SatchelContext(pg => [pg.BTree(x => Sql.Unchecked(x.Code + (x.MaybeData + x.Page)), name: "ix_key")], database.ConnectionString, page: "ext_paper");
+        Assert.AreEqual("42883", Assert.ThrowsExactly<PostgresException>(() => marked.Set<Satchel>().OrderBy(plain).Select(x => x.Id).ToList()).SqlState);
+        connection.Execute(Statement(marked));
+    }
+
+    /// <summary>The keys that are left as they were though the server runs the query: the index is there and serves none.</summary>
+    [TestMethod]
+    public void A_key_left_as_it_was_though_its_query_runs_serves_no_query()
+    {
+        using var database   = new LiveDatabase();
+        using var connection = Satchels(database, Rows);
+        foreach (var (key, _, _) in CoalescedGroupKeyTests.LeftAsTheyWere)
+        {
+            using var context = new SatchelContext(pg => [pg.BTree(key, name: "ix_key")], database.ConnectionString);
+            var query = context.Set<Satchel>().OrderBy(key).Select(x => x.Id);
+            Assert.HasCount(4, query.ToList(), key.ToString());
+            connection.Execute(Statement(context));
+            Assert.IsFalse(connection.Column("EXPLAIN " + query.ToQueryString()).Any(line => line.Contains(" using ix_key ", StringComparison.Ordinal)), key.ToString());
             connection.Execute("DROP INDEX ix_key");
         }
     }

@@ -85,10 +85,10 @@ internal static partial class LambdaTranslator
     // A group that has the type of a class is null where an operand of it is, and joined to a text EF Core's query has the empty text for the whole of it:
     // x.Doc + (x.Sheet + x.Nick) is "Doc" || COALESCE("Sheet" || "Nick", ''), and joined from the left the two jsonb in front were merged, 1 and [1] beside
     // one Sheet a single value (#782, decided by the maintainer on 2026-12-28). So the spelling is asked for a key with such a group as one operand,
-    // where EF Core has a query for it. Null where there is none, or the spelling has no word on it.
+    // where EF Core has a query for it, which it has for no lambda with SQL written by hand anywhere in it. Null where there is none, or the spelling has no word on it.
     private static string? WithTheGroupsOfTheQuery(BinaryExpression concat, IReadOnlyList<SpelledOperand> operands, Scope root)
     {
-        if (root.OfACondition || !root.Facts.OfTheModel || !HasAQuery(concat, root, saysItsGroups: true)) return null;
+        if (root.OfACondition || root.HoldsSqlByHand || !root.Facts.OfTheModel || !HasAQuery(concat, root, saysItsGroups: true) || HoldsADictionaryBeforeAText(concat, root)) return null;
 
         var at = 0;
         var grouped = Operands(concat);
@@ -110,5 +110,20 @@ internal static partial class LambdaTranslator
                            : group;
             }
         }
+    }
+
+    // (x.Pairs + x.Nick) + (x.Total + x.Code): a class in front of what a text made a text of what has no type gives way to that text, and so its group is coalesced.
+    // A provider can keep a dictionary's type there: Npgsql does for an hstore, whatever stands behind it, and coalesces nothing in front or behind. Which it is no
+    // facts say, so such a key is written as it was.
+    private static bool HoldsADictionaryBeforeAText(BinaryExpression concat, Scope root)
+    {
+        return As(concat.Left, root) is JoinedAs.AClass && As(concat.Right, root) is JoinedAs.AText && IsADictionaryIn(concat.Left) || Holds(concat.Left) || Holds(concat.Right);
+
+        bool Holds(System.Linq.Expressions.Expression side) => IsJoined(side, root) is { } inner && HoldsADictionaryBeforeAText(inner, root);
+
+        bool IsADictionaryIn(System.Linq.Expressions.Expression side)
+            => IsJoined(side, root) is { } inner
+                   ? IsADictionaryIn(inner.Left) || IsADictionaryIn(inner.Right)
+                   : Conversions.Unconverted(side).Type.IsAssignableTo(typeof(IEnumerable<KeyValuePair<string, string>>));
     }
 }

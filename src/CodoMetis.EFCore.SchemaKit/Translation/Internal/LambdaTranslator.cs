@@ -96,7 +96,7 @@ internal static partial class LambdaTranslator
         if (DependsOnParameter(body, root) && !ReadsTheRow(body, root, ref endedBy))
             throw new NotSupportedException(SchemaKitStrings.KeyReadsNothing(lambda, Conversions.Unconverted(endedBy!)));
 
-        return ByHandAlone(body, root) ?? Visit(body, root);
+        return ByHandAlone(body, root) ?? Visit(body, root with { HoldsSqlByHand = RawSql.IsIn(body) });
     }
 
     // Whether a key that names the entity has anything of the row in it once a ?? has ended at its first
@@ -188,6 +188,9 @@ internal static partial class LambdaTranslator
 
         /// <summary>Whether the lambda is a condition, which answers as C# does, and no key, which a query has to find.</summary>
         public bool OfACondition { get; init; }
+
+        /// <summary>Whether SQL written by hand stands anywhere in the lambda, for which EF Core has no query.</summary>
+        public bool HoldsSqlByHand { get; init; }
 
         /// <summary>
         /// Whether a null test settles its column wherever C# says so, and not only where EF Core's
@@ -1623,12 +1626,20 @@ internal static partial class LambdaTranslator
             var (left, _)                                                                                   => left,
         };
 
-        // What is made of such a column has its length too, and no store type to say so. Two joined have one where both do. The length of
-        // a varchar(20)[] is its elements'.
+        // A method has its column's, x.Short.ToLower(), and a ?? the first one's: neither has a store type to say so, and a citext and a varchar without
+        // a length have none whatever is called on them (#782). Two joined have one where both do. The length of a varchar(20)[] is its elements'.
         bool HasALength(System.Linq.Expressions.Expression node)
-            => IsJoined(node, root) is { } both
-                   ? HasALength(both.Left) && HasALength(both.Right)
-                   : !HasDefaultStoreType(node, root) && (StoreType(node, root) ?? MemberStoreType(node, root))?.TrimEnd().EndsWith(')') is not false;
+        {
+            if (IsJoined(node, root) is { } both) return HasALength(both.Left) && HasALength(both.Right);
+            if (HasDefaultStoreType(node, root)) return false;
+
+            return Conversions.Unconverted(node) switch
+            {
+                MethodCallExpression { Object: { } target } call when call.Type == target.Type => HasALength(target),
+                BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce                => HasALength(Coalesced(coalesce, root).First(operand => DependsOnParameter(operand, root))),
+                _ => (StoreType(node, root) ?? MemberStoreType(node, root))?.TrimEnd().EndsWith(')') is not false,
+            };
+        }
     }
 
     /// <summary>What an object is to C#, a value's own type or that of the first operand of a <c>??</c>, where it is no text; else null.</summary>

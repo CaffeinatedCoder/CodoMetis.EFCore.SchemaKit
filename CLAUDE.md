@@ -1973,11 +1973,14 @@ what is still missing: `[SchemaFunction]`).
   `(object)x.Path + null` served its query until this and holds the same texts now. Accepted by the maintainer on 2026-12-28, with nothing built to tell the two apart. No other key that served a query moved.
   **A group that has a class's type and holds what can be null, joined to a text, is one operand of a key** (#782, decided by the maintainer on 2026-12-28 for `x.Doc + (x.Sheet + x.Nick)`, and
   every such group by the coordinating session's reading): the query has the empty text for the whole of it, `"Doc" || COALESCE("Sheet" || "Nick", '')`, and flattened the two `jsonb` were merged. The kernel says
-  which groups those are (`WithTheGroupsOfTheQuery`), where EF Core has a query (`HasAQuery`), and asks `SqlSpelling.ConcatenationWithGroups`, null by default: SQLite's query has a `+` in the group, which adds
+  which groups those are (`WithTheGroupsOfTheQuery`), where EF Core has a query (`HasAQuery`, and none with `Sql.Raw` anywhere in the key), and asks `SqlSpelling.ConcatenationWithGroups`, null by default: SQLite's query has a `+` in the group, which adds
   numbers. PostgreSQL's writes the whole key as the query has it (`AsTheQueryHasIt`), since with the package's own rules for the operands beside the group it served no query, and answers null where the
-  server rejects the query for the types in it, or for the rows, with an `ltree` in the key: such a key is as it was (`Any_other_key_is_written_as_it_was`). Two keys of this shape have a query that runs and stay too: a second
-  class in the group, `x.Code + (x.Data + (x.Data + x.Nick))`, whose operator only the provider picks, and a number in it on PostgreSQL 18, `"Total"::bytea`. A group in front gives the whole its type and is
-  flattened. A condition joins no class. An array's group stays refused in the marker.
+  server rejects the query for the types it joins, or for the rows, with an `ltree` in the key: such a key is as it was, and so is one with a column of a type the package does not know, a domain (`Any_other_key_is_written_as_it_was`). More keys of this shape
+  have a query that runs and stay: a second class in the group, whose operator only the provider picks, what the lambda converts to `object` or a value beside the class, a number in front of it on PostgreSQL 18, `"Total"::bytea`, and a
+  method around the group (`A_group_that_is_left_as_it_was_though_its_query_runs`, a record with the server's word beside it). **Npgsql keeps an `hstore`'s type in front of anything** (`NpgsqlSqlExpressionFactory`), where every other class gives way to a
+  text that begins with what has no type, `x.Total + x.Code`: no facts say it, so a key with a dictionary there is as it was (`HoldsADictionaryBeforeAText`). Which type a join has asks the length of the first operand's column, and a method and a `??` have
+  their column's (`HasALength`): `x.Name.ToLower()` over a `varchar` without a length was one with a length, and its group was taken for a class's (`A_group_the_query_does_not_coalesce_is_its_operands`). A group in front of a column
+  gives the whole its type and is flattened. A condition joins no class. An array's group stays refused in the marker.
   `CoalescedGroupKeyLiveTests` has the query by order, by a constant and by a variable, the planner's word, and what a unique index refuses now and did not.
   A concatenation is flattened under a conversion to `object`. An operand that reads nothing
   from the entity is a value and stays the operand it was. The null test of a chain is one

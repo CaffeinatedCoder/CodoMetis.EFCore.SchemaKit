@@ -26,20 +26,21 @@ internal sealed partial class NpgsqlSpelling
             return operand.IsCoalescedInTheQuery ? $"coalesce({sql}, '')" : sql;
         }).Aggregate((left, right) => $"({left} || {right})");
 
-    // One the server rejects by the types in it is served by no key, and such a key is written as any other: coalesce("MaybeDoc", '') is no jsonb,
+    // One the server rejects for the types it joins is served by no key, and such a key is written as any other: coalesce("MaybeDoc", '') is no jsonb,
     // and a bytea is not joined to one.
     /// <inheritdoc />
     public override string? ConcatenationWithGroups(IReadOnlyList<SpelledOperand> operands)
         => operands.Select(InTheQuery).Aggregate(JoinInTheQuery) is null ? null : AsTheQueryHasIt(operands);
 
-    private const string AText = "text", AnyText = "a literal", Unknown = "?", WithoutItsOwn = "";
+    private const string AText = "text", AnyText = "a literal", WithoutItsOwn = "";
 
-    // What an operand is to the server as EF Core's query writes it: a text, a literal, the type with a || of its own, one without, or one nobody
-    // knows. Null for one that is rejected: the empty text beside a type it is no value of (22P02).
+    // What an operand is to the server as EF Core's query writes it: a text, a literal, the type with a || of its own, or one without. Null for
+    // one that is rejected, the empty text beside a type it is no value of (22P02), and for one nobody knows, a domain: over a jsonb it is no value for ''
+    // and joins no bytea, and over an ltree the rows say whether the server takes the key.
     private static string? InTheQuery(SpelledOperand operand)
     {
         if (operand.Group is { } group)
-            return group.Select(InTheQuery).Aggregate(JoinInTheQuery) is AText or Unknown ? AText : null;
+            return group.Select(InTheQuery).Aggregate(JoinInTheQuery) is AText ? AText : null;
         if (operand.IsCastInTheQuery)
             return AText;
         if (operand.IsValue)
@@ -47,7 +48,7 @@ internal sealed partial class NpgsqlSpelling
 
         var (type, storeType) = (TypeWithItsOwn(operand), operand.StoreType);
         if (type is null && storeType is not null && !PgKeyTypes.IsKnown(storeType))
-            return Unknown;
+            return null;
 
         // It takes the text of the group in with a dot, and a bytea's or a jsonb's is no label of one: whether the server takes the key is the rows' to say.
         if (type is "ltree")
@@ -66,7 +67,6 @@ internal sealed partial class NpgsqlSpelling
         {
             (null, _) or (_, null)                                          => null,
             (AText, _) or (_, AText)                                        => AText,
-            (Unknown, _) or (_, Unknown)                                    => Unknown,
             (AnyText, AnyText or WithoutItsOwn) or (WithoutItsOwn, AnyText) => AText,
             (AnyText, _)                                                    => right,
             (_, AnyText)                                                    => left,

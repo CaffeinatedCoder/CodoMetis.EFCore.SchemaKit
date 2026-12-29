@@ -823,7 +823,9 @@ creates it again, once (`A_condition_whose_lambda_is_another_text_here_is_rebuil
   `coalesce("Tag", "Note", 'none')`, where 5.x wrote `coalesce("Tag", coalesce("Note", 'none'))`.
   Both give the same value. PostgreSQL takes them for two expressions, and EF Core's query has the
   first, so 5.x's index served no query written with that lambda. A concatenation in parentheses of
-  its own, `a + (b + c)`, is joined from the left in the same way
+  its own, `a + (b + c)`, is joined from the left in the same way if `b` and `c` are texts or numbers. If
+  one of them is a `byte[]` or another class and one can be null, most such keys keep the parentheses, as
+  the query does ([#782](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/782))
   ([#519](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/519)).
 - **You wrote something EF Core leaves out of a query.** `x.Code ?? "none"` on a column that cannot
   be null is `"Code"`. Behind `x.Count != null &&`, a comparison of `x.Count` has no null rows left

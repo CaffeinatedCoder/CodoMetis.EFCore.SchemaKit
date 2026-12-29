@@ -262,8 +262,14 @@ public abstract class SqlSpelling
     /// <para>
     /// A group that has the type of a class is null where an operand of it is, and where the lambda joins it to a text the query has the empty text
     /// for the whole of it: on PostgreSQL <c>x.Code + (x.Blob + x.Nick)</c> is <c>"Code" || COALESCE("Blob" || "Nick", '')</c>. Joined from left to right it is
-    /// another expression, with another value where <c>Nick</c> is null, and its index serves no such query. Asked when the model is finalized, ahead of the other, of
-    /// a key with such a group that EF Core has a query for, and never of a condition.
+    /// another expression, with another value where <c>Nick</c> is null, and its index serves no such query. Asked when the model is finalized, ahead of the other
+    /// for the whole key, and never of a condition. By then <see cref="Concatenation(IReadOnlyList{SpelledOperand})" /> was asked for the operands of each group, for the
+    /// <see cref="SpelledOperand.Sql" /> of it, and told of one that can be null that it cannot, where the query has no empty text for it.
+    /// </para>
+    /// <para>
+    /// Not asked of a key EF Core has no query for, one with SQL written by hand among them, and not of every key it has one for: not where two classes, or a class and
+    /// a value, what C# boxes or what the lambda converts to <c>object</c>, are joined in a group, where a method is called on the group, or where a dictionary stands in front of a text that
+    /// begins with what has no type of its own. Those are asked of the other alone.
     /// </para>
     /// <para>
     /// How a query joins the two in the group is the provider's: SQLite's has a <c>+</c> there, which adds two numbers. And a database can reject the query
