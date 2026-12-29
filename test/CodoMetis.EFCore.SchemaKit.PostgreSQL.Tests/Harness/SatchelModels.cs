@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -37,6 +38,10 @@ public sealed class Satchel
     /// <summary>A <c>character varying</c> without a length.</summary>
     public string Name { get; set; } = "";
     public string? MaybeName { get; set; }
+
+    /// <summary>A <c>character varying(20)</c>.</summary>
+    public string Short { get; set; } = "";
+    public IPAddress Ip { get; set; } = IPAddress.Loopback;
     public string Code { get; set; } = "";
     public string? Nick { get; set; }
     public int Total { get; set; }
@@ -86,6 +91,7 @@ public sealed class SatchelContext(Func<PgSchema<Satchel>, IReadOnlyList<IPgDecl
         satchel.Property(x => x.Page).HasColumnType(page);
         satchel.Property(x => x.MaybePage).HasColumnType("xml");
         satchel.Property(x => x.Name).HasColumnType("character varying");
+        satchel.Property(x => x.Short).HasColumnType("character varying(20)");
         satchel.Property(x => x.MaybeName).HasColumnType("character varying");
         satchel.Property(x => x.Doc).HasColumnType("jsonb");
         satchel.Property(x => x.MaybeDoc).HasColumnType("jsonb");

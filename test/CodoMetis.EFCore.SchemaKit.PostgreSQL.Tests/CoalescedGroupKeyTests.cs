@@ -46,6 +46,9 @@ public sealed class CoalescedGroupKeyTests
                      (x => x.Page + (x.Data + x.Nick), "\"Page\" || coalesce((\"Data\" || \"Nick\"), '')", "\"Page\" || COALESCE(\"Data\" || \"Nick\", '')"),
                      (x => x.Code + (x.Data + x.Nick) + x.MaybePairs, "(\"Code\" || coalesce((\"Data\" || \"Nick\"), '')) || coalesce(\"MaybePairs\", '')", "\"Code\" || COALESCE(\"Data\" || \"Nick\", '') || COALESCE(\"MaybePairs\", '')"),
                      (x => x.Code + (x.Data + x.Nick) + x.MaybePage, "(\"Code\" || coalesce((\"Data\" || \"Nick\"), '')) || coalesce(\"MaybePage\", '')", "\"Code\" || COALESCE(\"Data\" || \"Nick\", '') || COALESCE(\"MaybePage\", '')"),
+                     // A string in a column with a length and a class C# has the text of: both are left out where the other is null, which C# does not do.
+                     (x => x.Code + (x.Short + x.MaybeData), "\"Code\" || coalesce((\"Short\" || \"MaybeData\"), '')", "\"Code\" || COALESCE(\"Short\" || \"MaybeData\", '')"),
+                     (x => x.Code + (x.Ip + x.Nick), "\"Code\" || coalesce((\"Ip\" || \"Nick\"), '')", "\"Code\" || COALESCE(\"Ip\" || \"Nick\", '')"),
                      // And what stands in it.
                      (x => x.Code + (x.MaybeData + (x.Code + x.MaybeData)), "\"Code\" || coalesce(((\"MaybeData\" || \"Code\") || coalesce(\"MaybeData\", '')), '')", "\"Code\" || COALESCE(\"MaybeData\" || \"Code\" || COALESCE(\"MaybeData\", ''), '')"),
                      // A method has the length its column has, and a varchar without one has none: the whole is a text, and so its group is coalesced.

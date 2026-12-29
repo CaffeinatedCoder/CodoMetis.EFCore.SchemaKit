@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Net;
 using System.Text.Json;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
@@ -112,6 +113,30 @@ public sealed class CoalescedGroupKeyLiveTests
 
         Assert.IsNull(Created(withANull, "CREATE UNIQUE INDEX ix_key ON satchels (((\"Code\" || \"Data\") || coalesce(\"Nick\", '')))"));
         Assert.AreEqual("23505", Created(withANull, Unique(inside)));
+
+        // C# has the text of these two, and calls the rows two, as the key as it was did and the key without the brackets does.
+        foreach (var (key, without, change) in new (Expression<Func<Satchel, string>>, Expression<Func<Satchel, string>>, Action<Satchel, string>)[]
+                 {
+                     (x => x.Code + (x.Short + x.MaybeData), x => x.Code + x.Short + x.MaybeData, (row, value) => row.Short = value),
+                     (x => x.Code + (x.Ip + x.Nick), x => x.Code + x.Ip + x.Nick, (row, value) => row.Ip = IPAddress.Parse("::" + value)),
+                 })
+        {
+            foreach (var hasANull in new[] { true, false })
+            {
+                Satchel[] rows = hasANull ? [Row(1, "1", null, 1), Row(2, "1", null, 1)] : [Row(1, "1", "n", 1), Row(2, "1", "n", 1)];
+                change(rows[0], "a");
+                change(rows[1], "b");
+
+                Assert.AreEqual(2, rows.Select(key.Compile()).Distinct().Count(), key.ToString());
+                Assert.AreEqual(hasANull ? "23505" : null, Created(rows, Unique(key)), key.ToString());
+                Assert.IsNull(Created(rows, Unique(without)), without.ToString());
+
+                using var database   = new LiveDatabase();
+                using var connection = Satchels(database, rows);
+                using var context    = new SatchelContext(_ => [], database.ConnectionString);
+                Assert.AreEqual(hasANull ? 1 : 2, context.Set<Satchel>().Select(key).Distinct().Count(), key.ToString());
+            }
+        }
 
         static string Unique(Expression<Func<Satchel, string>> key)
         {

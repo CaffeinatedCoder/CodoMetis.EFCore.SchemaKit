@@ -110,8 +110,11 @@ same way. Use one setting for every connection that writes to the table.
 
 Brackets matter in a key that joins a `byte[]`, a `JsonDocument` or another class to a value that can be null. In
 `x.Code + (x.Data + x.Nick)` everything in the brackets is empty for a row without a `Nick`, as in EF Core's
-query. A unique index then takes two such rows with the same `Code` and different `Data` for the same. Without the
-brackets, `x.Code + x.Data + x.Nick`, the bytes stay in the key. Each of the two serves the query with the same
+query. A unique index then takes two such rows with the same `Code` and different `Data` for the same. C# may tell
+such rows apart. In `x.Code + (x.Ip + x.Nick)`, C# has the address in its text and the index does not, so the
+second address of a `Code` without a `Nick` is rejected. The same goes for a `string` in a `varchar(20)` column
+beside a `byte[]` that is null, `x.Code + (x.Short + x.MaybeData)`. Leave out the brackets to keep the value in
+the key: `x.Code + x.Data + x.Nick`, `x.Code + x.Ip + x.Nick`. Each of the two serves the query with the same
 brackets and not the other. A few keys are joined without their brackets all the same, and PostgreSQL does
 not use their index for the query with the same lambda: with two classes in the brackets, for example, or with
 an `ltree` in the key.
