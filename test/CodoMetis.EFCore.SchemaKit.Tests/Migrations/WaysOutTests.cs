@@ -154,6 +154,12 @@ public sealed class WaysOutTests
     private static WayOut Reaching(string says, Action<ModelBuilder> followed, string writes)
         => new("SchemaKitStrings.ValueDoesNotComeBack", says) { Refused = Both(Where(x => x.Mood == Mood.Wild), OfASmallint), Before = Both(Wares, OfASmallint), Followed = followed, Writes = writes };
 
+    private static void AsItsNumber(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.C).HasConversion<int>();
+
+    // A text beside a char that is stored as its number (#798).
+    private static WayOut BesideAChar(string says, Expression<Func<Ware, bool>> followed, string writes)
+        => new("SchemaKitStrings.TextBesideAConvertedChar", says) { Refused = Both(Where(x => (object)x.C != "A"), AsItsNumber), Before = Both(Wares, AsItsNumber), Followed = Both(Where(followed), AsItsNumber), Writes = writes };
+
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
     private static void InTwoTables(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().SplitToTable("ware_details", t => t.Property(x => x.S));
@@ -225,6 +231,9 @@ public sealed class WaysOutTests
         Condition("NoValueOfTheConverted", "Compare the property with a value of its own type", x => (object)x.Size == (object)5000000000L, x => x.Size == 5, "\"Size\" = '5'"),
         Condition("NoValueOfTheConverted", "or write the comparison of what is stored as SQL with the property's path",
             x => (object)x.Size == (object)5000000000L, x => Sql.Raw<bool>("{Size} = '5000000000'"), "\"Size\" = '5000000000'"),
+
+        BesideAChar("Compare the property with a char (x.C == 'A')", x => x.C != 'A', "WHERE \"C\" <> 65;"),
+        BesideAChar("or write the comparison of what is stored as SQL with the property's path", x => Sql.Raw<bool>("{C}::text <> 'A'"), "WHERE \"C\"::text <> 'A';"),
 
         Condition("OwnOperatorBesideAnotherType", "Compare the property with a value of its own type (x.Stamp == new Stamp(…))", x => x.Stamp == "a", x => x.Stamp == new Stamp("a"), "\"Stamp\" = 'a'"),
         Condition("OwnOperatorBesideAnotherType", "or write the comparison of what is stored as SQL with the property's path",

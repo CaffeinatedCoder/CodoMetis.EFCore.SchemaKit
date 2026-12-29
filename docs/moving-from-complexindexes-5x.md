@@ -943,6 +943,11 @@ what only shows when the code runs, such as a variable that holds null:
   value of its own type
   (`What_is_taken_beside_a_converted_property_is_true_of_the_rows_CSharp_says_on_SQLite`,
   [#626](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/626)).
+- **A text beside a `char` you store as something else,** where you cast the `char` alone, as in
+  `(object)x.Grade != "A"` with `HasConversion<int>()`. The condition would leave out the rows with `A`,
+  and EF Core's query keeps them. Compare the property with a `char`, `x.Grade != 'A'`
+  (`A_text_that_is_not_cast_beside_a_char_stored_as_something_else_is_refused`,
+  [#798](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/798)).
 - **A property with a converter inside an expression.** `x.Paid == (x.Price ?? x.Amount)` over a
   `Paid` stored as cents would compare cents with units. Compare the property by itself, or write
   the SQL over what is stored, `Sql.Raw<bool>("{Paid} = coalesce({Price}, {Amount}) * 100")`

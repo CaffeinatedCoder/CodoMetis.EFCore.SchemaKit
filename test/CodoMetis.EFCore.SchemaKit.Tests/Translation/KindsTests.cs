@@ -58,6 +58,16 @@ public sealed partial class KindsTests
             .Where(answer => !IsBesideWhatSqliteStoresAsText(answer))]);
 
     /// <summary>
+    /// A text of one character that is not cast, beside a char stored as its number (#798): of the whole family these
+    /// two are refused for it outside the marker, and no condition with the text cast too.
+    /// </summary>
+    [TestMethod]
+    public void Of_the_family_a_text_beside_a_char_stored_as_its_number_is_refused_where_the_text_is_not_cast()
+        => CollectionAssert.AreEquivalent(
+            new[] { "x => (object)x.ChN == \"A\"", "x => \"A\" != (object)x.ChN" },
+            KindsFamily.RefusedOutsideTheMarker("a char that is stored through a value converter"));
+
+    /// <summary>
     /// Which types a database keeps apart, each beside each under <c>object</c>: two of one kind are
     /// taken, and two of different kinds are refused, whatever SQLite would make of the pair.
     /// </summary>

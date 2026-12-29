@@ -298,4 +298,57 @@ public sealed class LambdaOverARowLiveTests
             }
         }
     }
+
+    /// <summary>A row with a <c>char</c> as SQL Server's provider stores one, and one stored as its number.</summary>
+    private sealed class Graded
+    {
+        public int Id { get; set; }
+        public char Plain { get; set; }
+        public char Number { get; set; }
+    }
+
+    private sealed class Grades(string connection, Action<EntityTypeBuilder<Graded>> model) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options) => options.UseSqlServer(connection);
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => model(modelBuilder.Entity<Graded>());
+    }
+
+    /// <summary>
+    /// A text beside a <c>char</c> (#798). The provider stores a <c>char</c> through a converter of its own, as the text it is, and the
+    /// condition finds the rows of EF Core's query. Beside one stored as its number it does where the text is
+    /// cast too; where it is not, the query finds the rows C# says, and the condition is refused.
+    /// </summary>
+    [TestMethod]
+    public void A_text_beside_a_char_finds_the_rows_of_EF_Cores_query_or_is_refused()
+    {
+        static void Model(EntityTypeBuilder<Graded> graded)
+        {
+            graded.ToTable("graded").Property(x => x.Id).ValueGeneratedNever();
+            graded.Property(x => x.Number).HasConversion<int>();
+        }
+
+        var text = "A";
+        (Expression<Func<Graded, bool>> Lambda, bool IsRefused, string Rows)[] rows =
+        [
+            (x => (object)x.Plain == "A", false, "1"), (x => (object)x.Plain != "A", false, "2"), (x => (object)x.Plain != text, false, "2"), (x => (object)x.Plain != (object)"A", false, "2"),
+            (x => (object)x.Number == (object)"A", false, "1"), (x => (object)x.Number != (object)"A", false, "2"), (x => (object)x.Number != (object)text, false, "2"),
+            (x => (object)x.Number == "A", true, ""), (x => (object)x.Number != "A", true, "1,2"), (x => (object)x.Number != text, true, "1,2"),
+        ];
+
+        using var database = new LiveDatabase();
+        using var context = new Grades(database.ConnectionString, Model);
+        context.Database.EnsureCreated();
+        context.AddRange(new Graded { Id = 1, Plain = 'A', Number = 'A' }, new Graded { Id = 2, Plain = 'B', Number = 'B' });
+        context.SaveChanges();
+        using var connection = database.Open();
+        foreach (var (lambda, isRefused, found) in rows)
+        {
+            Assert.AreEqual(found, string.Join(",", context.Set<Graded>().Where(lambda).Select(x => x.Id).OrderBy(id => id)), $"EF Core's query, {lambda}");
+            if (isRefused)
+                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Spelled.Condition(lambda, Model), lambda.ToString()).Message, "puts the text \"A\" beside 'Number'", lambda.ToString());
+            else
+                Assert.AreEqual(found, string.Join(",", connection.Column($"SELECT [Id] FROM [graded] WHERE {Spelled.Condition(lambda, Model)} ORDER BY [Id]")), lambda.ToString());
+        }
+    }
 }

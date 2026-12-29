@@ -12,7 +12,7 @@ internal static partial class LambdaTranslator
 {
     /// <summary>
     /// Refuses a column beside something where the pair of its store type and its C# type is none the provider's package has
-    /// measured, and beside a value its converter makes another one. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
+    /// measured, beside a value its converter makes another one, and a char stored as something else beside a text. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
     /// </summary>
     /// <remarks>
     /// Asked of each operand that is a property by itself. One inside a function is that function's input and stands beside
@@ -34,6 +34,16 @@ internal static partial class LambdaTranslator
             if (node is BinaryExpression comparison && root.Facts.StoreType(path) is { } cutting && ValueComparison(comparison, root) is var (_, compared, value) && compared == path
                 && root.Facts.CutOf(path, value) is { } cut)
                 throw new NotSupportedException(SchemaKitStrings.ValueDoesNotComeBack(node, root.Facts.EntityType, path, cutting, cut));
+
+            // A text beside a char that alone is cast, (object)x.Grade != "A" (#798). It was made the char it is and written through the
+            // converter, "Grade" <> 65, which leaves out the row with 'A'. C# compares two references and EF Core's query the column's
+            // text, "Grade"::text <> 'A', and both keep that row. Taken where the column holds the very text, as SQL Server's of a char does, and
+            // for a text that is cast too, (object)"A", which the query writes through the converter as well.
+            if (node is BinaryExpression beside && ValueComparison(beside, root) is var (side, asked, one) && asked == path && one is string text
+                && (Nullable.GetUnderlyingType(Conversions.Peel(side).Core.Type) ?? Conversions.Peel(side).Core.Type) == typeof(char)
+                && (ReferenceEquals(side, beside.Left) ? beside.Right : beside.Left).Type == typeof(string)
+                && root.Facts.Literal(path, text) is { Stored: var held } && held is not char && !text.Equals(held))
+                throw new NotSupportedException(SchemaKitStrings.TextBesideAConvertedChar(node, root.Facts.EntityType, path, text));
 
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)

@@ -325,6 +325,11 @@ internal static class SchemaKitStrings
            "as it is the database would read it as what the converter wrote. Compare the property with a value of its own type, or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
+    public static string TextBesideAConvertedChar(object node, string entityType, string path, string text)
+        => $"'{node}' on {entityType} puts the text \"{text}\" beside '{path}', a char that is stored through a value converter, which C# takes under object. Written as the " +
+           $"column stores the character, the text would make the declaration be about rows that C# and an EF Core query find unequal. Compare the property with a char (x.{path} == 'A'), or " +
+           $"write the comparison of what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
+
     public static string ConvertedInsideAnExpression(object node, string path)
         => $"'{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the converter " +
            "writes, and the rest of the expression is in C#'s terms, so the condition would hold for other rows than the lambda. Compare the property " +

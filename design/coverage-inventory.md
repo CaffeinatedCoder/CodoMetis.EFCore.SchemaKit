@@ -335,7 +335,7 @@ Known and open: #649. `OwnEqualityTests` asks whether the operator calls equal t
 - Row: The row `A`: true in C#, false on the server.
 
 **13. A text under `object` beside a type whose kind nobody says** (8×10). Silent, exotic.
-Refused since #636: a text under `object` beside a type that is no text. `KindsFamily` has a `byte[]` column beside every text since, `KindsTests` the other types, and `ConvertedPropertyTests` none; `ValueGrid` boxes nothing.
+Refused since #636: a text under `object` beside a type that is no text. `KindsFamily` has a `byte[]` column beside every text since, `KindsTests` the other types, and `ConvertedPropertyTests` a text beside a `char` stored as something else, by which of the two is cast (#798); `ValueGrid` boxes nothing.
 - Cell: `(object)x.Bytes == (object)"A"`, a `byte[]`
 - Row: The row with the byte 65: true on the server, false in C#.
 

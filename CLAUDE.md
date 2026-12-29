@@ -1766,6 +1766,14 @@ what is still missing: `[SchemaFunction]`).
   that is taken held to C#'s rows on SQLite and on PostgreSQL, and what is refused to be one that tells no
   row from another. A new kind of property, converter or value is one line there. Nothing of it is the
   analyzer's: only the model knows a converter, and without one the same comparison is right.
+- **A text of one character beside a `char` is made that `char`, and is refused outside `Sql.Unchecked` where the text itself is not cast and the
+  column holds something else than it** (#798, `TextBesideAConvertedChar`, decided by the maintainer on 2026-12-29). `(object)x.Grade != "A"` over a `char` stored as its number was
+  `"Grade" <> 65`, where EF Core's query is `"Grade"::text <> 'A'` and keeps every row, as C# does. **Which side is cast is what the query goes by:** beside `(object)"A"` it writes 65 itself and finds
+  the object's rows, so that form is taken, and it is told by the static type of the value, `string` or `object`. An `object` variable that holds a text is the same tree and has no query. What is asked is
+  what the converter stores for the text and not whether there is one, since SQL Server's provider has a converter for every `char` and stores the text itself, and so does `HasConversion<string>()`; a member of a
+  JSON document is asked too. It stands with the refusals the marker lifts (`RequireMeasured`) and not in `VisitOperands`, whose refusal of #626 no marker lifts. Inside the marker the object is still another than the query (#800).
+  Of a `string` whose converter changes the text the same form differs from the query too, and is taken (#801). `ConvertedPropertyTests` has each form with EF Core's query as the judge
+  (`Of_a_text_beside_a_char_what_is_taken_finds_the_rows_of_EF_Cores_query_on_PostgreSQL`), `KindsTests` that no other condition of its family is refused for it.
 - **A value object's own `==` beside a value of another type is refused at the call, `SK2006`** (#649,
   `RequireAnObjectOfItsOwn`, `Conversions.IsOwnOperator`, decided by the maintainer on 2026-12-27). What such an operator calls equal
   only its code says, one value cannot show it, and EF Core has no query for it, but for a `BigInteger` beside a `long` property, where the operator is
@@ -2127,7 +2135,7 @@ what is still missing: `[SchemaFunction]`).
   text stays as the model has it**, `CAST(0 AS BIGINT)`: rewritten, every filter that was stored was dropped and created
   (`A_filter_over_a_type_in_capitals_is_the_one_that_was_stored`). `A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list` writes every column of the grid under another name and
   holds both ways; the grid's columns `UnderAnotherName` have the servers say of an object what they say of its twin.
-- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720), the one of a value that does not come back (#766) and the one of a key that joins an array (#756), and no other.** Of the last alone the text may be another than what was stored. `UncheckedParts` takes it out of
+- **`Sql.Unchecked(…)` lifts that refusal, the one of an order over an enum type (#720), the one of a value that does not come back (#766), the one of a text beside a `char` stored as something else (#798) and the one of a key that joins an array (#756), and no other.** Of the last alone the text may be another than what was stored. `UncheckedParts` takes it out of
   the tree ahead of every rule and remembers the members inside by their nodes, so nothing else can read a lambda otherwise for it, and nothing stored moves:
   `Inside_the_marker_each_declaration_is_the_one_preview_7_stored_without_it` holds keys and values verbatim. A package that reads
   a lambda's tree itself takes it out too, as `SqlServerFilters` does, and so does each check of the kernel that compares a node with the parameter:

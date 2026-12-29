@@ -1,10 +1,16 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using CodoMetis.EFCore.SchemaKit.SqlServer;
+using CodoMetis.EFCore.SchemaKit.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.Tests.Integration;
 using CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
+using CodoMetis.EFCore.SchemaKit.Translation.Internal;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace CodoMetis.EFCore.SchemaKit.Tests.Translation;
@@ -218,6 +224,98 @@ public sealed class ConvertedPropertyTests
         {
             var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(PostgresServer.Variable)) { Database = name, Pooling = false }.ToString();
             AssertRight(KindsFamily.Options().UseNpgsql(connection).Options, sql => !sql.Contains('\0'));
+        }
+        finally
+        {
+            server.Execute($"DROP DATABASE \"{name}\" WITH (FORCE)");
+        }
+    }
+
+    private const string One = "A";
+    private static readonly string Text = "A";
+
+    /// <summary>
+    /// A text beside a <c>char</c>, by which of the two is cast (#798). Refused is the text that is not cast, beside a
+    /// <c>char</c> whose column holds something else: the text was made the character and written through the converter,
+    /// <c>"Grade" &lt;&gt; 65</c>, and left out the row that C# and EF Core's query keep.
+    /// </summary>
+    private static readonly (Expression<Func<StoredRow, bool>> Lambda, string? Refused, string OnPostgres, string OnSqlServer)[] Texts =
+    [
+        (x => (object)x.CharAsNumber == One, "CharAsNumber", "", ""), (x => (object)x.CharAsNumber != One, "CharAsNumber", "", ""), (x => One == (object)x.CharAsNumber, "CharAsNumber", "", ""), (x => One != (object)x.CharAsNumber, "CharAsNumber", "", ""),
+        (x => (object)x.CharAsNumber == Text, "CharAsNumber", "", ""), (x => (object)x.CharAsNumber != Text, "CharAsNumber", "", ""), (x => Text == (object)x.CharAsNumber, "CharAsNumber", "", ""), (x => Text != (object)x.CharAsNumber, "CharAsNumber", "", ""),
+        (x => !((object)x.CharAsNumber == One), "CharAsNumber", "", ""), (x => x.Id > 0 && (object)x.CharAsNumber != One, "CharAsNumber", "", ""), (x => (object)(char?)x.CharAsNumber != One, "CharAsNumber", "", ""),
+        (x => (object?)x.NCharAsNumber == One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber != One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber == Text, "NCharAsNumber", "", ""), (x => Text != (object?)x.NCharAsNumber, "NCharAsNumber", "", ""),
+        (x => (object)x.CharAsText == One, "CharAsText", "", ""), (x => (object)x.CharAsText != Text, "CharAsText", "", ""),
+
+        // The text is cast too, and the query writes it through the converter as well.
+        (x => (object)x.CharAsNumber == (object)One, null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)One != (object)x.CharAsNumber, null, "65 <> {CharAsNumber}", "65 <> {CharAsNumber}"),
+        (x => (object)x.CharAsNumber != (object)Text, null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => (object?)x.NCharAsNumber != (object)One, null, "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)"),
+        (x => (object)x.CharAsText == (object)One, null, "{CharAsText} = '65'", "{CharAsText} = N'65'"),
+
+        // A char as it is, and one in a column that holds the very text, as SQL Server's does through its own converter.
+        (x => x.CharAsNumber == 'A', null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != (object)'A', null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"),
+        (x => (object)x.PlainChar == One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"), (x => (object)x.PlainChar != Text, null, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'"), (x => One != (object)x.PlainChar, null, "'A' <> {PlainChar}", "N'A' <> {PlainChar}"),
+        (x => (object)x.PlainChar == (object)One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"),
+
+        // A string with a converter is no char: the text is a value of its own type.
+        (x => x.Prefixed == One, null, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'"), (x => x.Prefixed != Text, null, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
+    ];
+
+    private static string InCSharp(Expression<Func<StoredRow, bool>> lambda, List<StoredRow> rows) => string.Join(",", rows.Where(lambda.Compile()).Select(row => row.Id));
+
+    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
+    public void A_text_that_is_not_cast_beside_a_char_stored_as_something_else_is_refused(Provider provider)
+    {
+        using var context = new Stored(KindsFamily.Options().UseProvider(provider).Options);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(StoredRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        var spelling = provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling;
+        foreach (var (lambda, path, onPostgres, onSqlServer) in Texts)
+        {
+            // Where the lambda is written nothing knows the converter, and inside the marker the comparison is taken.
+            var unbound = UnboundLambda.Of(lambda, spelling, isPredicate: true);
+            var marked = UnboundLambda.Of(lambda.InMarker(), spelling, isPredicate: true).Translate(facts);
+            if (path is null)
+            {
+                Assert.AreEqual(provider == Provider.SqlServer ? onSqlServer : onPostgres, unbound.Translate(facts), lambda.ToString());
+                Assert.AreEqual(unbound.Translate(facts), marked, lambda.ToString());
+                continue;
+            }
+
+            var refused = Assert.ThrowsExactly<NotSupportedException>(() => unbound.Translate(facts), lambda.ToString()).Message;
+            StringAssert.Contains(refused, $"on StoredRow puts the text \"A\" beside '{path}', a char that is stored through a value converter", lambda.ToString());
+            StringAssert.Contains(refused, $"Compare the property with a char (x.{path} == 'A')", lambda.ToString());
+
+            // Two references, which are equal in no row: nobody loses a condition that says something.
+            Assert.IsTrue(InCSharp(lambda, Rows()) is "" or "1,2,3,4,5", lambda.ToString());
+        }
+    }
+
+    /// <summary>
+    /// EF Core's query is the oracle: for each lambda that is refused it finds C#'s rows, which what was written did not, and for
+    /// each that is taken the object's rows.
+    /// </summary>
+    [TestMethod]
+    [TestCategory("Integration")]
+    public void Of_a_text_beside_a_char_what_is_taken_finds_the_rows_of_EF_Cores_query_on_PostgreSQL()
+    {
+        using var server = PostgresServer.Open();
+        var name = $"sk_{Guid.NewGuid():N}";
+        server.Execute($"CREATE DATABASE \"{name}\"");
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(PostgresServer.Variable)) { Database = name, Pooling = false }.ToString();
+            using var context = new Stored(KindsFamily.Options().UseNpgsql(connection).Options);
+            context.Database.EnsureCreated();
+            context.AddRange(Rows());
+            context.SaveChanges();
+            context.ChangeTracker.Clear();
+            foreach (var (lambda, path, written, _) in Texts)
+            {
+                var query = string.Join(",", context.Set<StoredRow>().Where(lambda).Select(row => row.Id).OrderBy(id => id));
+                var sql = "SELECT \"Id\" AS \"Value\" FROM stored WHERE " + System.Text.RegularExpressions.Regex.Replace(written, @"\{(\w+)\}", "\"$1\"");
+                var expected = path is not null ? InCSharp(lambda, Rows()) : string.Join(",", context.Database.SqlQueryRaw<int>(sql).ToList().Order());
+                Assert.AreEqual(expected, query, lambda.ToString());
+            }
         }
         finally
         {
