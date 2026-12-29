@@ -54,7 +54,8 @@ internal static partial class LambdaTranslator
                     throw new NotSupportedException(SchemaKitStrings.CastToObjectInAConcatenation(conversion));
         }
 
-        // Asked of the open type or method, since the tree has the closed one: Entity<string>.Id is a string there. A ?? has the type of what it reads.
+        // Asked of the open type or method, since the tree has the closed one: Entity<string>.Id is a string there. A ?? has the type of what it reads,
+        // and a cast to the type parameter itself, x.Code + (TKey)x.Id, is one from a type to itself there.
         private bool IsOfATypeParameter(System.Linq.Expressions.Expression node) => node switch
         {
             MemberExpression { Member: { DeclaringType: { IsGenericType: true } type } member } => type.GetGenericTypeDefinition().GetMemberWithSameMetadataDefinitionAs(member) switch
@@ -64,6 +65,8 @@ internal static partial class LambdaTranslator
                 _                     => false,
             },
             MethodCallExpression { Method: { IsGenericMethod: true } method } => method.GetGenericMethodDefinition().ReturnType.IsGenericParameter,
+            MethodCallExpression { Method: { DeclaringType: { IsGenericType: true } type } method } => type.GetGenericTypeDefinition().GetMemberWithSameMetadataDefinitionAs(method) is MethodInfo { ReturnType.IsGenericParameter: true },
+            UnaryExpression same when Conversions.Converted(same) is { } operand && operand.Type == same.Type => IsOfATypeParameter(operand),
             BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce   => new[] { coalesce.Left, coalesce.Right }.Where(side => DependsOnParameter(side, root)).All(IsOfATypeParameter),
             _                                                                 => false,
         };

@@ -116,7 +116,7 @@ public sealed class CastTests
         LambdaExpression[] refused =
         [
             Key(x => (object)x.Tag + "1"), Key(x => x.Tag + (object?)x.Note), Key(x => (object)(x.Tag + x.Note) + "1"), Key(x => x.Tag + (object)(x.Tag + (x.Note + "a"))), Key(x => x.Tag + (object)x.Words), Key(x => x.Tag + (object)(x.Note ?? x.Tag)),
-            Key(x => (x.Tag + (object?)x.Note).Length), Key(x => x.Note ?? x.Tag + (object?)x.Note), Condition(x => x.Tag + (object?)x.Note == "ab"), Key(x => (object)Marked.Unchecked(x.Tag) + "1"), Key(x => x.Tag + (object)(object)x.Id), Key(x => x.Tag.Replace("a", x.Tag + (object)x.Tag)),
+            Key(x => (x.Tag + (object?)x.Note).Length), Key(x => x.Note ?? x.Tag + (object?)x.Note), Condition(x => x.Tag + (object?)x.Note == "ab"), Key(x => (object)Marked.Unchecked(x.Tag) + "1"), Key(x => x.Tag + (object)(object)x.Id), Key(x => x.Tag + (object)(string)x.Tag), Key(x => x.Tag.Replace("a", x.Tag + (object)x.Tag)),
         ];
         LambdaExpression[] taken =
         [
@@ -141,6 +141,7 @@ public sealed class CastTests
         public TKey Id { get; set; } = default!;
         public TKey? Parent { get; set; }
         public TKey Field = default!;
+        public List<TKey> Many { get; set; } = [];
         public string Code { get; set; } = "";
     }
 
@@ -149,7 +150,10 @@ public sealed class CastTests
     private static LambdaExpression[] Joined<T, TKey>() where T : Entity<TKey> => [.. OfAny<T, TKey>(), .. Plain<T, TKey>()];
     private static LambdaExpression[] Constrained<T, TKey>() where T : Entity<TKey> where TKey : notnull, IEquatable<TKey> => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Id + "-" + x.Code)];
     private static LambdaExpression[] OfAClass<T, TKey>() where T : Entity<TKey> where TKey : class => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Code + (object)x.Id)];
-    private static LambdaExpression[] OfAny<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + (x.Parent ?? x.Id)), Of<T>(x => x.Code + Marked.Raw<TKey>("{Id}")), Of<T>(x => x.Code + Marked.Unchecked(x.Id))];
+    private static LambdaExpression[] OfAny<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + (x.Parent ?? x.Id)), Of<T>(x => x.Code + Marked.Raw<TKey>("{Id}")), Of<T>(x => x.Code + Marked.Unchecked(x.Id)), .. ToItself<T, TKey>()];
+    private static LambdaExpression[] ToItself<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + (TKey)x.Parent!), Of<T>(x => (TKey?)x.Id + x.Code), Of<T>(x => x.Code + (x.Parent ?? (TKey)x.Id)), Of<T>(x => x.Code + (TKey)(x.Parent ?? x.Id)!)];
+    private static LambdaExpression WithAFallback<T, TKey>(TKey fallback) where T : Entity<TKey> => Of<T>(x => x.Code + (x.Id ?? fallback));
+    private static LambdaExpression OfAnElement<T, TKey>() where T : Entity<TKey> => Of<T>(x => x.Code + x.Many[0]);
     private static LambdaExpression[] Plain<T, TKey>() where T : Entity<TKey> => [Of<T>(x => x.Code + x.Id), Of<T>(x => x.Id + "-" + x.Code), Of<T>(x => x.Code + x.Field)];
     private static LambdaExpression Of<T>(Expression<Func<T, string>> key) => key;
 
@@ -165,20 +169,29 @@ public sealed class CastTests
         LambdaExpression[] byHand = [Of<Keyed<string>>(x => x.Code + (object)x.Id), Of<Keyed<string>>(x => x.Code + (object)Marked.Raw<string>("{Id}"))];
         LambdaExpression[] taken =
         [
-            .. joined, .. Joined<Keyed<byte[]>, byte[]>(), .. Joined<Keyed<Uri>, Uri>(), .. Plain<Keyed<int>, int>(), .. Constrained<Keyed<string>, string>(), .. OfAClass<Keyed<string>, string>(), .. byHand,
+            .. joined, .. Joined<Keyed<byte[]>, byte[]>(), .. Joined<Keyed<Uri>, Uri>(), .. Plain<Keyed<int>, int>(), .. Constrained<Keyed<string>, string>(), .. OfAClass<Keyed<string>, string>(), .. byHand, WithAFallback<Keyed<string>, string>("a"),
         ];
         foreach (var spelling in Spellings)
         foreach (var lambda in taken)
             Assert.IsNotNull(KeyTarget.Of(lambda, spelling).ToString(), lambda.ToString());
 
         Assert.AreEqual("({Code} || coalesce({Id}, ''))", LambdaTranslator.Expression(Plain<Keyed<string>, string>()[0], PgSchema.Spelling));
+        // A cast to the type parameter itself does nothing, and nobody cast to object there.
+        CollectionAssert.AreEqual(
+            new[] { "({Code} || coalesce({Parent}, ''))", "(coalesce({Id}, '') || {Code})", "({Code} || coalesce(coalesce({Parent}, {Id}), ''))", "({Code} || coalesce(coalesce({Parent}, {Id}), ''))" },
+            ToItself<Keyed<string>, string>().Select(one => LambdaTranslator.Expression(one, PgSchema.Spelling)).ToArray());
+        Assert.AreEqual("({Code} || coalesce({Parent}, '')) = 'a1'", LambdaTranslator.Predicate(JoinsItself<Keyed<string>, string>(), PgSchema.Spelling));
         Assert.AreEqual("({Code} || coalesce({Id}, '')) = 'a1'", LambdaTranslator.Predicate(Joins<Keyed<string>, string>(), PgSchema.Spelling));
 
         // What is a class beside one, and a member of such an entity that is none, is as anywhere else.
-        foreach (var lambda in new[] { Of<Keyed<string>>(x => x.Code + (object)(x.Parent ?? x.Code)), Of<Keyed<string>>(x => x.Id + (object)x.Code), Of<Keyed<string>>(x => (object)(x.Code + x.Id) + "a") })
+        foreach (var lambda in new[] { Of<Keyed<string>>(x => x.Code + (object)(x.Parent ?? x.Code)), Of<Keyed<string>>(x => x.Id + (object)x.Code), Of<Keyed<string>>(x => (object)(x.Code + x.Id) + "a"), Of<Keyed<string>>(x => x.Code + (object)x.Code.ToLower()) })
             StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of(lambda, PgSchema.Spelling), lambda.ToString()).Message, "converts what a + joins to object. ");
 
+        // An element has no translation, and no cast to take off.
+        StringAssert.DoesNotMatch(Assert.ThrowsExactly<NotSupportedException>(() => KeyTarget.Of(OfAnElement<Keyed<string>, string>(), PgSchema.Spelling)).Message, new("Take the cast off"));
+
         static Expression<Func<T, bool>> Joins<T, TKey>() where T : Entity<TKey> => x => x.Code + x.Id == "a1";
+        static Expression<Func<T, bool>> JoinsItself<T, TKey>() where T : Entity<TKey> => x => x.Code + (TKey)x.Parent! == "a1";
     }
 
     /// <summary>Both checks refuse these, and the one that knows the conversion says it.</summary>

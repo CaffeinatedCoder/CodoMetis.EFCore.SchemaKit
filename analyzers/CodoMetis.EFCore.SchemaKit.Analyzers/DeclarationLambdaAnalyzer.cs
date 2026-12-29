@@ -505,6 +505,7 @@ public sealed class DeclarationLambdaAnalyzer : DiagnosticAnalyzer
             IPropertyReferenceOperation property => TypeRules.IsTypeParameter(property.Property.OriginalDefinition.Type),
             IFieldReferenceOperation field       => TypeRules.IsTypeParameter(field.Field.OriginalDefinition.Type),
             IInvocationOperation call            => TypeRules.IsTypeParameter(call.TargetMethod.OriginalDefinition.ReturnType),
+            IConversionOperation { Conversion.IsIdentity: true } same => IsOfATypeParameter(same.Operand),
             ICoalesceOperation coalesce          => new[] { coalesce.Value, coalesce.WhenNull }.Where(Reads).All(IsOfATypeParameter),
             _                                    => false,
         };

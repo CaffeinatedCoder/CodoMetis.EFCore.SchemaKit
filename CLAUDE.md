@@ -2226,8 +2226,9 @@ what is still missing: `[SchemaFunction]`).
   asks for a store type looked through it, so a `double` in a `numeric` passed #697 under one. EF Core has a query for five collection interfaces and for `Enum`, and they are
   refused with the rest. And one to `object` by hand of an operand of a `+`, or of two joined as one: of a class. The compiler itself converts
   a value there, and what is declared as a type parameter, whatever class that is: `x.Code + x.Id` over an `Entity<TKey>`. The tree does not say who wrote it, so both are taken, by hand
-  too (`A_cast_to_object_by_hand_is_refused_in_a_concatenation_alone`, `What_is_declared_as_a_type_parameter_is_joined_without_a_cast_by_hand`; `IsOfATypeParameter` asks the open type, and the
-  analyzer asks the same). Inside the marker neither promises EF Core's text (#781, #804), and a comparison under `Enum` stays `ConversionCheck`'s to refuse. `(object)` anywhere else is judged by #623, #625 and #643
+  too (`A_cast_to_object_by_hand_is_refused_in_a_concatenation_alone`, `What_is_declared_as_a_type_parameter_is_joined_without_a_cast_by_hand`; `IsOfATypeParameter` asks the open type,
+  and looks through a cast to the type parameter itself, `x.Code + (TKey)x.Id`, which does nothing. The analyzer asks the same, but of a cast by hand over a member that overrides one declared as
+  a type parameter, or over one of a named tuple, it says `SK2001` where the factory takes it). Inside the marker neither promises EF Core's text (#781, #804), and a comparison under `Enum` stays `ConversionCheck`'s to refuse. `(object)` anywhere else is judged by #623, #625 and #643
   as before. Asked at the call, of the tree alone, behind `ConversionCheck`, so an enum's own refusals keep their words (`A_conversion_refused_for_itself_keeps_its_words`), and a snapshot is never asked. No
   cast, and taken: a lambda over an interface (#316), a step to a derived class (#85), a value C# has cast, and `x.Code == comparable`, which has no conversion in its tree
   (`What_is_no_cast_of_the_entity_is_taken`). A member of the interface itself keeps its refusal, which the marker does not lift.
