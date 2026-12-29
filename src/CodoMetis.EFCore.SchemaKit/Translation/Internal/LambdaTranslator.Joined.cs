@@ -40,13 +40,14 @@ internal static partial class LambdaTranslator
                    ? ColumnsOf(node).Select(column => operand with { StoreType = StoreType(column, root) }).Where(told => told.StoreType is not null && root.Spelling.WhyNotJoined([told]) is not null).Append(operand).First()
                    : operand;
 
-        // What the operand is under its conversions, and of a ?? each of its own.
+        // What the operand is under its conversions, and of a ?? each of its own. In the marker a cast to an interface stays: EF Core has a query for one
+        // to IEnumerable<string>, which casts the array to a text, so what is joined there is not the array.
         IEnumerable<System.Linq.Expressions.Expression> ColumnsOf(System.Linq.Expressions.Expression node)
-            => Conversions.Peel(node).Core is var core && core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+            => Conversions.Peel(node) is var (core, conversions) && core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
                    ? Alternatives(coalesce, root).SelectMany(part => ColumnsOf(part.Node))
-                   : [core];
+                   : conversions.Any(conversion => conversion.Type.IsInterface) && IsInTheMarker(node) ? [node] : [core];
 
-        // Whether the lambda casts it to a class other than object, or to an interface. EF Core has no query for most of these, and the marker writes nothing for the cast.
+        // Whether the lambda casts it to a class other than object, or to an interface. EF Core has no query for most of these, and none for one to Array.
         bool IsUnderACast(System.Linq.Expressions.Expression node)
             => Conversions.Peel(node) is var (core, conversions)
                && (conversions.Any(conversion => !conversion.Type.IsValueType && conversion.Type != typeof(object))

@@ -178,12 +178,25 @@ public sealed class ArrayKeyTests
         StringAssert.Contains(Refused(pg => pg.Exclusion(pg.WithUncheckedOperator(x => x.Title + (Array)x.Tags, "&&"), name: "ex"), "the element"), "{Tags} is an array");
     }
 
+    /// <summary>Nor is a cast to an interface.</summary>
+    [TestMethod]
+    public void A_cast_to_an_interface_takes_no_array_past_the_refusal()
+    {
+        foreach (var key in new Expression<Func<Shelf, string>>[]
+                 {
+                     x => x.Title + (System.Collections.IEnumerable)x.Tags, x => x.Title + (IEnumerable<string>)x.Tags, x => (IEnumerable<string>?)x.MaybeTags + x.Title, x => x.Title + (IReadOnlyList<int>)x.Counts,
+                     x => x.Title + ((IEnumerable<string>?)x.MaybeTags ?? Sql.Raw<IEnumerable<string>>("'{}'::text[]")),
+                 })
+            Refused(key);
+    }
+
     /// <summary>EF Core has no query for the lambda with the cast, which the message says to leave out. Without one the message is the one it was.</summary>
     [TestMethod]
     public void The_message_says_to_leave_the_cast_out()
     {
         using var context = Leaving.Context(Wired, Declared(pg => pg.BTree(x => x.Id, name: "ix")));
-        foreach (var key in new Expression<Func<Shelf, string>>[] { x => x.Title + (Array)x.Tags, x => (Array)x.Tags + x.Nick, x => x.Title + ((Array?)x.MaybeTags ?? x.Tags), x => x.Title + (Array)(x.MaybeTags ?? x.Tags), x => x.Title + (Array)x.Data + x.Tags })
+        foreach (var key in new Expression<Func<Shelf, string>>[] { x => x.Title + (Array)x.Tags, x => (Array)x.Tags + x.Nick, x => x.Title + ((Array?)x.MaybeTags ?? x.Tags), x => x.Title + (Array)(x.MaybeTags ?? x.Tags), x => x.Title + (Array)x.Data + x.Tags,
+                     x => x.Title + (Sql.Raw<Array>("'{}'::text[]") ?? (Array)x.Tags) })
         {
             StringAssert.Contains(Refused(key), "Or leave the cast out and put Sql.Unchecked(…) around the key: it then is what that lambda is in an EF Core query", key.ToString());
             Assert.IsNull(JoinedKeys.InTheQuery(context, key), key.ToString());
@@ -246,6 +259,11 @@ public sealed class ArrayKeyTests
                      (x => x.Title + x.Tags + x.Short, "((\"Title\" || \"Tags\") || \"Short\")", "\"Title\" || \"Tags\" || \"Short\""),
                      (x => x.Tags + (x.Title + x.Short), "((\"Tags\" || \"Title\") || \"Short\")", "\"Tags\" || \"Title\" || \"Short\""),
                      (x => x.Title + (x.MaybeTags ?? x.Tags), "(\"Title\" || coalesce(\"MaybeTags\", \"Tags\"))", "\"Title\" || COALESCE(\"MaybeTags\", \"Tags\")"),
+                     // A cast to an interface is one to a text in the query, and in the key where the column can be null (#805).
+                     (x => (IEnumerable<string>?)x.MaybeTags + x.Title, "(coalesce(\"MaybeTags\"::text, '') || \"Title\")", "COALESCE(\"MaybeTags\"::text, '') || \"Title\""),
+                     (x => (IList<string>?)x.MaybeTags + x.Nick, "(coalesce(\"MaybeTags\"::text, '') || coalesce(\"Nick\", ''))", "COALESCE(\"MaybeTags\"::text, '') || COALESCE(\"Nick\", '')"),
+                     (x => x.Title + (IEnumerable<string>?)x.MaybeTags, "(\"Title\" || coalesce(\"MaybeTags\"::text, ''))", "\"Title\" || COALESCE(\"MaybeTags\"::text, '')"),
+                     (x => "a" + (IEnumerable<string>?)x.MaybeTags, "('a' || coalesce(\"MaybeTags\"::text, ''))", "'a' || COALESCE(\"MaybeTags\"::text, '')"),
                  })
         {
             StringAssert.Contains(Create(pg => pg.BTree(key.InMarker(), name: "ix")), $"({written}));", key.ToString());
