@@ -774,7 +774,12 @@ A spelling can say which columns it knows. Override `IsMeasured`, and return `fa
 store type and a C# type you have not checked on your database. Your user's model then fails to build when
 a value stands beside such a column, and the message names `Sql.Unchecked(…)` as the way to take it. If you
 do not override it, every column is taken (`A_spelling_that_says_nothing_takes_every_column`). Override
-`WhyNotOrdered` as well if your database has enum types with an order of their own.
+`WhyNotOrdered` as well if your database has enum types with an order of their own, and `WhyNotJoined` if a `+` beside one
+of its column types makes something else than a text, as an array does on PostgreSQL. Your user's key then
+fails to build with the reason you return (`A_key_is_refused_for_what_its_spelling_does_not_join`). If you do
+not override it, every key is joined (`A_spelling_that_does_not_say_what_it_joins_joins_every_key`). Inside `Sql.Unchecked(…)` it is taken where
+EF Core has a query for it, and `IsCastInTheQuery` and `IsCoalescedInTheQuery` of each operand tell you what
+that query does with it.
 
 If you take lambdas with PostgreSQL's or SQL Server's own spelling, `PgSchema.Spelling` or
 `SqlServerSchema.Spelling`, that package's list holds for your lambdas too. It has none of an extension's

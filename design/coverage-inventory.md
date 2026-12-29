@@ -394,14 +394,14 @@ The translator says that no converter is handed a null, which is so unless the c
 Every pair of the three is measured, and the three together were not: PostgreSQL joins from the left, so the type of the first two decides what the third is
 joined by. The cast that makes a text of a `byte[]` beside a `jsonb` makes one element more of an array behind them. A guard for the group varies the type of
 each of three operands on its own, and of the fourth where C# needs a string there to join the first two, and asks EF Core's query what the chain is.
-`ArrayKeyGridLiveTests` does so for every chain of two and three operands with an array in it, and for those of four that have a `string` or a `jsonb` in third place and
-the array in fourth. The chain is not closed by it: some 270 others of four are still an array no query has (the review of #751), and
-[#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756) refuses a key that joins an array by default. For one without an array `ConcatenationGridLiveTests` and `OwnOperatorKeyGridLiveTests`
+**For an array the chain is closed by default since [#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756):** a key in which `+` joins one is refused when the model is built, whatever stands beside it, and
+inside `Sql.Unchecked` it is EF Core's own text or refused. `ArrayKeyGridLiveTests` asks the query for every group C# has of two and three operands of every kind, and of four of
+eleven kinds, 39,040 chains, and `ArrayKeyTextTests` compares the texts without a server. For one without an array `ConcatenationGridLiveTests` and `OwnOperatorKeyGridLiveTests`
 have three operands and C#'s text as the oracle. The query is asked of the chains that hold a column the lambda casts to `object` or a `string` member read as JSON
 ([#757](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/757), [#747](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/747)), and of a character or a second operand beside a `jsonb` ([#768](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/768)), by `CastInTheQueryKeyGridLiveTests`, two and three in a row, and of no other. Its two converted as one are a single pair,
 `(object)(x.Doc + x.Doc)`, whose keys are left as they were ([#781](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/781)). A property converted to `object` by hand is a key inside `Sql.Unchecked` alone ([#763](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/763)).
-- Cell: `pg.BTree(x => x.Data + x.Doc + x.Tags)`, a `byte[]`, a `string` in `jsonb` and a `string[]`
-- Row: `pg_typeof` of the key is `text[]`, and EF Core's query is rejected (42883).
+- Cell: `pg.BTree(x => x.Data + x.Doc + x.Tags)`, a `byte[]`, a `string` in `jsonb` and a `string[]`, closed: refused
+- Row: `pg_typeof` of the key was `text[]`, and EF Core's query is rejected (42883).
 
 #### Loud
 
@@ -485,7 +485,7 @@ the same construct, #519; two changes in one migration, #552 and #533), and whos
 | [#712](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/712) open | A NodaTime value finer than a microsecond is compared as the microsecond beside it | 10×29: Value × Plugins and provider options (group 8) | None |
 | [#711](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/711) open | A TimeSpan below zero or of a day and more in the filter of a time column is compared as another time of day on SQL Server | 10×16: Value × Store type | `ValueGrid` of SQL Server, told on #696's entry |
 | [#708](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/708) open | < and > over a Guid follow SQL Server's order of a uniqueidentifier and not C#'s | 7×16: Construct in the lambda × Store type (group 6) | `ValueGrid` of SQL Server, an entry |
-| [#705](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/705) open | A key that joins a byte[], a JsonElement or an array to a literal holds that type and no text | 7×16: Construct in the lambda × Store type (group 6) | `ValueGrid` of PostgreSQL, an entry |
+| [#705](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/705) closed | A key that joins a byte[], a JsonElement or an array to a literal holds that type and no text | 7×16: Construct in the lambda × Store type (group 6) | `ValueGrid` of PostgreSQL, an entry |
 | [#704](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/704) open | A double below the least normal one is zero in a filter on SQL Server | 10×16: Value × Store type | `ValueGrid` of SQL Server, an entry |
 | [#700](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/700) open | == over a path, a circle or a box is true of every shape of the same size | 7×16: Construct in the lambda × Store type (group 6) | `ValueGrid` of PostgreSQL, an entry |
 | [#697](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/697) open | A double or a float in a numeric column is compared with another number, and NaN as the name of a column | 10×16: Value × Store type | `ValueGrid` of PostgreSQL, two entries |

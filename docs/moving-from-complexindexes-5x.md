@@ -984,6 +984,12 @@ what only shows when the code runs, such as a variable that holds null:
   `==`, or put the comparison into `Sql.Unchecked(…)` to keep PostgreSQL's order
   (`An_order_over_an_enum_type_is_refused_whatever_order_the_model_has_the_labels_in`,
   [#720](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/720)).
+- **A key that joins an array,** `x.Title + x.Tags` with a `string[]`. PostgreSQL puts the title into the array, and
+  C# has `System.String[]` there. Give each property a key of its own, or put the key into `Sql.Unchecked(…)`. For
+  `x.Title + x.Tags` that keeps the index you have. With a number in the key, or for `x.Tags + x.Nick` where
+  `Nick` can be null, the next migration drops the index and creates it once
+  (`The_key_preview_7_stored_is_kept_in_the_marker_where_the_query_has_its_text`,
+  [#756](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/756)).
 - **A `circle`, a `box` or a `path` compared with a value.** PostgreSQL's `=` compares their size. Write
   `Sql.Raw<bool>("{Zone} ~= CIRCLE '<(0,0),1>'")`, or for a path what you need to know about it
   (`A_shape_is_refused_with_the_operator_that_compares_it_where_there_is_one`,

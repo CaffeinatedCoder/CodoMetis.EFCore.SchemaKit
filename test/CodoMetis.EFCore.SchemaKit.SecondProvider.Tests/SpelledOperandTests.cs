@@ -121,6 +121,8 @@ public sealed class SpelledOperandTests
         public int Total { get; set; }
         public int? Count { get; set; }
         public char Letter { get; set; }
+        public string? Maybe { get; set; }
+        public byte[]? NoBlob { get; set; }
     }
 
     /// <summary>
@@ -201,6 +203,104 @@ public sealed class SpelledOperandTests
         Assert.IsFalse(inACondition.Told.Any(operand => operand.IsCastInTheQuery));
     }
 
+    /// <summary>
+    /// Of a key, which operands that can be null EF Core's query puts the empty text for (issue 756): those the lambda joins to a text, and none it joins to a
+    /// class. A condition is told of none.
+    /// </summary>
+    [TestMethod]
+    public void An_operand_of_a_key_says_whether_the_query_has_the_empty_text_for_its_null()
+    {
+        static string Coalesced(Expression<Func<Note, string>> key)
+        {
+            var spelling = new Listening();
+            _ = Bound.KeyOn<Note, Note, string>(key, spelling);
+            return string.Join(" ", spelling.Told.Select(operand => operand.IsCoalescedInTheQuery ? "empty" : "-"));
+        }
+
+        (Expression<Func<Note, string>> Key, string Told)[] rows =
+        [
+            (x => x.Code + x.Maybe, "- empty"),
+            (x => x.Count + x.Code, "empty -"),
+            (x => x.Code + x.NoBlob, "- empty"),
+            // One that cannot be null has none.
+            (x => x.Code + x.Total + x.Blob, "- - -"),
+            // Behind a class, and in the group of a string.
+            (x => x.Blob + x.Maybe, "- -"),
+            (x => x.Blob + x.Code + x.Maybe, "- - -"),
+            (x => x.Blob + (x.Code + x.Maybe), "- - empty"),
+            (x => x.Code + x.Blob + x.Maybe, "- - empty"),
+            (x => x.Code + (x.Blob + x.Maybe), "- - -"),
+        ];
+
+        foreach (var (key, told) in rows)
+            Assert.AreEqual(told, Coalesced(key), key.ToString());
+
+        var inACondition = new Listening();
+        _ = Bound.Where<Paper>(x => x.Code + x.Short == "a", Configure, inACondition);
+        Assert.IsFalse(inACondition.Told.Any(operand => operand.IsCoalescedInTheQuery));
+    }
+
+    /// <summary>
+    /// A spelling says why a key does not join a column (issue 756), and the kernel refuses the key outside <c>Sql.Unchecked</c>, with the lambda and the
+    /// reason named, and in it where EF Core has no query it knows of. Of a condition it is not asked.
+    /// </summary>
+    [TestMethod]
+    public void A_key_is_refused_for_what_its_spelling_does_not_join()
+    {
+        static string? Refused(Expression<Func<Note, string>> key, Listening? spelling = null)
+        {
+            try { _ = Bound.KeyOn<Note, Note, string>(key, spelling ?? new Listening { DoesNotJoin = "varbinary(4)" }); return null; }
+            catch (NotSupportedException refused) { return refused.Message; }
+        }
+
+        var message = Refused(x => x.Code + x.Four);
+        StringAssert.StartsWith(message, "A key over Note reads '(x.Code + x.Four)'. {Four} is not joined.");
+        StringAssert.Contains(message, "put Sql.Unchecked(…) around the key");
+
+        // The column in the marker is not handed over at first, and another beside it is.
+        var asked = new Listening { DoesNotJoin = "varbinary(4)" };
+        Assert.IsNull(Refused(x => x.Code + Sql.Unchecked(x.Four), asked));
+        Assert.AreEqual("1, 2", string.Join(", ", asked.AskedOf.Take(2)));
+        Assert.IsNotNull(Refused(x => Sql.Unchecked(x.Code) + x.Four));
+        Assert.IsNull(Refused(x => x.Code + x.Blob));
+
+        // No query of EF Core's: a literal beside a class, and two classes.
+        foreach (var key in new Expression<Func<Note, string>>[] { x => Sql.Unchecked(x.Four + "a"), x => Sql.Unchecked(x.Blob + x.Code + x.Four), x => Sql.Unchecked(x.Total + (x.Four + x.Short)) })
+            StringAssert.Contains(Refused(key), "SchemaKit knows of no such query", key.ToString());
+
+        Assert.IsNull(Refused(x => x.Code + x.Four, new Listening()));
+
+        var inACondition = new Listening { DoesNotJoin = "xml" };
+        _ = Bound.Where<Paper>(x => x.Code + x.Doc == "a", Configure, inACondition);
+        Assert.IsEmpty(inACondition.AskedOf);
+    }
+
+    /// <summary>
+    /// A spelling that never heard of <c>WhyNotJoined</c> (issue 756) joins every key it joined: null is the answer it inherits, for each store type of the
+    /// model and a member of a document, and the key is the text it was, in the marker and without it.
+    /// </summary>
+    [TestMethod]
+    public void A_spelling_that_does_not_say_what_it_joins_joins_every_key()
+    {
+        var silent = ProbeSqlServerSpelling.Instance;
+        Assert.AreEqual(typeof(SqlSpelling), silent.GetType().GetMethod(nameof(SqlSpelling.WhyNotJoined))!.DeclaringType);
+        foreach (var operand in new SpelledOperand[] { new("{Four}", typeof(byte[]), true, false, StoreType: "varbinary(4)"), new("{Doc}", typeof(string), false, false, StoreType: "xml"), new("{Extra.Stated}", typeof(string), false, false, MemberStoreType: "json") })
+            Assert.IsNull(silent.WhyNotJoined([operand]));
+
+        (Expression<Func<Note, string>> Key, Expression<Func<Note, string>> Marked, string Text)[] rows =
+        [
+            (x => x.Code + x.Four, x => Sql.Unchecked(x.Code + x.Four), "Template { Sql = {Code} + {Four} }"),
+            (x => x.Blob + x.Code, x => Sql.Unchecked(x.Blob + x.Code), "Template { Sql = {Blob} + {Code} }"),
+            (x => x.Total + x.Code + x.Blob, x => Sql.Unchecked(x.Total + x.Code + x.Blob), "Template { Sql = {Total} + {Code} + {Blob} }"),
+        ];
+
+        foreach (var (key, marked, text) in rows)
+        {
+            Assert.AreEqual(text, Bound.KeyOn<Note, Note, string>(key, silent).ToString(), key.ToString());
+            Assert.AreEqual(text, Bound.KeyOn<Note, Note, string>(marked, silent).ToString(), marked.ToString());
+        }
+    }
+
     /// <summary>A spelling that says nothing of a member refuses none in a condition, whatever type it states: both of these write what they wrote (#693).</summary>
     [TestMethod]
     public void A_spelling_that_says_nothing_of_a_member_refuses_none()
@@ -232,7 +332,7 @@ public sealed class SpelledOperandTests
     /// <summary>A spelling that was written before the operand said either makes its operands as it did.</summary>
     [TestMethod]
     public void An_operand_made_without_a_store_type_says_none()
-        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null, IsCastInTheQuery: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
+        => Assert.AreEqual(new SpelledOperand("N''", typeof(string), false, true, StoreType: null, IsValue: false, MemberStoreType: null, IsCastInTheQuery: false, IsCoalescedInTheQuery: false), new SpelledOperand("N''", typeof(string), CanBeNull: false, HasDefaultStoreType: true));
 
     /// <summary>The probe's own spelling, which remembers what it was handed last: the model is bound after the lambda was checked.</summary>
     private sealed class Listening() : SqlSpelling("SQL Server")
@@ -252,6 +352,18 @@ public sealed class SpelledOperandTests
         {
             Told = operands;
             return base.Concatenation(operands);
+        }
+
+        /// <summary>The store type of a column this one does not join in a key.</summary>
+        public string? DoesNotJoin { get; init; }
+
+        /// <summary>How many operands it was asked about, each time.</summary>
+        public List<int> AskedOf { get; } = [];
+
+        public override string? WhyNotJoined(IReadOnlyList<SpelledOperand> operands)
+        {
+            AskedOf.Add(operands.Count);
+            return DoesNotJoin is not null && operands.FirstOrDefault(operand => operand.StoreType == DoesNotJoin) is { Sql: { } column } ? $"{column} is not joined." : null;
         }
 
         public IReadOnlyList<SpelledOperand> ToldOfACoalesce { get; private set; } = [];

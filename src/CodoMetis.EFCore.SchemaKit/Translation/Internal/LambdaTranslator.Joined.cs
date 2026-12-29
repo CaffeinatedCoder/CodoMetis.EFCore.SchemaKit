@@ -1,0 +1,83 @@
+using System.Linq.Expressions;
+using CodoMetis.EFCore.SchemaKit.Infrastructure.Internal;
+
+namespace CodoMetis.EFCore.SchemaKit.Translation.Internal;
+
+// A key that joins what its database does not join to a text. No rule about what stands where in the chain made a text of it (#705, #727,
+// #746): the provider's spelling says which operand that is, and the key is refused when the model is finalized unless the operand
+// stands in Sql.Unchecked (#756, decided by the maintainer on 2026-12-27).
+internal static partial class LambdaTranslator
+{
+    /// <summary>Refuses a concatenation in a key over a column the provider's spelling does not join, outside the marker.</summary>
+    /// <param name="concat">The concatenation.</param>
+    /// <param name="nodes">Its operands, from left to right.</param>
+    /// <param name="operands">The same as the spelling is handed them.</param>
+    /// <param name="root">The scope.</param>
+    /// <returns>The operands to hand the spelling, a <c>??</c> with the store type it was told by where it is joined to nothing.</returns>
+    private static List<SpelledOperand> RequireJoinable(BinaryExpression concat, IReadOnlyList<System.Linq.Expressions.Expression> nodes, List<SpelledOperand> operands, Scope root)
+    {
+        // Only the model knows a store type, and a condition has rules of its own.
+        if (root.OfACondition || !root.Facts.OfTheModel) return operands;
+
+        operands = [.. operands.Zip(nodes, ToldByAColumn)];
+        List<SpelledOperand> outside = [.. operands.Where((_, at) => !IsInTheMarker(nodes[at]))];
+        var refused = outside.Count > 0 ? root.Spelling.WhyNotJoined(outside) : null;
+        if ((refused ?? root.Spelling.WhyNotJoined(operands)) is not { } reason) return operands;
+
+        var hasAQuery = HasAQuery(concat, root);
+        if (refused is null && hasAQuery) return operands;
+
+        reason = RawSql.Unmarked(reason);
+        throw new NotSupportedException(hasAQuery ? SchemaKitStrings.NotJoined(concat, root.Facts.EntityType, reason) : SchemaKitStrings.NotJoinedInAQuery(concat, root.Facts.EntityType, reason));
+
+        // A ?? whose columns have several store types, or beside SQL written by hand, has none, and its C# type says nothing: a list is in a
+        // jsonb as well. So it is asked about by each of its columns. Any other operand, and one that is joined, stays as it is.
+        SpelledOperand ToldByAColumn(SpelledOperand operand, System.Linq.Expressions.Expression node)
+            => operand is { StoreType: null, IsValue: false } && Conversions.Peel(node).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                   ? Alternatives(coalesce, root).Select(part => operand with { StoreType = StoreType(part.Node, root) }).Where(told => told.StoreType is not null && root.Spelling.WhyNotJoined([told]) is not null).Append(operand).First()
+                   : operand;
+
+        // A ?? is inside where each of its columns is. SQL written by hand is the consumer's own word for what it is.
+        bool IsInTheMarker(System.Linq.Expressions.Expression operand)
+            => Conversions.Peel(operand).Core switch
+            {
+                BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                    => Alternatives(coalesce, root).Where(part => DependsOnParameter(part.Node, root)).All(part => IsInTheMarker(part.Node)),
+                var core => root.Unchecked.Contains(core) || RawSql.Is(core),
+            };
+    }
+
+    // Of each operand, in the order of Concatenated, whether EF Core's query has the empty text for its null. It has one in each join it
+    // takes for a text, and none in one that has the type of a class: SqlNullabilityProcessor asks the type of the join.
+    private static IEnumerable<bool> AreCoalescedInTheQuery(BinaryExpression concat, Scope root)
+    {
+        var isAText = As(concat, root) is not JoinedAs.AClass;
+        return Operands(concat.Left).Concat(Operands(concat.Right));
+
+        IEnumerable<bool> Operands(System.Linq.Expressions.Expression operand)
+            => IsJoined(operand, root) is { } inner ? AreCoalescedInTheQuery(inner, root) : [isAText];
+    }
+
+    // Whether EF Core has a query for a concatenation, and the one the two flags of an operand say. In a join that has the type of a class
+    // one side has to be a string: a value takes the type of the class, as which a literal throws and a number is a cast no server has; and
+    // two classes are joined by an operator only their provider knows, + for most. And a part that is null where an operand of it is,
+    // joined to a text, is coalesced as a whole, which no operand says. Nor does one say that a group the lambda converts to object itself is cast
+    // as a whole: the compiler writes no conversion around a group unasked. And a value that is null is the empty text here, and beside
+    // some operands a NULL in the query: no key needs one, so none is taken.
+    private static bool HasAQuery(BinaryExpression concat, Scope root)
+    {
+        var isAText = As(concat, root) is not JoinedAs.AClass;
+        return (isAText || IsAString(concat.Left) || IsAString(concat.Right)) && Has(concat.Left) && Has(concat.Right);
+
+        bool Has(System.Linq.Expressions.Expression operand)
+            => IsJoined(operand, root) is { } inner
+                   ? ReferenceEquals(operand, inner) && HasAQuery(inner, root) && !(isAText && IsNullForANull(inner))
+                   : DependsOnParameter(operand, root) || Evaluate(operand) is not null;
+
+        // Whether one of its operands can be null that the query has no empty text for.
+        bool IsNullForANull(BinaryExpression inner)
+            => Concatenated(inner, root).Zip(AreCoalescedInTheQuery(inner, root)).Any(part => !part.Second && CanBeNull(part.First, root));
+
+        bool IsAString(System.Linq.Expressions.Expression side) => As(side, root) is JoinedAs.AString or JoinedAs.AStringOfAType or JoinedAs.AText;
+    }
+}

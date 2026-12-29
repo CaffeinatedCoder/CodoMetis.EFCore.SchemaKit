@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Linq.Expressions;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Internal;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Harness;
 using CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.Legacy;
@@ -135,6 +136,15 @@ public sealed class RefusalTableTests
             Snapshot = () => Leaving.Written(Npgsql, Beside(was)), Refused = Beside(was), Corrected = now,
         };
 
+    private static Refusal ArrayKey(string shape, string stored, Expression<Func<Satchel, string>> refused, Expression<Func<Satchel, string>> corrected) => new("PgStrings.JoinsAnArray", $"{shape}, from preview.7")
+    {
+        Snapshot = () => Leaving.Written(Npgsql, Satchels(m => m.DeclarePostgresUnchecked([On(new BTreeKey(new KeyTarget.Template(SqlTemplate.FromPlaceholders(stored))))]))),
+        Refused = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(refused, name: "ix")])),
+        Without = Satchels(_ => { }),
+        Corrected = Satchels(m => m.DeclarePostgres(pg => [pg.BTree(corrected, name: "ix")])),
+        Drops = ["ix"],
+    };
+
     private static readonly string LongName = new('n', 64);
 
     // The document's enum as one of PostgreSQL's, in the default schema or in one of its own.
@@ -254,6 +264,12 @@ public sealed class RefusalTableTests
             Corrected = Both(Folders, m => m.Entity<Folder>().DeclarePostgres(pg => [pg.BTree(x => x.T ?? "s", name: "ix")])),
             Drops = ["ix"],
         },
+
+        // A key that joins an array (#756), as the published 11.0.0-preview.7 stored it: one it created, one that was silently an array
+        // no query has (#746), and one the server rejected, which a snapshot holds all the same.
+        ArrayKey("a key that joins a text and an array", "({Code} || {Tags})", x => x.Code + x.Tags, x => Sql.Unchecked(x.Code + x.Tags)),
+        ArrayKey("a key that joins an array to a byte[] and a text", "(({Data} || {Code}) || {Tags})", x => x.Data + x.Code + x.Tags, x => Sql.Raw<string>("{Data}::text || {Code} || {Tags}")),
+        ArrayKey("a key that joins an array to a byte[] and a jsonb", "(({Data} || {Doc}) || {Tags})", x => x.Data + x.Doc + x.Tags, x => Sql.Raw<string>("{Data}::text || {Doc}::text || {Tags}")),
 
         // And a member of a document that states json (#693). The template is written by hand as this package had it before the
         // refusal: no published snapshot of the fixtures holds one.
