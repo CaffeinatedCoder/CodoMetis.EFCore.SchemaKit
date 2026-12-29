@@ -15,18 +15,21 @@ the work, and close it from the PR (`Closes #n`).
   `severity/*` on a bug. Add `silent` to a bug where the migration scaffolded and applied cleanly
   and the database differs from the model. Add `breaking` to anything that changes an existing
   answer or signature, and `stacked` to a PR whose base is another open PR
-- **A finding is sorted by EF Core's own query.** Before you file a finding, ask EF Core's own
-  query over the same rows, with the value as a constant and as a variable. It answers as C# does
-  and the object does not: `bug`, and `silent` where the migration applies. It answers as the
-  object does: `documentation`, and a point on the page of differences with its row. EF Core has
-  no query for it: `bug`, and propose a refusal. The server rejects the statement: `bug` without
-  `silent`. CLAUDE.md, "What counts as correct", says what the issue has to hold
-- **A review holds a merge for a regression or a false statement only** (decided 2026-12-28, #631):
-  something `main` does right, or refuses out loud, that the PR makes wrong or silent, or a
-  sentence of the PR that is not true. What `main` already does wrong is filed and sorted, and not
-  fixed in that PR. A second review reads what changed since the first. No new probe or sweep
-  before `rc.1`, which waits for one thing: no known silent bug in a declaration that does not
-  use `Sql.Unchecked(…)`
+- **A finding counts when a project would write the lambda** (decided 2026-12-29, #810). What holds a
+  release is a silent wrong answer in a declaration a model reported, in an everyday one (the pages'
+  samples, the models of the 5.x fixtures, of the published previews and of the consumer smoke tests), or
+  a regression against the last published version in those. A finding from a generated lambda is one
+  line on its family's tracking issue (#808 for a comparison under `object`, #783 otherwise): no `bug`,
+  no `silent`, no milestone, no fix. A finding that counts is sorted by EF Core's own query, as
+  CLAUDE.md, "What counts as correct", says
+- **A fix is the coarsest rule that is right:** refuse the construct or say it on the page of
+  differences. A rule that tells an odd lambda that is right from one that is wrong needs the
+  maintainer's word
+- **A review is one read:** the diff, the repository's own tests and CI. It holds a PR for a red
+  lane, a regression in what holds a release, or a false sentence in the changelog or on a page. No
+  generated lambdas, no second tree, no seeded defects beyond the change's own guard, and no sweep,
+  probe or grid unless the maintainer asks for that one. One round of fixes, then the PR is merged
+  or closed
 - **PRs** carry their issue's labels and milestone, open with `Closes #n`, and describe the
   problem, the change and how it was verified (`.github/PULL_REQUEST_TEMPLATE.md`).
   `pr-hygiene.yml` fails a PR with no type label, a bug with no severity, or no closing reference
