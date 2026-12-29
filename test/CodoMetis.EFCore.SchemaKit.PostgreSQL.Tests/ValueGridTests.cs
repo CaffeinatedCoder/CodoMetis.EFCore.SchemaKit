@@ -145,6 +145,7 @@ public sealed class ValueGridTests
     /// alone, so a pair it maps in a way of its own there is on the list under that name and under no other.
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     public void A_type_under_another_name_is_written_as_under_its_own_or_is_on_no_list()
         => ValueGrid.HoldNames(PgValueGrid.Instance, PgValueGrid.Columns.Value, PgValueGrid.OtherNames,
             (store, clr) => PgSchema.Spelling.IsMeasured(new SpelledOperand("\"C\"", clr, CanBeNull: false, HasDefaultStoreType: false, store)),

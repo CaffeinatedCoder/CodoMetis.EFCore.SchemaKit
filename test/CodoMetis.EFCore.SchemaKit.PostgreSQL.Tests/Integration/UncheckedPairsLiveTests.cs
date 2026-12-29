@@ -83,6 +83,7 @@ public sealed class UncheckedPairsLiveTests
     ];
 
     [TestMethod]
+    [TestCategory("Nightly")]
     public void An_object_over_a_pair_nobody_measured_covers_the_rows_EF_Cores_query_returns()
     {
         ConcurrentQueue<ValueGrid.Column> columns = new(Columns);

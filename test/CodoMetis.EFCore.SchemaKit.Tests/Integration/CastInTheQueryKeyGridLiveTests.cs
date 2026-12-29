@@ -62,6 +62,7 @@ public sealed class CastInTheQueryKeyGridLiveTests
          :                                         null;
 
     [TestMethod]
+    [TestCategory("Nightly")]
     public void A_key_moved_only_where_it_served_no_query_and_is_what_the_query_has()
     {
         using var context = new ArrayKeyGridLiveTests.Crates();

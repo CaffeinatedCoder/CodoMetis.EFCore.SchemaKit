@@ -19,8 +19,12 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Wiring;
 [DoNotParallelize]
 public sealed class WiringGridTests
 {
+    /// <summary>A pull request runs the grid on Npgsql, and the other two are the nightly run's (#814).</summary>
+    private static IEnumerable<TestDataRow<Provider>> Providers =>
+        [new(Provider.Npgsql), new(Provider.SqlServer) { TestCategories = ["Nightly"] }, new(Provider.Sqlite) { TestCategories = ["Nightly"] }];
+
     [TestMethod]
-    [DataRow(Provider.Npgsql), DataRow(Provider.SqlServer), DataRow(Provider.Sqlite)]
+    [DynamicData(nameof(Providers))]
     public void Every_way_of_building_a_context_ends_in_the_object_or_in_a_refusal_that_is_true(Provider provider)
     {
         var cells = WiringGrid.Cells(provider).ToList();

@@ -42,14 +42,17 @@ public sealed class ImpactGridLiveTests
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
-    public void Every_change_alone_and_with_one_that_moves_a_name_leaves_what_a_new_database_has()
-        => Run([.. ImpactGrid.Cells().Where(cell => cell.Everyday)]);
+    public void Every_change_alone_leaves_what_a_new_database_has()
+        => Run([.. ImpactGrid.Cells().Where(cell => cell.Between is null)], atLeast: 100);
 
-    /// <summary>The rest of the grid: two changes in one migration of which neither moves a name.</summary>
+    /// <summary>
+    /// The rest of the grid, the nightly run's (#814). What a pull request has of it is offline:
+    /// <c>ImpactGridTests</c> judges every pair without a server.
+    /// </summary>
     [TestMethod]
     [TestCategory("Nightly")]
-    public void Every_other_pair_of_changes_leaves_what_a_new_database_has()
-        => Run([.. ImpactGrid.Cells().Where(cell => !cell.Everyday)]);
+    public void Every_two_changes_in_one_migration_leave_what_a_new_database_has()
+        => Run([.. ImpactGrid.Cells().Where(cell => cell.Between is not null)], atLeast: 1000);
 
     /// <summary>The control of what a cell compares: on the side the grid starts from, an object that refuses a row does.</summary>
     [TestMethod]
@@ -99,9 +102,9 @@ public sealed class ImpactGridLiveTests
     /// <summary>What a database holds of what is declared, and which rows it refuses.</summary>
     private sealed record State(string Catalog, string Rows);
 
-    private void Run(List<ImpactGrid.Cell> cells)
+    private void Run(List<ImpactGrid.Cell> cells, int atLeast)
     {
-        Assert.IsGreaterThan(500, cells.Count, "The premise: a grid.");
+        Assert.IsGreaterThan(atLeast, cells.Count, "The premise: a grid.");
 
         var clock = Stopwatch.StartNew();
         ConcurrentBag<Result> results = [];
