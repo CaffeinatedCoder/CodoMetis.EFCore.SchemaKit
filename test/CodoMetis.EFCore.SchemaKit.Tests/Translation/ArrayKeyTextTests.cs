@@ -17,6 +17,7 @@ public sealed partial class ArrayKeyTextTests
     private static partial Regex Aside();
 
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false)]
     [DataRow(true)]
     public void A_key_in_the_marker_is_the_text_of_the_query_or_refused(bool ofFour)

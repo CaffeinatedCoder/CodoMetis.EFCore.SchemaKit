@@ -467,6 +467,7 @@ public sealed class AnalyzerGridTests
     /// among them, under every marker (#604).
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "Depth two, without overflow checks")]
     [DataRow(true, DisplayName = "Depth two, with overflow checks")]
     public Task A_construct_in_any_slot_of_a_construct_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
@@ -577,6 +578,7 @@ public sealed class AnalyzerGridTests
     /// no text, in each place one can stand and with each form of a value (#649, #636).
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "Own operators and other types, without overflow checks")]
     [DataRow(true, DisplayName = "Own operators and other types, with overflow checks")]
     public Task An_own_operator_and_a_text_beside_another_type_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)
@@ -618,6 +620,7 @@ public sealed class AnalyzerGridTests
 
     /// <summary>And of a value with it around any part of its form.</summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "Values in the marker, without overflow checks")]
     [DataRow(true, DisplayName = "Values in the marker, with overflow checks")]
     public Task A_value_inside_the_marker_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
@@ -628,6 +631,7 @@ public sealed class AnalyzerGridTests
     /// stands in it: what the constant would be is what the factory reads (#772).
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "Constants in the marker, without overflow checks")]
     [DataRow(true, DisplayName = "Constants in the marker, with overflow checks")]
     public Task A_constant_with_the_marker_in_it_is_reported_exactly_when_the_factory_refuses_it(bool overflowChecks)
@@ -650,6 +654,7 @@ public sealed class AnalyzerGridTests
     /// (#623). <c>KindsTests</c> runs what is taken of it on a database.
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "Kinds, without overflow checks")]
     [DataRow(true, DisplayName = "Kinds, with overflow checks")]
     public Task Two_kinds_beside_each_other_are_reported_exactly_when_the_factory_refuses_them(bool overflowChecks)

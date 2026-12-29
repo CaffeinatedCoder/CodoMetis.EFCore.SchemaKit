@@ -114,6 +114,7 @@ public sealed class JoinedConditionGridLiveTests
     }
 
     [TestMethod]
+    [TestCategory("Nightly")]
     public void A_condition_is_refused_exactly_where_the_server_joins_otherwise_and_the_way_out_is_the_lambda()
     {
         using var server = PostgresServer.Open();

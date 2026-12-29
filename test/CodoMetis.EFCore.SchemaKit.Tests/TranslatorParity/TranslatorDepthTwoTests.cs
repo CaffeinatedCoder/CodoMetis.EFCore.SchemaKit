@@ -18,6 +18,7 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.TranslatorParity;
 public sealed class TranslatorDepthTwoTests
 {
     [TestMethod]
+    [TestCategory("Nightly")]
     public void Every_construct_in_every_slot_of_every_construct_is_written_as_EF_Cores_query_writes_it()
     {
         var results = DepthTwo.Results;
@@ -33,6 +34,7 @@ public sealed class TranslatorDepthTwoTests
     }
 
     [TestMethod]
+    [TestCategory("Nightly")]
     public void Every_rule_and_every_accepted_difference_is_needed()
     {
         var differ = DepthTwo.Results.Where(row => row.Outcome == ParityOutcome.Differ).ToList();

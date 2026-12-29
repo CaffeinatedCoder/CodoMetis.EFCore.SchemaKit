@@ -56,6 +56,15 @@ internal sealed record HostileText(string Name, Func<Written, string> Sql, Func<
     /// <summary>The texts with an odd apostrophe that opens no literal, in a comment or in a name, ahead of a path or of a literal with braces (#547, #558).</summary>
     public bool TurnsAScanRoundThatReadsNoComment { get; init; }
 
+    /// <summary>
+    /// Every text as a row of the grid: a pull request runs the plain ones, a comment, a terminator, a
+    /// name and a line break, and the rest is the nightly run's (#814).
+    /// </summary>
+    public static IEnumerable<TestDataRow<string>> Rows
+        => All.Select(text => new TestDataRow<string>(text.Name) { TestCategories = text.IsPlain ? [] : ["Nightly"] });
+
+    private bool IsPlain => Name is "the control" or "a line comment" or "a terminator" or "a name with an apostrophe" or BreakInALiteral;
+
     public static readonly IReadOnlyList<HostileText> All =
     [
         new("the control", w => w()),

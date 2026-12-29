@@ -388,21 +388,27 @@ public sealed class ConcatenationStoreTypeLiveTests
         => Joined().Where(key => key.ToString() is var text && !text.Contains("Convert(") && !(storeType == "jsonb" && text.Contains("x.Maybe"))
                                  && Refusal(storeType, Expression.Lambda<Func<Paper, bool>>(Expression.Equal(key.Body, Expression.Constant("a")), key.Parameters)) is not null);
 
+    /// <summary>A pull request asks about the two types PostgreSQL itself joins otherwise, and the rest is the nightly run's (#814).</summary>
+    private static IEnumerable<TestDataRow<(string StoreType, string Doc, string Other)>> JoinedOtherwise =>
+    [
+        new(("jsonb", "{\"a\": 1}", "{\"b\": 2}")),
+        new(("json", "{\"a\": 1}", "{\"b\": 2}")) { TestCategories = ["Nightly"] },
+        new(("xml", "<a/>", "<b/>")) { TestCategories = ["Nightly"] },
+        new(("ltree", "a.b", "c")),
+        new(("citext", "A", "b")) { TestCategories = ["Nightly"] },
+        new(("public.ltree", "a.b", "c")) { TestCategories = ["Nightly"] },
+        new(("pg_catalog.jsonb", "{\"a\": 1}", "{\"b\": 2}")) { TestCategories = ["Nightly"] },
+        new(("vector", "[1,2]", "[3]")) { TestCategories = ["Nightly"] },
+        new(("public.halfvec(2)", "[1,2]", "[3,4]")) { TestCategories = ["Nightly"] },
+    ];
+
     /// <summary>
     /// Exactly the operands the server joins otherwise than C#, by the text a condition has for each lambda, which is a key's without the casts
     /// that has for EF Core's query (#757). No condition is
     /// refused whose value is C#'s, and none is taken whose value is another: it is C#'s, or the server rejects it.
     /// </summary>
     [TestMethod]
-    [DataRow("jsonb", "{\"a\": 1}", "{\"b\": 2}")]
-    [DataRow("json", "{\"a\": 1}", "{\"b\": 2}")]
-    [DataRow("xml", "<a/>", "<b/>")]
-    [DataRow("ltree", "a.b", "c")]
-    [DataRow("citext", "A", "b")]
-    [DataRow("public.ltree", "a.b", "c")]
-    [DataRow("pg_catalog.jsonb", "{\"a\": 1}", "{\"b\": 2}")]
-    [DataRow("vector", "[1,2]", "[3]")]
-    [DataRow("public.halfvec(2)", "[1,2]", "[3,4]")]
+    [DynamicData(nameof(JoinedOtherwise))]
     public void A_condition_is_refused_exactly_where_the_server_joins_otherwise(string storeType, string doc, string other)
     {
         using var database = new LiveDatabase();

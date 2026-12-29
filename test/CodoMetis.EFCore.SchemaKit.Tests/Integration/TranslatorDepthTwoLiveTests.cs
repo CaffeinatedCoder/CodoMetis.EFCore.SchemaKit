@@ -30,6 +30,7 @@ public sealed partial class TranslatorDepthTwoLiveTests
     /// database decides. Each of those is a record of <c>LambdaOverARowLiveTests</c>.
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     public void Every_lambda_of_the_sweep_answers_over_a_row_as_its_text_does_on_the_server()
     {
         var rows = Rows();
@@ -150,6 +151,7 @@ public sealed partial class TranslatorDepthTwoLiveTests
     }
 
     [TestMethod]
+    [TestCategory("Nightly")]
     public void The_planner_uses_the_index_on_each_expression_for_the_query_EF_Core_writes()
     {
         // Two rows of each pair of texts, whatever their literals are: the planner is asked about a shape.

@@ -21,6 +21,7 @@ namespace CodoMetis.EFCore.SchemaKit.SqlServer.Tests.Integration;
 public sealed class SqlServerDepthTwoLiveTests
 {
     [TestMethod]
+    [TestCategory("Nightly")]
     public void The_server_takes_each_filter_and_answers_EF_Cores_query_from_it()
     {
         using var database = new LiveDatabase();

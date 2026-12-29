@@ -47,7 +47,7 @@ public sealed class HostileTextTests
 
     [TestMethod]
     [TestCategory("Integration")]
-    [DynamicData(nameof(Texts))]
+    [DynamicData(nameof(HostileText.Rows), typeof(HostileText))]
     public void A_text_leaves_the_same_object_on_every_way_or_is_refused_before_a_migration_exists(string name)
     {
         var text = HostileText.All.Single(text => text.Name == name);
@@ -55,8 +55,6 @@ public sealed class HostileTextTests
 
         Assert.IsEmpty(wrong, $"{wrong.Count} of {HostileSlots.All.Count} slots:\n{string.Join("\n", wrong)}");
     }
-
-    private static IEnumerable<object[]> Texts => HostileText.All.Select(text => new object[] { text.Name });
 
     /// <summary>A parameter that takes a lambda and has no slot is one the grid does not ask about.</summary>
     [TestMethod]

@@ -49,6 +49,7 @@ public sealed class TranslatorParityLiveTests
     /// SQL, which is the point of writing it alike.
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     public void Translated_predicates_and_expressions_answer_on_postgres_as_ef_cores_queries_do()
     {
         var results    = ParitySweep.Run(_connection);

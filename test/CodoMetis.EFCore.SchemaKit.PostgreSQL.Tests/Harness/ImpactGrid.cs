@@ -77,12 +77,6 @@ internal static class ImpactGrid
     /// <param name="From">What the earlier side has to be for the change, made of the one the grid starts from.</param>
     public sealed record Change(string Name, string Touches, Func<Side, Side> To, Func<Side, Side>? From = null)
     {
-        /// <summary>
-        /// Whether it gives a table or a column another name or takes a column away: what makes a
-        /// name stand for one thing in the first operation of a migration and for another in the last.
-        /// </summary>
-        public bool MovesAName => Touches.Split(' ').Any(part => part is "a" || part.EndsWith(".name", StringComparison.Ordinal) || part.EndsWith(".schema", StringComparison.Ordinal));
-
         private IEnumerable<(string What, string Part)> Parts => Touches.Split(' ').Select(part => part.Split('.') is [var what, var of] ? (what, of) : (part, ""));
 
         public bool Fits(Change other) => !Parts.Any(mine => other.Parts.Any(theirs => mine.What == theirs.What && (mine.Part == theirs.Part || mine.Part == "" || theirs.Part == "")));
@@ -199,13 +193,9 @@ internal static class ImpactGrid
     /// <param name="Declared">The object.</param>
     /// <param name="Changes">What the migration changes, one name or two.</param>
     /// <param name="From">The side it comes from.</param>
-    /// <param name="Between">Of two changes, the side with the first of them alone.</param>
+    /// <param name="Between">Of two changes, the side with the first of them alone. Null for a change alone.</param>
     /// <param name="To">The side it leads to.</param>
-    /// <param name="Everyday">
-    /// Whether every pull request runs it on a server: a change alone, and a pair in which one of the two moves
-    /// a name (<see cref="Change.MovesAName" />). The rest is the nightly run's.
-    /// </param>
-    public sealed record Cell(Declared Declared, string Changes, Side From, Side? Between, Side To, bool Everyday)
+    public sealed record Cell(Declared Declared, string Changes, Side From, Side? Between, Side To)
     {
         public override string ToString() => $"{Declared.Name} x {Changes}";
     }
@@ -228,8 +218,7 @@ internal static class ImpactGrid
                 if (declared != Nothing && !(first.Touched(declared) && second?.Touched(declared) is not false)) continue;
 
                 yield return new Cell(
-                    declared, second is null ? first.Name : $"{first.Name} + {second.Name}", from, second is null ? null : one, to,
-                    second is null || first.MovesAName || second.MovesAName);
+                    declared, second is null ? first.Name : $"{first.Name} + {second.Name}", from, second is null ? null : one, to);
             }
         }
     }

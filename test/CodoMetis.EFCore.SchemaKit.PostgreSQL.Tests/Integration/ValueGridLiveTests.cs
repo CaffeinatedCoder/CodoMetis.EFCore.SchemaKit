@@ -34,6 +34,7 @@ public sealed class ValueGridLiveTests
     /// With <c>SCHEMAKIT_WRITE_VALUE_GRID</c> set the file is written.
     /// </summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     public void The_file_has_every_cell_that_is_not_right()
     {
         int major;

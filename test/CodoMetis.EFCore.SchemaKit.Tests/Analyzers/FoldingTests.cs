@@ -103,6 +103,7 @@ public sealed class FoldingTests
 
     /// <summary>And in each other, two and three deep, from a fixed seed: what is said is right, whatever is not said.</summary>
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, DisplayName = "At random, without overflow checks")]
     [DataRow(true, DisplayName = "At random, with overflow checks")]
     public void A_constant_in_another_is_what_CSharp_makes_of_it(bool overflowChecks)

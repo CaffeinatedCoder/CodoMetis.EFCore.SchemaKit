@@ -672,6 +672,7 @@ public sealed class CiInputConventionTests
                 TestLane, "Test", folder,
                 new Dictionary<string, string>(environment)
                 {
+                    ["PROJECTS"] = "CodoMetis.EFCore.SchemaKit.Tests",
                     ["BUILT_EF"] = ef,
                     ["BUILT_SQLSERVER"] = sqlServer,
                     ["BUILT_NPGSQL"] = npgsql,

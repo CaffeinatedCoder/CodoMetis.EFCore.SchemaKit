@@ -7,7 +7,8 @@ namespace CodoMetis.EFCore.SchemaKit.Tests.Conventions;
 /// <summary>
 /// Holds that CI runs every test project of the solution. <c>dotnet.yml</c> names the projects
 /// of each lane, so that a project that ran no test fails its step; the other side of that is a
-/// project nobody added to the list, whose tests pass on a laptop and are run by no lane.
+/// project nobody added to the list, whose tests pass on a laptop and are run by no lane. And it
+/// holds what a pull request leaves out, which is the category <c>Nightly</c> and nothing else.
 /// </summary>
 /// <remarks>
 /// The steps are run, with a command in <c>dotnet</c>'s place that records what it was called
@@ -58,14 +59,49 @@ public sealed class TestLaneConventionTests
         "test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests/CodoMetis.EFCore.SchemaKit.Pgvector.Tests.csproj",
     ];
 
-    private static List<string> Calls(string job, string step, string nightlyTests = "")
+    /// <summary>The lanes that run a project's offline tests, each with a row of its matrix for a project or a few.</summary>
+    private static readonly string[] OfflineLanes = ["test", "test-newest-ef"];
+
+    private static readonly string[] IntegrationLanes = ["integration", "integration-sqlserver"];
+
+    /// <summary>
+    /// What the test step of a lane calls <c>dotnet test</c> with, over every row of the lane's
+    /// matrix where the step takes its projects from there.
+    /// </summary>
+    private static List<string> Calls(string job, string nightlyTests = "")
+    {
+        if (!OfflineLanes.Contains(job)) return Calls(job, "Integration tests", nightlyTests, "");
+
+        StringAssert.Contains(Build.Step(job, "Test"), "PROJECTS: ${{ matrix.projects }}", $"The step of `{job}` does not take its projects from the matrix.");
+        return [.. Build.Matrix(job, "projects").SelectMany(projects => Calls(job, "Test", nightlyTests, projects))];
+    }
+
+    private static List<string> Calls(string job, string step, string nightlyTests, string projects)
     {
         var folder = Directory.CreateTempSubdirectory("schemakit-lanes-").FullName;
 
         try
         {
             var calls = Path.Combine(folder, "calls.log");
-            var result = Build.RunStep(job, step, folder, new Dictionary<string, string> { ["CALLS"] = calls, ["NIGHTLY_TESTS"] = nightlyTests }, Recorder);
+            var newest = job == "test-newest-ef";
+            var result = Build.RunStep(
+                job, step, folder,
+                new Dictionary<string, string>
+                {
+                    ["CALLS"] = calls,
+                    ["TESTED"] = calls,
+                    ["NIGHTLY_TESTS"] = nightlyTests,
+                    ["PROJECTS"] = projects,
+                    ["SCHEMAKIT_TEST_EF_VERSION"] = "11.0.4",
+                    ["SCHEMAKIT_TEST_NPGSQL_EF_VERSION"] = "11.0.3",
+                    ["BUILT_EF"] = "11.0.4",
+                    ["BUILT_SQLSERVER"] = "11.0.4",
+                    ["BUILT_NPGSQL"] = "11.0.3",
+                    ["SAYS"] = "Passed:     1",
+                    ["STATUS"] = "0",
+                    ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
+                },
+                newest ? BuildingDotnet : Recorder);
 
             Assert.AreEqual(0, result.ExitCode, $"The step '{step}' of `{job}` failed with dotnet replaced:\n{result}");
             return [.. File.ReadAllLines(calls)];
@@ -93,7 +129,7 @@ public sealed class TestLaneConventionTests
     [TestMethod(DisplayName = "Every test project of the solution is run by the test lane, without its integration tests")]
     public void Every_test_project_of_the_solution_is_run_by_the_test_lane()
     {
-        var calls = Calls("test", "Test");
+        var calls = Calls("test");
 
         var missing = TestProjects()
             .Where(project => !calls.Any(call => call.StartsWith("test ", StringComparison.Ordinal)
@@ -111,54 +147,26 @@ public sealed class TestLaneConventionTests
     [TestMethod(DisplayName = "Every test project but the satellites is run on the newest upstream releases, without its integration tests")]
     public void Every_test_project_but_the_satellites_is_run_on_the_newest_upstream_releases()
     {
-        var folder = Directory.CreateTempSubdirectory("schemakit-lanes-").FullName;
+        var calls = Calls("test-newest-ef", "true");
+        var projects = TestProjects();
 
-        try
-        {
-            var tested = Path.Combine(folder, "tested.txt");
-            var result = Build.RunStep(
-                "test-newest-ef", "Test", folder,
-                new Dictionary<string, string>
-                {
-                    ["SCHEMAKIT_TEST_EF_VERSION"] = "11.0.4",
-                    ["SCHEMAKIT_TEST_NPGSQL_EF_VERSION"] = "11.0.3",
-                    ["BUILT_EF"] = "11.0.4",
-                    ["BUILT_SQLSERVER"] = "11.0.4",
-                    ["BUILT_NPGSQL"] = "11.0.3",
-                    ["TESTED"] = tested,
-                    ["SAYS"] = "Passed:     1",
-                    ["STATUS"] = "0",
-                    ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md"),
-                },
-                BuildingDotnet);
+        Assert.IsEmpty(OnTheFloorAlone.Except(projects).ToList(), "A project that is left out by name is not in the solution.");
 
-            Assert.AreEqual(0, result.ExitCode, $"The step 'Test' of `test-newest-ef` failed with dotnet replaced:\n{result}");
+        // The filter and nothing beside it: a longer one would leave out offline tests.
+        var missing = projects.Except(OnTheFloorAlone)
+            .Where(project => !calls.Any(call => call.StartsWith($"test {project} ", StringComparison.Ordinal)
+                && call.Contains(" --filter TestCategory!=Integration --", StringComparison.Ordinal)
+                && call.Contains(" --no-build ", StringComparison.Ordinal)))
+            .ToList();
 
-            var calls = File.ReadAllLines(tested);
-            var projects = TestProjects();
-
-            Assert.IsEmpty(OnTheFloorAlone.Except(projects).ToList(), "A project that is left out by name is not in the solution.");
-
-            // The filter and nothing beside it: a longer one would leave out offline tests.
-            var missing = projects.Except(OnTheFloorAlone)
-                .Where(project => !calls.Any(call => call.StartsWith($"test {project} ", StringComparison.Ordinal)
-                    && call.Contains(" --filter TestCategory!=Integration --", StringComparison.Ordinal)
-                    && call.Contains(" --no-build ", StringComparison.Ordinal)))
-                .ToList();
-
-            Assert.IsEmpty(missing, "The `test-newest-ef` job of dotnet.yml does not run every offline test of " + string.Join(", ", missing)
-                + " on the build it checked. It ran:\n" + string.Join("\n", calls));
-        }
-        finally
-        {
-            Directory.Delete(folder, recursive: true);
-        }
+        Assert.IsEmpty(missing, "The `test-newest-ef` job of dotnet.yml does not run every offline test of " + string.Join(", ", missing)
+            + " on the build it checked. It ran:\n" + string.Join("\n", calls));
     }
 
     [TestMethod(DisplayName = "Every test project with integration tests is run by a lane that has a server")]
     public void Every_test_project_with_integration_tests_is_run_by_an_integration_lane()
     {
-        var calls = Calls("integration", "Integration tests").Concat(Calls("integration-sqlserver", "Integration tests")).ToList();
+        var calls = IntegrationLanes.SelectMany(lane => Calls(lane)).ToList();
 
         var withIntegrationTests = TestProjects()
             .Where(project => RepositoryLayout.Files().Any(file =>
@@ -179,43 +187,56 @@ public sealed class TestLaneConventionTests
     }
 
     /// <summary>
-    /// The live tests a pull request leaves out for the time they take (#552) are run every night
-    /// and on the commit a release is made of. The input is a yes or no the caller hands over, and
-    /// a runner hands the step an empty text for one that is not there, which a push and a pull
-    /// request are.
+    /// The tests a pull request leaves out for the time they take (#552, #814) are run by every push
+    /// to <c>main</c>, every night and on the commit a release is made of, by the offline lanes and
+    /// by the integration lanes alike. The input is a yes or no the caller hands over; on an event of
+    /// the workflow's own there is none, and the event says it.
     /// </summary>
-    [TestMethod(DisplayName = "The nightly run and a release run the live tests a pull request leaves out")]
-    public void The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out()
+    [TestMethod(DisplayName = "A push, the nightly run and a release run the tests a pull request leaves out")]
+    public void A_push_the_nightly_run_and_a_release_run_the_tests_a_pull_request_leaves_out()
     {
-        foreach (var lane in new[] { "integration", "integration-sqlserver" })
+        foreach (var lane in OfflineLanes.Concat(IntegrationLanes))
         {
-            foreach (var notAsked in new[] { "", "false" })
-                Assert.IsTrue(
-                    Calls(lane, "Integration tests", notAsked).All(call => call.Contains(" --filter TestCategory=Integration&TestCategory!=Nightly --", StringComparison.Ordinal)),
-                    $"`{lane}` does not leave out the category Nightly, and nothing else, for '{notAsked}'.");
+            var (step, all) = OfflineLanes.Contains(lane) ? ("Test", "TestCategory!=Integration") : ("Integration tests", "TestCategory=Integration");
 
             Assert.IsTrue(
-                Calls(lane, "Integration tests", "true").All(call => call.Contains(" --filter TestCategory=Integration --", StringComparison.Ordinal)),
-                $"`{lane}` leaves live tests out when it is asked for all of them.");
+                Calls(lane, "false").All(call => call.Contains($" --filter {all}&TestCategory!=Nightly --", StringComparison.Ordinal)),
+                $"`{lane}` does not leave out the category Nightly, and nothing else, on a pull request.");
 
-            StringAssert.Contains(Build.Step(lane, "Integration tests"), "NIGHTLY_TESTS: ${{ inputs.nightly-tests }}");
+            Assert.IsTrue(
+                Calls(lane, "true").All(call => call.Contains($" --filter {all} --", StringComparison.Ordinal)),
+                $"`{lane}` leaves tests out when it is asked for all of them.");
+
+            StringAssert.Contains(Build.Step(lane, step), "NIGHTLY_TESTS: ${{ inputs.nightly-tests || github.event_name != 'pull_request' }}\n");
         }
 
         foreach (var (file, job) in new[] { ("nightly.yml", "main"), ("release.yml", "ci") })
-            StringAssert.Matches(WorkflowFile.Load(file).Script(job), new Regex(@"(?m)^\s+with:\n\s+nightly-tests: true$"), $"The job `{job}` of {file} does not ask for every live test.");
+            StringAssert.Matches(WorkflowFile.Load(file).Script(job), new Regex(@"(?m)^\s+with:\n\s+nightly-tests: true$"), $"The job `{job}` of {file} does not ask for every test.");
     }
 
-    /// <summary>A test of the category Nightly without the other one is an offline test to the lanes, and would be run without a server.</summary>
-    [TestMethod(DisplayName = "A nightly test is an integration test")]
-    public void A_nightly_test_is_an_integration_test()
+    /// <summary>
+    /// The lane every pull request has, one of pages alone too, runs what reads the pages and the
+    /// instructions: the convention tests, the documentation tests and the test that reads the
+    /// README beside the SQL Server package's findings. A filter that names no test passes, so each
+    /// is held to a file that has what it names.
+    /// </summary>
+    [TestMethod(DisplayName = "What reads the pages is run by the lane every pull request has")]
+    public void What_reads_the_pages_is_run_by_the_lane_every_pull_request_has()
     {
-        const string nightly = "[TestCategory(\"Nightly\")]";
-        var files = RepositoryLayout.Files()
-            .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) && !file.EndsWith("TestLaneConventionTests.cs", StringComparison.Ordinal) && File.ReadAllText(file).Contains(nightly, StringComparison.Ordinal))
-            .ToList();
+        const string root = "CodoMetis.EFCore.SchemaKit";
+        var calls = Calls("pages", "Test", "", "");
 
-        Assert.IsGreaterThanOrEqualTo(2, files.Count, "The premise: the two packages' grids.");
-        foreach (var file in files)
-            StringAssert.Matches(File.ReadAllText(file), new Regex(@"(?m)^\[TestCategory\(""Integration""\)\]"), $"{RepositoryLayout.Relative(file)}: the class is not of the category Integration.");
+        foreach (var (project, filter, file, named) in new[]
+                 {
+                     ($"{root}.Tests", ".Conventions.", "Conventions/ChangelogConsistencyTests.cs", $"namespace {root}.Tests.Conventions;"),
+                     ($"{root}.PostgreSQL.Tests", ".Documentation.", "Documentation/DocumentationLinkTests.cs", $"namespace {root}.PostgreSQL.Tests.Documentation;"),
+                     ($"{root}.SqlServer.Tests", "The_README_shows_the_details_as_its_sample_prints_them", "FindingWordsTests.cs", "public void The_README_shows_the_details_as_its_sample_prints_them()"),
+                 })
+        {
+            Assert.IsTrue(
+                calls.Any(call => call.StartsWith($"test test/{project}/{project}.csproj ", StringComparison.Ordinal) && call.Contains($" --filter FullyQualifiedName~{filter} --", StringComparison.Ordinal)),
+                $"The `pages` job does not run {filter} of {project}. It ran:\n" + string.Join("\n", calls));
+            StringAssert.Contains(File.ReadAllText(Path.Combine(RepositoryLayout.Root, "test", project, file)), named, "The filter names nothing in this file any more.");
+        }
     }
 }

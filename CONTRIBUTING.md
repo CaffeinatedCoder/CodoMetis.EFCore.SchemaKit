@@ -22,6 +22,18 @@ The tests contact no database but SQLite, unless `SCHEMAKIT_TEST_PG` holds an Np
 string to a PostgreSQL server: then the tests of the category `Integration` run against it, and
 each of the PostgreSQL package's creates and drops a database of its own.
 
+A pull request leaves out the tests of the category `Nightly`, generated families that take
+minutes. A push to `main`, the nightly run and a release run them. If you change the lambda
+translator or the analyzer, run them yourself first, which takes a CI runner about a quarter of an hour:
+
+```bash
+dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory=Nightly&TestCategory!=Integration"
+```
+
+A pull request that changes pages and instructions alone runs what reads them: the documentation
+tests, the convention tests and the API probes. The list of what counts as a page is in the job
+`changes` of `.github/workflows/dotnet.yml`.
+
 ## Issues
 
 Work is tracked as labelled issues. Open the issue before the work.

@@ -219,6 +219,7 @@ public sealed partial class ArrayKeyGridLiveTests
     private static partial Regex Arrays();
 
     [TestMethod]
+    [TestCategory("Nightly")]
     [DataRow(false, 19000, 1000)]
     [DataRow(true, 10000, 3000)]
     public void A_key_over_an_array_serves_the_query_or_is_rejected_as_the_query_is(bool ofFour, int atLeast, int serving) => Hold(ofFour, atLeast, serving);

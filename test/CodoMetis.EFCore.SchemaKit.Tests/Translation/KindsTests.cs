@@ -183,6 +183,7 @@ public sealed partial class KindsTests
     }
 
     [TestMethod]
+    [TestCategory("Nightly")]
     [TestCategory("Integration")]
     public void What_is_taken_of_any_two_kinds_is_true_of_the_rows_CSharp_says_on_PostgreSQL()
     {

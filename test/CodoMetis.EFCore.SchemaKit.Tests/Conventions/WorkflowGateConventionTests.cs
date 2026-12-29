@@ -75,7 +75,8 @@ public sealed class WorkflowGateConventionTests
     /// <summary>
     /// The gate reads <c>needs</c> whole, so a lane added there is checked without a second list
     /// to keep in step, and it takes <c>success</c> alone: skipped and cancelled are what a
-    /// required check cannot tell from a pass, which is the reason the gate exists.
+    /// required check cannot tell from a pass, which is the reason the gate exists. The one skip it
+    /// takes is of a pull request that changes no code (#814), below.
     /// </summary>
     [TestMethod(DisplayName = "The gate fails on any result but success, for every job it needs")]
     public void The_gate_fails_on_any_result_but_success()
@@ -197,6 +198,12 @@ public sealed class WorkflowGateConventionTests
     [DataRow("""{"test":{"result":"success"},"probes":{"result":"failure"}}""", 1)]
     [DataRow("""{"test":{"result":"success"},"probes":{"result":"skipped"}}""", 1)]
     [DataRow("""{"test":{"result":"cancelled"},"probes":{"result":"success"}}""", 1)]
+    [DataRow("""{"changes":{"result":"success","outputs":{"code":"true"}},"test":{"result":"success"}}""", 0)]
+    [DataRow("""{"changes":{"result":"success","outputs":{"code":"true"}},"test":{"result":"skipped"}}""", 1)]
+    [DataRow("""{"changes":{"result":"success","outputs":{"code":"false"}},"test":{"result":"skipped"},"pages":{"result":"success"}}""", 0)]
+    [DataRow("""{"changes":{"result":"success","outputs":{"code":"false"}},"test":{"result":"skipped"},"pages":{"result":"failure"}}""", 1)]
+    [DataRow("""{"changes":{"result":"success","outputs":{"code":"false"}},"test":{"result":"cancelled"},"pages":{"result":"success"}}""", 1)]
+    [DataRow("""{"changes":{"result":"failure","outputs":{}},"test":{"result":"skipped"},"pages":{"result":"success"}}""", 1)]
     [DataRow("{}", 1)]
     public void The_gates_script_passes_on_success_alone(string needs, int expected)
     {
@@ -209,6 +216,113 @@ public sealed class WorkflowGateConventionTests
                 new Dictionary<string, string> { ["NEEDS"] = needs, ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md") });
 
             Assert.AreEqual(expected, result.ExitCode, $"needs = {needs}\n{result}");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>The lanes a pull request of pages alone has: the one that says so, and the two that read them.</summary>
+    private static readonly string[] Unconditional = ["changes", "pages", "probes"];
+
+    /// <summary>
+    /// A lane is skipped where no code changed and for no other reason, since the gate takes every
+    /// skip there for that one. And the lanes that read the pages have no condition and need
+    /// nothing, so that nothing skips them.
+    /// </summary>
+    [TestMethod(DisplayName = "Every lane but those that read the pages is skipped where no code changed, and only there")]
+    public void Every_lane_but_those_that_read_the_pages_is_skipped_where_no_code_changed()
+    {
+        var workflow = Build;
+
+        foreach (var job in workflow.Jobs.Keys.Where(job => job != GateJob))
+        {
+            var heavy = !Unconditional.Contains(job);
+
+            Assert.AreEqual(heavy ? "needs.changes.outputs.code == 'true'" : null, workflow.Key(job, "if"), $"The condition of `{job}`.");
+            Assert.AreEqual(heavy ? "changes" : "", string.Join(", ", workflow.Needs(job)), $"What `{job}` needs.");
+        }
+
+        Assert.IsEmpty(Unconditional.Except(workflow.Jobs.Keys).ToList(), "A lane that reads the pages is gone.");
+        StringAssert.Contains(workflow.Script("changes"), "code: ${{ steps.changed.outputs.code }}");
+        StringAssert.Contains(workflow.Script("changes"), "EVENT: ${{ github.event_name }}");
+        StringAssert.Contains(workflow.Script("changes"), "fetch-depth: 2", "The step compares the checkout with its first parent.");
+    }
+
+    /// <summary>
+    /// The step that says whether code changed, run in a repository with the merge a pull request's
+    /// checkout is. The base has gained code meanwhile, which is no change of the pull request's.
+    /// </summary>
+    [TestMethod(DisplayName = "A pull request changes no code when every file it touches is a page or an instruction")]
+    [DataRow("false", "README.md", "CHANGELOG.md", "CLAUDE.md", "docs/row-guards.md", "design/row-guard.md", "src/Package/README.md", "spikes/A/README.md")]
+    [DataRow("false", ".claude/skills/plain-docs/SKILL.md", ".github/ISSUE_TEMPLATE/bug.yml", ".github/PULL_REQUEST_TEMPLATE.md")]
+    [DataRow("true", "README.md", "src/Package/Code.cs")]
+    [DataRow("true", "src/Package/Code.cs", "README.md")]
+    [DataRow("true", ".github/workflows/dotnet.yml")]
+    [DataRow("true", ".github/scripts/pr-hygiene.sh")]
+    [DataRow("true", "Directory.Build.props")]
+    [DataRow("true", "analyzers/Analyzer/AnalyzerReleases.Shipped.md")]
+    [DataRow("true", "test/Fixtures/notes.md")]
+    [DataRow("true", "docs/check-the-database.md")]
+    [DataRow("true", "docs/write-your-own-package.md")]
+    [DataRow("true", "a kind of file nobody thought of")]
+    [DataRow("true")]
+    public void A_pull_request_changes_no_code_when_every_file_is_a_page(string code, params string[] files)
+    {
+        Assert.AreEqual(code, CodeOf("pull_request", files));
+
+        // Every other event runs everything.
+        foreach (var other in new[] { "push", "schedule", "workflow_dispatch" })
+            Assert.AreEqual("true", CodeOf(other, files), other);
+    }
+
+    [TestMethod(DisplayName = "Code that is renamed to a page is a change of code")]
+    public void Code_that_is_renamed_to_a_page_is_a_change_of_code()
+        => Assert.AreEqual("true", CodeOf("pull_request", ["docs/was-code.md"], removed: "src/Package/Kept.cs"));
+
+    private static string CodeOf(string @event, string[] files, string? removed = null)
+    {
+        var folder = Directory.CreateTempSubdirectory("schemakit-changes-").FullName;
+
+        try
+        {
+            var output = Path.Combine(folder, "output.txt");
+            var repository = Directory.CreateDirectory(Path.Combine(folder, "repository")).FullName;
+            const string git = "git() { command git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null \"$@\"; }\n";
+
+            Assert.AreEqual(0, Bash.Run(
+                git + """
+                git init -q -b main
+                mkdir -p src/Package && echo 'the same text' > src/Package/Kept.cs
+                git add -A && git commit -q -m base
+                git checkout -q -b change
+                """, repository, new Dictionary<string, string>(), pipefail: true).ExitCode);
+
+            foreach (var file in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repository, file))!);
+                File.WriteAllText(Path.Combine(repository, file), "the same text\n");
+            }
+
+            if (removed is not null) File.Delete(Path.Combine(repository, removed));
+
+            var merged = Bash.Run(
+                git + """
+                git add -A && git commit -q --allow-empty -m change
+                git checkout -q main
+                echo 'gained' > Gained.cs
+                git add -A && git commit -q -m gained
+                git merge -q --no-ff -m merge change
+                """, repository, new Dictionary<string, string>(), pipefail: true);
+            Assert.AreEqual(0, merged.ExitCode, merged.ToString());
+
+            var result = Build.RunStep(
+                "changes", "Whether code changed", repository,
+                new Dictionary<string, string> { ["EVENT"] = @event, ["GITHUB_OUTPUT"] = output, ["GITHUB_STEP_SUMMARY"] = Path.Combine(folder, "summary.md") });
+
+            Assert.AreEqual(0, result.ExitCode, result.ToString());
+            return File.ReadAllText(output).Trim() switch { "code=true" => "true", "code=false" => "false", var other => other };
         }
         finally
         {

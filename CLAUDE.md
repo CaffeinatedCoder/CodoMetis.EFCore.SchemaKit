@@ -84,6 +84,10 @@ dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tes
 dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory!=Integration"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory=Integration"
 
+# What a pull request leaves out: the generated families, those that need no server and those that do. After a change to the translator or the analyzer, run the first
+dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory=Nightly&TestCategory!=Integration"
+SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.Tests/CodoMetis.EFCore.SchemaKit.Tests.csproj --filter "TestCategory=Nightly&TestCategory=Integration"
+
 # The impact grid of a package: what needs no server, and every cell on one (add &TestCategory!=Nightly for what a pull request runs)
 dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridTests"
 SCHEMAKIT_TEST_PG="Host=localhost;Username=postgres;Password=…;Database=postgres" dotnet test test/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests/CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests.csproj --filter "FullyQualifiedName~ImpactGridLiveTests"
@@ -1390,11 +1394,8 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
   that answers an altered or a dropped one. Each model of the grid's single changes is held to its
   own compiled snapshot as well
   (`Each_model_of_the_grid_is_no_migration_against_its_own_compiled_snapshot`).
-- **A pull request runs the cells in which one of the two changes moves a name,** and each change
-  alone, on a server; `ImpactGridTests` judges every pair. The rest is of the category `Nightly`
-  beside `Integration`, which `nightly.yml` and
-  `release.yml` ask `dotnet.yml` for (`nightly-tests`,
-  `The_nightly_run_and_a_release_run_the_live_tests_a_pull_request_leaves_out`). Each worker of the
+- **A pull request runs each change alone on a server,** and `ImpactGridTests` judges every pair
+  without one. The pairs on a server are of the category `Nightly` (#814). Each worker of the
   grid keeps two databases and one connection to each: a connection for each statement used up
   the machine's ports, and sixteen workers the server's memory for locks (53200).
 - **An object that follows EF Core's renames is compared under the new names.** `ImpactOf` is
@@ -5019,7 +5020,8 @@ here yet are listed in #152, each with what has to exist first.
   tests of what each generator writes had compared with EF Core `11.0.0` alone. The live tests
   stay on the floor (decided 2026-12-22 with #498), and so do the two satellites, which take
   another library's packages with ranges of their own
-  (`Every_test_project_but_the_satellites_is_run_on_the_newest_upstream_releases` names them).
+  (`Every_test_project_but_the_satellites_is_run_on_the_newest_upstream_releases` names them). A
+  pull request leaves out the category `Nightly` here as in every lane.
 - **`test/Directory.Build.targets` raises what a test project references,** from
   `SCHEMAKIT_TEST_EF_VERSION` and `SCHEMAKIT_TEST_NPGSQL_EF_VERSION`, and is not above `src/`,
   whose packages keep their range
@@ -5064,6 +5066,28 @@ here yet are listed in #152, each with what has to exist first.
   lane's projects, so that a project that ran no test fails its step; one nobody added to the
   list would be run by no lane. The steps are run with a function in `dotnet`'s place that
   records what it was called with.
+- **The projects of `test` and of `test-newest-ef` run side by side** (#814), a row of the lane's
+  matrix for a project or a few small ones, so a lane takes what its slowest project takes. A new
+  test project goes into a row of each.
+- **A pull request leaves out the category `Nightly`, and a push to `main`, the nightly run and a
+  release run it** (#814, decided by the maintainer on 2026-12-29), offline and on a server
+  (`A_push_the_nightly_run_and_a_release_run_the_tests_a_pull_request_leaves_out`). It is for a
+  generated family that takes more than about half a minute, on a method or on the rows of one
+  (`TestDataRow.TestCategories`): a family with plain rows keeps those in the pull request, as
+  `HostileTextTests` does. So a pull request can be green and turn the push red: after a change
+  to what such a family is about, run the family. The aim is a pull request that is through in
+  about ten minutes, and each lane prints its slowest classes and methods into its summary
+  (`.github/scripts/slowest-tests.sh`), which is where to look when one is not.
+- **A pull request that changes no code runs the lanes `pages` and `probes` alone** (#814). The job
+  `changes` says whether it does, by a list of what is no code: `*.md`, `docs/`, `design/`,
+  `.claude/` and the issue templates. Everything else is code, and so are what is under
+  `analyzers/` and `test/` and the two pages whose statements a live test runs,
+  `docs/check-the-database.md` and `docs/write-your-own-package.md`. A page a live test begins to
+  read goes onto that list. `pages` runs the convention tests, the documentation tests and the one
+  test beside the SQL Server package's findings that reads the README, on every pull request. The
+  gate takes a skipped lane for no failure only where `changes` said `false`, and a lane has no
+  other condition (`Every_lane_but_those_that_read_the_pages_is_skipped_where_no_code_changed`,
+  `A_pull_request_changes_no_code_when_every_file_is_a_page`).
 - **A test that reads the repository reads what git tracks** (`RepositoryLayout.Files`), not
   the folder: a file that was never added and another worktree's copy are on the disk and in no
   commit. Add a new file before a test is asked about it.

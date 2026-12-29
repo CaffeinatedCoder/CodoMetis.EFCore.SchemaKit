@@ -3,6 +3,13 @@
 # reports a skipped job as Success even on a required check, so per-lane required checks cannot
 # tell a skip from a pass. Add a lane to the gate's `needs` when you add the lane.
 #
+# What runs (#814). A push to `main`, the nightly run and a release run everything. A pull request
+# leaves out the tests of the category `Nightly`, the generated families that take minutes and
+# find what a change to the code they are about does; and one that changes pages and instructions
+# alone, by the list in `changes`, runs `pages` and `probes`, which read them, and skips every
+# other lane. Those lanes say `if: needs.changes.outputs.code == 'true'`, and the gate takes a
+# skipped lane for no failure only where `changes` said that no code changed.
+#
 # The SDK comes from global.json. Actions are pinned to commit SHAs with the tag in a trailing
 # comment; .github/dependabot.yml keeps the pins current.
 
@@ -14,12 +21,12 @@ on:
   pull_request:
     branches: [ "main", "release/**" ]
   # release.yml calls this file, so that a tagged commit passes every lane before it is packed, and
-  # nightly.yml does every night. Both ask for the live tests a pull request leaves out for the
-  # time they take, the ones of the category `Nightly`.
+  # nightly.yml does every night. Both ask for the tests a pull request leaves out for the time
+  # they take, the ones of the category `Nightly`.
   workflow_call:
     inputs:
       nightly-tests:
-        description: Whether the integration lanes run the tests of the category Nightly too.
+        description: Whether the lanes run the tests of the category Nightly too, as they do on a push.
         type: boolean
         default: false
 
@@ -36,13 +43,119 @@ defaults:
     shell: bash
 
 jobs:
+  # Whether a pull request changes code, or pages and instructions alone. Everything that is not on
+  # the list is code, so a kind of file nobody thought of runs every lane. Not on it on purpose:
+  # the analyzer's release notes, which its build reads, and the two pages whose statements a live
+  # test runs. Every other event runs everything, whatever it changed.
+  #
+  # A pull request's checkout is its merge into the base, whose first parent is the base, so the
+  # diff is what the pull request changes and nothing the base has gained. A renamed file is listed
+  # under both names.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+
+      - name: Whether code changed
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [[ "$EVENT" == "pull_request" ]]; then
+            changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            because=""
+            while IFS= read -r path; do
+              case "$path" in
+                docs/check-the-database.md | docs/write-your-own-package.md) because="$path" ;;
+                analyzers/* | test/*) because="$path" ;;
+                *.md | docs/* | design/* | .claude/* | .github/ISSUE_TEMPLATE/*) ;;
+                *) because="${path:-an empty diff}" ;;
+              esac
+            done <<<"$changed"
+            if [[ -z "$because" ]]; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [[ "$code" == "true" ]]; then
+            echo "Every lane runs: ${because:-the event is \`$EVENT\`}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Pages and instructions alone changed: the lanes \`pages\` and \`probes\` run." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # What reads the pages, the instructions and the workflows, on every pull request: the documentation
+  # tests, the convention tests, and the one test of the SQL Server package that reads the README.
+  # The probes, which read two pages as well, are a lane of their own.
+  pages:
+    name: Pages and conventions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+
+      # One line for each project, with what of it runs. A filter that matches nothing passes, so
+      # the count is read back.
+      - name: Test
+        run: |
+          while read -r project filter; do
+            echo "::group::$project, $filter"
+            dotnet test "test/$project/$project.csproj" \
+              -c Release \
+              --filter "$filter" \
+              --logger "trx;LogFileName=$project.pages.trx" \
+              --results-directory TestResults < /dev/null | tee "$project.pages.log"
+            echo "::endgroup::"
+            if ! grep -Eq 'Passed:[[:space:]]+[1-9]' "$project.pages.log"; then
+              echo "::error::No test of $project ran."
+              exit 1
+            fi
+          done <<'EOF'
+          CodoMetis.EFCore.SchemaKit.Tests FullyQualifiedName~.Conventions.
+          CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests FullyQualifiedName~.Documentation.
+          CodoMetis.EFCore.SchemaKit.SqlServer.Tests FullyQualifiedName~The_README_shows_the_details_as_its_sample_prints_them
+          EOF
+
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/slowest-tests.sh TestResults | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The kernel, the PostgreSQL and SQL Server packages and their tests. No database but SQLite: models are built and
   # scripts generated, and EF Core's own design-time composition is driven in process. Built in
   # Release with warnings as errors, which is also what holds EF1001 (no EF-internal API in a
   # shipping project). The tests that need a server are the integration lane's.
+  #
+  # One job with a matrix, so that the lane takes what its slowest project takes and not the sum
+  # (#814): the gate reads the job's one result, which is `success` only when every row passed.
+  # Each test project of the solution is in a row: the probes and the spikes have lanes of their own.
   test:
-    name: Test
+    name: Test (${{ matrix.tests }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tests: kernel
+            projects: CodoMetis.EFCore.SchemaKit.Tests
+          - tests: PostgreSQL package
+            projects: CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests
+          - tests: SQL Server package
+            projects: CodoMetis.EFCore.SchemaKit.SqlServer.Tests
+          - tests: second provider and satellites
+            projects: CodoMetis.EFCore.SchemaKit.SecondProvider.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -55,15 +168,22 @@ jobs:
       - name: Build
         run: dotnet build CodoMetis.EFCore.SchemaKit.slnx -c Release
 
-      # Each test project of the solution by name: the probes and the spikes have lanes of their own.
-      # A project that ran no test fails the step, so one added here cannot pass on nothing.
+      # A project that ran no test fails the step, so one added to a row cannot pass on nothing.
       - name: Test
+        env:
+          PROJECTS: ${{ matrix.projects }}
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests || github.event_name != 'pull_request' }}
         run: |
-          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests; do
+          filter="TestCategory!=Integration"
+          if [[ "$NIGHTLY_TESTS" != "true" ]]; then
+            filter="$filter&TestCategory!=Nightly"
+          fi
+          echo "Tests with \`$filter\`." >> "$GITHUB_STEP_SUMMARY"
+          for project in $PROJECTS; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
               -c Release --no-build \
-              --filter "TestCategory!=Integration" \
+              --filter "$filter" \
               --logger "trx;LogFileName=$project.trx" \
               --results-directory TestResults | tee "$project.log"
             echo "::endgroup::"
@@ -72,6 +192,10 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/slowest-tests.sh TestResults | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Statements run on a live server and judged by its catalog, on the oldest PostgreSQL SchemaKit
   # supports (16, the default compatibility target of Npgsql 11) and on the newest. Each image
@@ -89,6 +213,8 @@ jobs:
   integration:
     name: Integration (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     strategy:
       fail-fast: false
@@ -140,16 +266,17 @@ jobs:
       # A filter that matches nothing passes. The count is read back per project, so a renamed
       # category cannot retire a project's live tests while the lane reports green.
       #
-      # A pull request leaves out the category `Nightly`: of the impact grid (#552), the pairs of
-      # changes in which neither gives a table or a column another name or drops one.
+      # A pull request leaves out the category `Nightly` (#814): the generated families, of which it
+      # has a plain slice where there is one.
       - name: Integration tests
         env:
-          NIGHTLY_TESTS: ${{ inputs.nightly-tests }}
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests || github.event_name != 'pull_request' }}
         run: |
           filter="TestCategory=Integration"
           if [[ "$NIGHTLY_TESTS" != "true" ]]; then
             filter="$filter&TestCategory!=Nightly"
           fi
+          echo "Tests with \`$filter\`." >> "$GITHUB_STEP_SUMMARY"
           for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.ValueRanges.Tests CodoMetis.EFCore.SchemaKit.Pgvector.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
@@ -163,6 +290,10 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/slowest-tests.sh TestResults | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The SQL Server package (#29, test/CodoMetis.EFCore.SchemaKit.SqlServer.Tests): what its dialect
   # says of the server, where a name is kept, how long it is and what a script carries, asked of a
@@ -181,6 +312,8 @@ jobs:
   integration-sqlserver:
     name: Integration (SQL Server 2022)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     env:
       IMAGE: mcr.microsoft.com/mssql/server:2022-latest
@@ -235,16 +368,17 @@ jobs:
       # every runner, which makes a missing server fail these tests instead of leaving them
       # inconclusive.
       #
-      # A pull request leaves out the category `Nightly`: of the impact grid (#552), the pairs of
-      # changes in which neither gives a table or a column another name or drops one.
+      # A pull request leaves out the category `Nightly` (#814): the generated families, of which it
+      # has a plain slice where there is one.
       - name: Integration tests
         env:
-          NIGHTLY_TESTS: ${{ inputs.nightly-tests }}
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests || github.event_name != 'pull_request' }}
         run: |
           filter="TestCategory=Integration"
           if [[ "$NIGHTLY_TESTS" != "true" ]]; then
             filter="$filter&TestCategory!=Nightly"
           fi
+          echo "Tests with \`$filter\`." >> "$GITHUB_STEP_SUMMARY"
           for project in CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests; do
             echo "::group::$project"
             dotnet test "test/$project/$project.csproj" \
@@ -259,6 +393,10 @@ jobs:
             fi
           done
 
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/slowest-tests.sh TestResults | tee -a "$GITHUB_STEP_SUMMARY"
+
   # The consumer smoke test (#34, test/ConsumerSmokeTest/run.sh): both packages restored into a
   # consumer outside the checkout, every path a consumer has driven through the real dotnet-ef and
   # the real runtime, each judged by the server's catalog and by a row it must refuse. It runs in
@@ -268,6 +406,8 @@ jobs:
   smoke:
     name: Consumer smoke test (PostgreSQL ${{ matrix.postgres }}, ${{ matrix.packages }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     strategy:
       fail-fast: false
@@ -351,6 +491,8 @@ jobs:
   smoke-sqlserver:
     name: Consumer smoke test (SQL Server 2022, ${{ matrix.packages }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     strategy:
       fail-fast: false
@@ -438,8 +580,21 @@ jobs:
   # as in smoke-newest-ef, below, whose comment says what a red lane on a commit that changed
   # nothing means; this one is in the gate for the same reason (decided with #498).
   test-newest-ef:
-    name: Test (newest EF Core and Npgsql EF)
+    name: Test (newest EF Core and Npgsql EF, ${{ matrix.tests }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tests: kernel
+            projects: CodoMetis.EFCore.SchemaKit.Tests
+          - tests: PostgreSQL package
+            projects: CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests
+          - tests: SQL Server package and second provider
+            projects: CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -461,6 +616,9 @@ jobs:
       # reached one of EF Core's packages and not another, would leave the lane green on the floor.
       # It is read before the tests run, and they run on that build.
       - name: Test
+        env:
+          PROJECTS: ${{ matrix.projects }}
+          NIGHTLY_TESTS: ${{ inputs.nightly-tests || github.event_name != 'pull_request' }}
         run: |
           for variable in SCHEMAKIT_TEST_EF_VERSION SCHEMAKIT_TEST_NPGSQL_EF_VERSION; do
             if [[ -z "${!variable:-}" ]]; then
@@ -469,12 +627,18 @@ jobs:
             fi
           done
 
+          filter="TestCategory!=Integration"
+          if [[ "$NIGHTLY_TESTS" != "true" ]]; then
+            filter="$filter&TestCategory!=Nightly"
+          fi
           {
+            echo "Tests with \`$filter\`."
+            echo
             echo "| Tests | EF Core | Npgsql EF |"
             echo "|---|---|---|"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          for project in CodoMetis.EFCore.SchemaKit.Tests CodoMetis.EFCore.SchemaKit.PostgreSQL.Tests CodoMetis.EFCore.SchemaKit.SqlServer.Tests CodoMetis.EFCore.SchemaKit.SecondProvider.Tests; do
+          for project in $PROJECTS; do
             echo "::group::$project"
             dotnet build "test/$project/$project.csproj" -c Release
 
@@ -491,7 +655,7 @@ jobs:
 
             dotnet test "test/$project/$project.csproj" \
               -c Release --no-build \
-              --filter "TestCategory!=Integration" \
+              --filter "$filter" \
               --logger "trx;LogFileName=$project.trx" \
               --results-directory TestResults | tee "$project.log"
             echo "::endgroup::"
@@ -500,6 +664,10 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Slowest tests
+        if: ${{ !cancelled() }}
+        run: .github/scripts/slowest-tests.sh TestResults | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The consumer smoke tests with the consumer on the newest EF Core and the newest Npgsql EF the
   # packages say they take (#230, #418, #276): a consumer that references them itself, each at the
@@ -525,6 +693,8 @@ jobs:
   smoke-newest-ef:
     name: Consumer smoke tests (newest EF Core and Npgsql EF, PostgreSQL and SQL Server)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     services:
       postgres:
@@ -658,6 +828,8 @@ jobs:
   spikes:
     name: Spikes
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     # For the spikes that write to a database. The image floats within its major on purpose, as a
     # consumer's server does.
@@ -760,12 +932,14 @@ jobs:
   ci:
     name: CI
     runs-on: ubuntu-latest
-    needs: [ test, test-newest-ef, integration, integration-sqlserver, smoke, smoke-sqlserver, smoke-newest-ef, probes, spikes ]
+    needs: [ changes, pages, test, test-newest-ef, integration, integration-sqlserver, smoke, smoke-sqlserver, smoke-newest-ef, probes, spikes ]
     if: always()
 
     steps:
       # Reads `needs` whole rather than naming the jobs again, so a lane added to `needs` is checked
-      # without a second edit here.
+      # without a second edit here. `changes` hands over whether the pull request changes code. Only
+      # where it says `false` is a skipped lane no failure; `changes`, `pages` and `probes` have no
+      # condition, so nothing skips them.
       - name: Every lane succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -776,6 +950,8 @@ jobs:
             exit 1
           fi
 
+          code="$(jq -r '.changes.outputs.code // "unknown"' <<<"$NEEDS")"
+
           failed=0
           {
             echo "| Job | Result |"
@@ -783,8 +959,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           while IFS=$'\t' read -r job result; do
             echo "| \`$job\` | $result |" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$result" == "skipped" && "$code" == "false" ]]; then
+              continue
+            fi
             if [[ "$result" != "success" ]]; then
-              echo "::error::$job: $result. Every lane must succeed; a skipped or cancelled lane fails the gate too."
+              echo "::error::$job: $result. Every lane must succeed; a cancelled lane fails the gate too, and so does a skipped one where code changed."
               failed=1
             fi
           done <<<"$rows"
