@@ -98,6 +98,11 @@ lambda. For a few keys EF Core's query is another expression and does not use th
 number. Such an index holds the text your lambda joins, with nothing in place of a null. A unique
 one works as you wrote it, but the index does not speed up a query.
 
+The same goes for a `??` whose right side is the `Value` of another `??`, in a key and in a condition.
+PostgreSQL does not use an index over `x.First ?? (x.Second ?? x.Third)!.Value` for the query with the
+same lambda. Write `x.First ?? x.Second ?? x.Third`: it covers the same rows, and PostgreSQL uses
+the index.
+
 A key that joins a `byte[]`, as in `x.Data + x.Code`, holds the bytes as PostgreSQL writes them under the
 session's setting `bytea_output`. A session with another setting writes another text, so a unique
 index accepts the same bytes a second time from there. EF Core's query depends on the setting in the
