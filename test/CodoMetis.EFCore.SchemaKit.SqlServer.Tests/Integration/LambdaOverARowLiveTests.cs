@@ -351,4 +351,89 @@ public sealed class LambdaOverARowLiveTests
                 Assert.AreEqual(found, string.Join(",", connection.Column($"SELECT [Id] FROM [graded] WHERE {Spelled.Condition(lambda, Model)} ORDER BY [Id]")), lambda.ToString());
         }
     }
+
+    /// <summary>A row of numbers and a char, each stored through a converter of EF Core's (#749, #784).</summary>
+    private sealed class Parcel
+    {
+        public int Id { get; set; }
+        public double Ratio { get; set; }
+        public float Share { get; set; }
+        public decimal Exact { get; set; }
+        public char Grade { get; set; }
+        public string Code { get; set; } = "";
+    }
+
+    private sealed class Parcels(string connection, Expression<Func<Parcel, bool>>? where = null) : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder options)
+            => options.UseSqlServer(connection, o => o.UseSchemaKit()).EnableServiceProviderCaching(false).ConfigureWarnings(w => w.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning));
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<Parcel>(parcel =>
+        {
+            parcel.ToTable("parcels").Property(x => x.Id).ValueGeneratedNever();
+            parcel.Property(x => x.Ratio).HasConversion<decimal>().HasColumnType("decimal(18,2)");
+            parcel.Property(x => x.Share).HasConversion<decimal>().HasColumnType("decimal(18,2)");
+            parcel.Property(x => x.Exact).HasColumnType("decimal(18,2)");
+            parcel.Property(x => x.Grade).HasConversion<byte>();
+            parcel.Property(x => x.Code).HasConversion<int>();
+            if (where is not null) parcel.DeclareSqlServer(ss => [ss.Nonclustered(x => x.Id, where: where, name: "IX_parcels")]);
+        });
+    }
+
+    /// <summary>
+    /// Records of the page: a double and a float stored as a decimal (#749), whose exact value has more digits than the column, and a char stored
+    /// as a byte and a string stored as a number (#784). The query with the value as a constant answers as the index does. With the value in a variable it does so for
+    /// the last two alone: for the first two it answers as C# does.
+    /// </summary>
+    [TestMethod]
+    public void A_property_stored_as_another_number_is_compared_as_what_is_stored()
+    {
+        var (tenth, share, barred, padded) = (0.1, 0.1f, '\u0142', "007");
+        (Expression<Func<Parcel, bool>> Condition, string InCSharp, string Covered, string Queried)[] records =
+        [
+            (x => x.Ratio == 0.1, "1", "", ""),
+            (x => x.Ratio == tenth, "1", "", "1"),
+            (x => x.Ratio != 0.1, "2,3", "1,2,3", "1,2,3"),
+            (x => x.Ratio != tenth, "2,3", "1,2,3", "2,3"),
+            (x => x.Share == 0.1f, "1", "", ""),
+            (x => x.Share == share, "1", "", "1"),
+            (x => x.Ratio == 0.5, "2", "2", "2"),
+            (x => x.Exact == 0.1m, "1", "1", "1"),
+            (x => x.Grade == '\u0142', "", "1", "1"),
+            (x => x.Grade == barred, "", "1", "1"),
+            (x => x.Grade != '\u0142', "1,2,3", "2,3", "2,3"),
+            (x => x.Grade != barred, "1,2,3", "2,3", "2,3"),
+            (x => x.Code == "007", "", "1", "1"),
+            (x => x.Code == padded, "", "1", "1"),
+            (x => x.Code == "7", "1", "1", "1"),
+        ];
+
+        using var database = new LiveDatabase();
+        using (var context = new Parcels(database.ConnectionString))
+        {
+            context.Database.EnsureCreated();
+            context.AddRange(
+                new Parcel { Id = 1, Ratio = 0.1, Share = 0.1f, Exact = 0.1m, Grade = 'B', Code = "7" }, new Parcel { Id = 2, Ratio = 0.5, Share = 0.5f, Exact = 0.5m, Grade = 'a', Code = "8" },
+                new Parcel { Id = 3, Ratio = 2, Share = 2, Exact = 2, Grade = 'z', Code = "9" });
+            context.SaveChanges();
+        }
+
+        List<string> differ = [];
+        foreach (var (condition, inCSharp, covered, queried) in records)
+        {
+            using var context = new Parcels(database.ConnectionString, condition);
+            database.Execute(context.GetService<IMigrationsModelDiffer>().GetDifferences(null, context.Relational()).Sql().Single(sql => sql.Contains("IX_parcels", StringComparison.Ordinal)));
+            var filter = database.Column("SELECT filter_definition FROM sys.indexes WHERE name = 'IX_parcels'").Single();
+            if (condition == records[0].Condition) Assert.AreEqual("([Ratio]=(0.1000000000000000055511151231))", filter, "The value as the page has it.");
+            var held = string.Join(",", database.Column($"SELECT [Id] FROM [parcels] WHERE {filter} ORDER BY [Id]"));
+            // The index holds as many rows as its filter finds.
+            var rows = database.Column("SELECT CONVERT(nvarchar(20), p.rows) FROM sys.partitions p JOIN sys.indexes i ON i.object_id = p.object_id AND i.index_id = p.index_id WHERE i.name = 'IX_parcels'").Single();
+            database.Execute("DROP INDEX [IX_parcels] ON [parcels]");
+
+            var found = (string.Join(",", context.Set<Parcel>().AsNoTracking().AsEnumerable().Where(condition.Compile()).Select(x => x.Id).Order()), held, string.Join(",", context.Set<Parcel>().Where(condition).Select(x => x.Id).ToList().Order()));
+            if (found != (inCSharp, covered, queried) || rows != held.Split(',', StringSplitOptions.RemoveEmptyEntries).Length.ToString()) differ.Add($"{condition.Body} as {filter}, {rows} rows: C#, the index and the query are {found}, and not {(inCSharp, covered, queried)}");
+        }
+
+        Assert.IsEmpty(differ, string.Join("\n", differ));
+    }
 }

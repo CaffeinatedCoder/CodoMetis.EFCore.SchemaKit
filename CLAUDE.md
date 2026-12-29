@@ -2105,7 +2105,7 @@ what is still missing: `[SchemaFunction]`).
   money were refused. The database and EF Core's query find that row and C# does not, which is a point of the page. No spelling is asked, `Sql.Unchecked` lifts it, and older rules come
   first: an order, a `??` and an expression over such a property are refused by #315, #338 and #549, so all that is left are `==` and `!=` with a value, and an order over an enum that is a
   value object's member. `Every_value_is_refused_exactly_where_it_does_not_come_back` has every pair of number types with arithmetic as its judge, and `UncheckedPairsLiveTests` the rows:
-  what is taken is true of C#'s, but for the page's points and #749. The analyzer has no rule, since only the model knows a converter. A member of a JSON document is not asked (#726,
+  what is taken is true of C#'s, but for the page's points. The analyzer has no rule, since only the model knows a converter. A member of a JSON document is not asked (#726,
   `A_member_of_a_document_is_not_asked`).
 - **What a provider maps with no store type stated is asked as a list of its own** (`MappedByDefault`,
   `Every_type_the_provider_maps_by_itself_is_measured_or_is_on_a_list_with_its_reason` in both packages): every C# type, its array, one with nulls and each collection

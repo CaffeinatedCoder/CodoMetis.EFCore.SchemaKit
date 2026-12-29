@@ -47,6 +47,17 @@ true for.
   `HasConversion(v => (float)v, v => v)` a `double` of 16777217 is saved as 16777216, and
   `x => x.Ratio == 16777217` is true for that row, in your query as well. Compare with a value a `float`
   holds, or write `HasConversion<float>()`: then your model fails to build for such a value and tells you.
+- **A `double` or a `float` you store with `HasConversion<decimal>()` is compared with more digits than its
+  column has.** For `x => x.Ratio == 0.1` the database compares with `0.1000000000000000055511151231`, and a
+  column with two decimal places holds `0.10`. The condition is false for that row, and `x.Ratio != 0.1` is true
+  for it. Your query answers the same way. On SQL Server it finds the row only if you put the value in a
+  variable. A value that a `double` holds exactly and that fits the column, such as `0.5`, works. For any other
+  value, make the property a `decimal`.
+- **A `char` you store as a `byte` and a `string` you store as a number are compared as that number.** With
+  `HasConversion<byte>()` both `ł` and `B` are 66. So `x => x.Grade == 'ł'` is true for a row with `B`, and a row
+  guard on PostgreSQL with `x.Grade != 'ł'` lets you delete that row. With `HasConversion<int>()` on a `string`,
+  `x => x.Code == "007"` is true for a row with `7`. Your query answers the same way. Leave the conversion out if
+  you need C#'s answer.
 
 ## On PostgreSQL
 
@@ -99,6 +110,12 @@ true for.
   `DueNote` in such a domain the plain `timestamp` is read in the client's time zone, and EF Core has no query for the two. Write
   `Sql.Raw<bool>("{Local} AT TIME ZONE 'UTC' > {DueNote}")`. In both cases you can also give the two properties one column type
   in place of the domain, `HasColumnType("timestamp with time zone")`.
+- **A `DateOnly` beside a `DateTime` is compared as the midnight of its day.** C# compares the two only if you cast
+  both to `object`, and then they are never equal. PostgreSQL calls them equal at midnight. So
+  `(object)x.Day == (object)x.Closed` is true for a `Closed` of 2 January, 00:00 in a `timestamp without time zone`
+  column, and false for one at 03:00. In a `date` column `Closed` has no time, so the two are equal on the same
+  day. Your query answers the same way. To compare the days of the two, write
+  `Sql.Raw<bool>("{Closed}::date = {Day}")`.
 - **`NaN` is equal to itself and above every number.** In C# every comparison with it except `!=` is
   false. `x => x.Ratio > 5` covers a row with `NaN`. Write `x => x.Ratio > 5 && x.Ratio != double.NaN`
   to leave it out.

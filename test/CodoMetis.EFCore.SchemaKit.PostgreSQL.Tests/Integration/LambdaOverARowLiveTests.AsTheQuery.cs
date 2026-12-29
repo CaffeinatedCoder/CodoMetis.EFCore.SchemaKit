@@ -459,6 +459,158 @@ public sealed partial class LambdaOverARowLiveTests
         ]);
     }
 
+    private sealed class Reading : IRow
+    {
+        public int Id { get; set; }
+        public double Ratio { get; set; }
+        public double Whole { get; set; }
+        public float Share { get; set; }
+        public decimal Exact { get; set; }
+    }
+
+    /// <summary>
+    /// A record of the page (#749): the converter makes of 0.1 the decimal a double exactly is, with 28 digits, and the column holds
+    /// fewer, also without a scale. EF Core's query finds no row either, with the value as a constant and in a variable.
+    /// </summary>
+    [TestMethod]
+    public void A_double_stored_as_a_decimal_is_compared_with_more_digits_than_its_column_holds()
+    {
+        static void Model(ModelBuilder _, EntityTypeBuilder<Reading> reading)
+        {
+            reading.Property(x => x.Ratio).HasConversion<decimal>().HasColumnType("numeric(10,2)");
+            reading.Property(x => x.Whole).HasConversion<decimal>().HasColumnType("numeric");
+            reading.Property(x => x.Share).HasConversion<decimal>().HasColumnType("numeric(10,2)");
+            reading.Property(x => x.Exact).HasColumnType("numeric(10,2)");
+        }
+
+        var (tenth, share) = (0.1, 0.1f);
+        using var database = new LiveDatabase();
+        Hold(database, Model, [new() { Ratio = 0.1, Whole = 0.1, Share = 0.1f, Exact = 0.1m }, new() { Ratio = 0.5, Whole = 0.5, Share = 0.5f, Exact = 0.5m }],
+        [
+            Asked<Reading>.Differs("a double has more digits than the column", x => x.Ratio == 0.1, "1", ""),
+            Asked<Reading>.Differs("in a variable too", x => x.Ratio == tenth, "1", ""),
+            Asked<Reading>.Differs("so != is true for the row", x => x.Ratio != 0.1, "2", "1,2"),
+            Asked<Reading>.Differs("in a variable too", x => x.Ratio != tenth, "2", "1,2"),
+            Asked<Reading>.Differs("a numeric without a scale holds 17 of them", x => x.Whole == 0.1, "1", ""),
+            Asked<Reading>.Differs("in a variable too", x => x.Whole == tenth, "1", ""),
+            Asked<Reading>.Differs("a float is another number as well", x => x.Share == 0.1f, "1", ""),
+            Asked<Reading>.Differs("in a variable too", x => x.Share == share, "1", ""),
+            Asked<Reading>.Agrees("one a double holds exactly is found", x => x.Ratio == 0.5, "2"),
+            Asked<Reading>.Agrees("a decimal has its digits", x => x.Exact == 0.1m, "1"),
+        ]);
+
+        // The value as the page has it.
+        using var context = new Of<Reading>(database.ConnectionString, Model, pg => pg.DeleteGuard(Of<Reading>.Name, when: x => x.Ratio == 0.1));
+        Assert.Contains("\"Ratio\" = 0.1000000000000000055511151231", context.Statement());
+    }
+
+    private sealed class Offer : IRow
+    {
+        public int Id { get; set; }
+        public int? First { get; set; }
+        public int? Second { get; set; }
+        public int? Third { get; set; }
+    }
+
+    /// <summary>
+    /// A record of the PostgreSQL package's README (#759): a <c>??</c> under a nullable's <c>Value</c> inside a <c>??</c> is written nested,
+    /// and EF Core's query has one list of the three. The rows are the same, and PostgreSQL uses the index for no such query, as a key or
+    /// as a condition. It uses one over the lambda without the <c>Value</c>.
+    /// </summary>
+    [TestMethod]
+    public void A_coalesce_under_a_nullables_Value_covers_the_rows_and_its_index_is_used_for_no_query()
+    {
+        static void Model(ModelBuilder _, EntityTypeBuilder<Offer> offer) { }
+
+        Expression<Func<Offer, bool>> nested = x => (x.First ?? (x.Second ?? x.Third)!.Value) == 5, flat = x => (x.First ?? x.Second ?? x.Third) == 5;
+        using var database = new LiveDatabase();
+        Hold(database, Model, [new() { First = 5 }, new() { Second = 5 }, new() { Second = 6, Third = 5 }, new() { Third = 5 }, new() { First = 6, Third = 5 }],
+            [Asked<Offer>.Agrees("nested, the rows are C#'s", nested, "1,2,4"), Asked<Offer>.Agrees("and in one list", flat, "1,2,4")]);
+
+        Assert.IsFalse(IsUsed(pg => pg.BTree(x => x.First ?? (x.Second ?? x.Third)!.Value, name: Of<Offer>.Name), rows => rows.OrderBy(x => x.First ?? (x.Second ?? x.Third)!.Value)), "a nested key");
+        Assert.IsTrue(IsUsed(pg => pg.BTree(x => x.First ?? x.Second ?? x.Third, name: Of<Offer>.Name), rows => rows.OrderBy(x => x.First ?? x.Second ?? x.Third)), "a key in one list");
+        Assert.IsFalse(IsUsed(pg => pg.BTree(x => x.Id, where: nested, name: Of<Offer>.Name), rows => rows.Where(nested)), "a nested condition");
+        Assert.IsTrue(IsUsed(pg => pg.BTree(x => x.Id, where: flat, name: Of<Offer>.Name), rows => rows.Where(flat)), "a condition in one list");
+
+        // Whether the server takes the index for EF Core's query where it may read the table in no other way.
+        bool IsUsed(Func<PgSchema<Offer>, IPgDeclaration<Offer>> declare, Func<IQueryable<Offer>, IQueryable<Offer>> query)
+        {
+            using var context = new Of<Offer>(database.ConnectionString, Model, declare);
+            using var connection = database.Open();
+            connection.Execute(context.Statement());
+            connection.Execute("SET enable_seqscan = off; SET enable_bitmapscan = off");
+            var plan = string.Join("\n", connection.Column("EXPLAIN " + query(context.Set<Offer>()).Select(x => x.Id).ToQueryString()));
+            connection.Execute($"DROP INDEX {Of<Offer>.Name}");
+            return plan.Contains($" using {Of<Offer>.Name} ", StringComparison.Ordinal);
+        }
+    }
+
+    private sealed class Voyage : IRow
+    {
+        public int Id { get; set; }
+        public DateOnly Day { get; set; }
+        public DateTime Closed { get; set; }
+        public DateTime Due { get; set; }
+    }
+
+    /// <summary>
+    /// A record of the page (#780): C# compiles no comparison of a DateOnly with a DateTime, and by <c>object</c> on both sides it compares two references.
+    /// PostgreSQL compares the date as its midnight. No value stands in the lambda, so EF Core's query has one form.
+    /// </summary>
+    [TestMethod]
+    public void A_DateOnly_beside_a_DateTime_under_object_is_compared_as_its_midnight()
+    {
+        var day = new DateTime(2026, 1, 2);
+        using var database = new LiveDatabase();
+        Hold(database, (_, voyage) =>
+        {
+            voyage.Property(x => x.Closed).HasColumnType("timestamp without time zone");
+            voyage.Property(x => x.Due).HasColumnType("date");
+        }, [new() { Day = new(2026, 1, 2), Closed = day, Due = day }, new() { Day = new(2026, 1, 2), Closed = day.AddHours(3), Due = day }, new() { Day = new(2026, 1, 3), Closed = day, Due = day }],
+        [
+            Asked<Voyage>.Differs("equal at midnight", x => (object)x.Day == (object)x.Closed, "", "1"),
+            Asked<Voyage>.Differs("so != leaves that row out", x => (object)x.Day != (object)x.Closed, "1,2,3", "2,3"),
+            Asked<Voyage>.Differs("in two date columns it is the day", x => (object)x.Day == (object)x.Due, "", "1,2"),
+            Asked<Voyage>.ByHand("the day of a moment is SQL", x => Sql.Raw<bool>("{Closed}::date = {Day}"), "1,2"),
+        ]);
+    }
+
+    private sealed class Parcel : IRow
+    {
+        public int Id { get; set; }
+        public char Grade { get; set; }
+        public string Code { get; set; } = "";
+        public char Letter { get; set; }
+        public string Text { get; set; } = "";
+    }
+
+    /// <summary>
+    /// A record of the page (#784): what EF Core's converter leaves of the value is what is compared, in the query as well, with a constant and with a
+    /// variable. A <c>ł</c> is 322, and 66 as a byte, which is <c>B</c>. Without the converter the two are what C# says.
+    /// </summary>
+    [TestMethod]
+    public void A_char_stored_as_a_byte_and_a_string_stored_as_a_number_are_compared_as_what_is_stored()
+    {
+        var (barred, padded) = ('\u0142', "007");
+        using var database = new LiveDatabase();
+        Hold(database, (_, parcel) =>
+        {
+            parcel.Property(x => x.Grade).HasConversion<byte>();
+            parcel.Property(x => x.Code).HasConversion<int>();
+        }, [new() { Grade = 'B', Code = "7", Letter = 'B', Text = "7" }, new() { Grade = 'a', Code = "8", Letter = 'a', Text = "8" }, new() { Grade = 'z', Code = "9", Letter = 'z', Text = "9" }],
+        [
+            Asked<Parcel>.Differs("the letter is cut to a byte", x => x.Grade == '\u0142', "", "1"),
+            Asked<Parcel>.Differs("in a variable too", x => x.Grade == barred, "", "1"),
+            Asked<Parcel>.Differs("so != leaves out the row with the other letter", x => x.Grade != '\u0142', "1,2,3", "2,3"),
+            Asked<Parcel>.Differs("in a variable too", x => x.Grade != barred, "1,2,3", "2,3"),
+            Asked<Parcel>.Differs("a number has no zeros in front", x => x.Code == "007", "", "1"),
+            Asked<Parcel>.Differs("in a variable too", x => x.Code == padded, "", "1"),
+            Asked<Parcel>.Agrees("a text that is read back as it is", x => x.Code == "7", "1"),
+            Asked<Parcel>.Agrees("a char in its own column", x => x.Letter != '\u0142', "1,2,3"),
+            Asked<Parcel>.Agrees("a string in its own column", x => x.Text == "007", ""),
+        ]);
+    }
+
     private sealed class Visit : IRow
     {
         public int Id { get; set; }
