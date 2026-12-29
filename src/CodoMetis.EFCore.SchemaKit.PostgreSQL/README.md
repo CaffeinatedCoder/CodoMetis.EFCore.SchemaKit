@@ -132,6 +132,8 @@ query, so PostgreSQL uses the index when a query sorts by it. Good to know:
   key, `(object)(x.Tags + x.Title) + x.Title`. Nor for some keys with two arrays: `x.Tags + x.Title + x.Labels` fails,
   and `x.Title + x.Tags + x.Labels` works. Write the ones that fail as SQL:
   `pg.BTree(x => Sql.Raw<string>("{Data}::text || {Title} || {Tags}"))`.
+- **A cast to `Array` changes nothing.** Your model fails to build for `x.Title + (Array)x.Tags` too, and inside
+  `Sql.Unchecked(…)` it is the key without the cast. EF Core cannot translate the cast in a query, so leave it out.
 - **PostgreSQL can still reject the key.** `Sql.Unchecked(…)` gives you the text of EF Core's query. It does not
   promise that PostgreSQL accepts that text. The migration then fails when it runs, as the query does (42883): for
   `x.Doc + x.Tags` with a `string` stored as `jsonb`, or for an `int[]` beside a text. It also fails if the key holds

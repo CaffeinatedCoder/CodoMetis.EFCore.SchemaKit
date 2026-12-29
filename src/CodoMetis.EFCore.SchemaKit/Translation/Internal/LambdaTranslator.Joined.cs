@@ -13,7 +13,7 @@ internal static partial class LambdaTranslator
     /// <param name="nodes">Its operands, from left to right.</param>
     /// <param name="operands">The same as the spelling is handed them.</param>
     /// <param name="root">The scope.</param>
-    /// <returns>The operands to hand the spelling, a <c>??</c> with the store type it was told by where it is joined to nothing.</returns>
+    /// <returns>The operands to hand the spelling, one without a store type of its own with the one it was told by where it is joined to nothing.</returns>
     private static List<SpelledOperand> RequireJoinable(BinaryExpression concat, IReadOnlyList<System.Linq.Expressions.Expression> nodes, List<SpelledOperand> operands, Scope root)
     {
         // Only the model knows a store type, and a condition has rules of its own.
@@ -28,14 +28,29 @@ internal static partial class LambdaTranslator
         if (refused is null && hasAQuery) return operands;
 
         reason = RawSql.Unmarked(reason);
-        throw new NotSupportedException(hasAQuery ? SchemaKitStrings.NotJoined(concat, root.Facts.EntityType, reason) : SchemaKitStrings.NotJoinedInAQuery(concat, root.Facts.EntityType, reason));
+        throw new NotSupportedException(!hasAQuery               ? SchemaKitStrings.NotJoinedInAQuery(concat, root.Facts.EntityType, reason)
+                                       : nodes.Any(IsUnderACast) ? SchemaKitStrings.NotJoinedUnderACast(concat, root.Facts.EntityType, reason)
+                                       :                           SchemaKitStrings.NotJoined(concat, root.Facts.EntityType, reason));
 
-        // A ?? whose columns have several store types, or beside SQL written by hand, has none, and its C# type says nothing: a list is in a
-        // jsonb as well. So it is asked about by each of its columns. Any other operand, and one that is joined, stays as it is.
+        // An operand without a store type of its own, by the column that has the one a key does not join. A ?? whose columns have several, or beside
+        // SQL written by hand, has none, and its C# type says nothing: a list is in a jsonb as well. And a column cast to a base class,
+        // (Array)x.Tags, has none, and is the column all the same: nothing is written for the cast (#805). Any other operand stays as it is.
         SpelledOperand ToldByAColumn(SpelledOperand operand, System.Linq.Expressions.Expression node)
-            => operand is { StoreType: null, IsValue: false } && Conversions.Peel(node).Core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
-                   ? Alternatives(coalesce, root).Select(part => operand with { StoreType = StoreType(part.Node, root) }).Where(told => told.StoreType is not null && root.Spelling.WhyNotJoined([told]) is not null).Append(operand).First()
+            => operand is { StoreType: null, IsValue: false }
+                   ? ColumnsOf(node).Select(column => operand with { StoreType = StoreType(column, root) }).Where(told => told.StoreType is not null && root.Spelling.WhyNotJoined([told]) is not null).Append(operand).First()
                    : operand;
+
+        // What the operand is under its conversions, and of a ?? each of its own.
+        IEnumerable<System.Linq.Expressions.Expression> ColumnsOf(System.Linq.Expressions.Expression node)
+            => Conversions.Peel(node).Core is var core && core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce
+                   ? Alternatives(coalesce, root).SelectMany(part => ColumnsOf(part.Node))
+                   : [core];
+
+        // Whether the lambda casts it to a class other than object, or to an interface. EF Core has no query for most of these, and the marker writes nothing for the cast.
+        bool IsUnderACast(System.Linq.Expressions.Expression node)
+            => Conversions.Peel(node) is var (core, conversions)
+               && (conversions.Any(conversion => !conversion.Type.IsValueType && conversion.Type != typeof(object))
+                   || core is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce && (IsUnderACast(coalesce.Left) || IsUnderACast(coalesce.Right)));
 
         // A ?? is inside where each of its columns is. SQL written by hand is the consumer's own word for what it is.
         bool IsInTheMarker(System.Linq.Expressions.Expression operand)

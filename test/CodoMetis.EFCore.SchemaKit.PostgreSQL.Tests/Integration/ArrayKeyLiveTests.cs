@@ -72,6 +72,37 @@ public sealed class ArrayKeyLiveTests
     }
 
     /// <summary>
+    /// A cast of the array to a base class is written as nothing (issue 805): the index holds what the one without the cast does, and serves the query
+    /// without the cast. With it EF Core has none.
+    /// </summary>
+    [TestMethod]
+    public void An_array_cast_to_a_base_class_is_the_array_in_the_marker()
+    {
+        using var database = new LiveDatabase();
+        var second = Row(2, ["q"]);
+        second.Nick = null;
+        using var connection = Satchels(database, Row(1, ["p", "q"]), second);
+        foreach (var (key, without, holds) in new (Expression<Func<Satchel, string>>, Expression<Func<Satchel, string>>, string[])[]
+                 {
+                     (x => x.Code + (Array)x.Tags, x => x.Code + x.Tags, ["{z,p,q}", "{z,q}"]),
+                     // Until then an empty text was in place of the null, which no query has.
+                     (x => (Array)x.Tags + x.Nick, x => x.Tags + x.Nick, ["{p,q,n}", "{q,NULL}"]),
+                     (x => x.Code + x.Tags + x.Total + (Array)x.Tags, x => x.Code + x.Tags + x.Total + x.Tags, ["{z,p,q,5,p,q}", "{z,q,5,q}"]),
+                 })
+        {
+            using var context = new SatchelContext(pg => [pg.Unique(key.InMarker(), name: "ix_key")], database.ConnectionString);
+            connection.Execute(Index(context));
+            var stored = connection.Column("SELECT pg_get_indexdef('ix_key'::regclass, 1, true)").Single();
+            CollectionAssert.AreEquivalent(holds, connection.Column($"SELECT ({stored})::text FROM satchels"), key.ToString());
+
+            var query = context.Set<Satchel>().OrderBy(without).Select(x => x.Id).ToQueryString();
+            StringAssert.Contains(string.Join("\n", connection.Column("EXPLAIN " + query)), " using ix_key ", query);
+            Assert.IsNull(JoinedKeys.InTheQuery(context, key), key.ToString());
+            connection.Execute("DROP INDEX ix_key");
+        }
+    }
+
+    /// <summary>
     /// EF Core's query by a value: a constant that is an array's text finds the row, and a variable is a text the server compares with no array
     /// (42883). So the index is there for the order, and the page says so.
     /// </summary>

@@ -427,7 +427,7 @@ public sealed class RefusalTableTests
             "EqualityOfDifferentlyStored", "ValueBesideConverted", "NoValueOfTheConverted", "OwnOperatorBesideAnotherType", "ColumnsNotCompared", "ConvertedInsideAnExpression", "ConvertedInsideAKey", "KeyReadsNothing", "TextOfAnIntegerStoredOtherwise", "PairNotMeasured", "ValueDoesNotComeBack", "OrderOfAnEnum", "NoOrderThatLasts", "ModelChangedAfterBinding", "DeclaredAfterBinding", "RedeclaredAfterBinding", "TemplateNotBound", "DeclarationNotBound", "BoundToOneKey",
             "PathEndsOnDocument", "NullTestInsideDocument", "RawFromTheEntity", "RawWithoutSql", "RawWithALiteralNotRead", "RawWithANameNotRead", "RawHoldsAMark", "LambdaTakesOneParameter",
             "ExpressionNotTranslated", "PredicateNotTranslated", "EnumNotTranslated", "NotAValueOfTheEnum", "NotACharacter", "ConversionNotTranslated", "WidenedByCoalesce", "CharacterBesideANumber", "CharacterComparedWithANumber", "CodeOfAChar", "TwoKindsUnderObject", "TextBesideAnotherType", "NumberMadeAnother", "NotFiniteBesideAnInteger",
-            "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "NotJoined", "NotJoinedInAQuery", "MembersJoinedAsJson", "LiteralNotTranslated",
+            "MemberOfScalarNotTranslated", "NullHandedToMethod", "NullableHandedToMethod", "TextOfAValue", "JoinedAsNoText", "NotJoined", "NotJoinedUnderACast", "NotJoinedInAQuery", "MembersJoinedAsJson", "LiteralNotTranslated",
         ]),
         ("A declaration type or a codec of a package that breaks the contract: a defect of the package and nothing a consumer declared.",
         [

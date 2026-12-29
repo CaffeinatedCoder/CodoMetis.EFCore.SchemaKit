@@ -591,6 +591,10 @@ internal static class SchemaKitStrings
         => $"A key over {entityType} reads '{concatenation}'. {reason} Or put Sql.Unchecked(…) around the key: it then is what the same lambda is in an EF Core query, " +
            "and the database can use the index for that query. If that query fails on your database, write the key as SQL with the properties' paths, Sql.Raw<string>(\"… {Name} …\").";
 
+    public static string NotJoinedUnderACast(object concatenation, string entityType, string reason)
+        => $"A key over {entityType} reads '{concatenation}'. {reason} Or leave the cast out and put Sql.Unchecked(…) around the key: it then is what that lambda is in an EF Core query, " +
+           "and the database can use the index for that query. If that query fails on your database, write the key as SQL with the properties' paths, Sql.Raw<string>(\"… {Name} …\").";
+
     public static string NotJoinedInAQuery(object concatenation, string entityType, string reason)
         => $"A key over {entityType} reads '{concatenation}'. {reason} Sql.Unchecked(…) makes a key what the same lambda is in an EF Core query, and SchemaKit knows of no such query " +
            "for this one. Write the key as SQL with the properties' paths, Sql.Raw<string>(\"… {Name} …\").";

@@ -148,6 +148,84 @@ public sealed class ArrayKeyTests
     }
 
     /// <summary>
+    /// A cast to a base class is no way round the refusal (issue 805): the column is the array it is, and nothing is written for the cast.
+    /// </summary>
+    [TestMethod]
+    public void A_cast_to_a_base_class_takes_no_array_past_the_refusal()
+    {
+        foreach (var (key, array) in new (Expression<Func<Shelf, string>>, string)[]
+                 {
+                     (x => x.Title + (Array)x.Tags, "{Tags} is an array, text[],"),
+                     (x => (Array)x.Tags + x.Title, "{Tags} is an array, text[],"),
+                     (x => x.Title + (Array?)x.MaybeTags, "{MaybeTags} is an array, text[],"),
+                     (x => x.Title + (Array)x.Short, "{Short} is an array, character varying[],"),
+                     (x => x.Title + (Array)x.Grades, "{Grades} is an array, smallint[],"),
+                     (x => x.Title + x.Number + x.Nick + (Array)x.Tags, "{Tags} is an array, text[],"),
+                     // In a ??, around one operand, around the whole, and around one inside another.
+                     (x => x.Title + ((Array?)x.MaybeTags ?? x.Tags), "is an array, text[],"),
+                     (x => x.Title + (Array)(x.MaybeTags ?? x.Tags), "is an array, text[],"),
+                     (x => x.Title + ((Array?)x.MaybeTags ?? Sql.Raw<Array>("'{}'::text[]")), "is an array, text[],"),
+                     (x => x.Title + ((Array?)(x.MaybeTags ?? x.Short) ?? Sql.Raw<Array>("'{}'::text[]")), "is an array, text[],"),
+                     // Inside something else too.
+                     (x => (x.Title + (Array)x.Tags).ToLower(), "{Tags} is an array, text[],"),
+                     (x => x.Nick ?? x.Title + (Array)x.Tags, "{Tags} is an array, text[],"),
+                     // Beside the marker.
+                     (x => Sql.Unchecked(x.Title) + (Array)x.Tags, "{Tags} is an array, text[],"),
+                     (x => Sql.Unchecked(x.Title + x.Tags) + (Array)x.Short, "{Short} is an array, character varying[],"),
+                 })
+            StringAssert.Contains(Refused(key), array, key.ToString());
+
+        StringAssert.Contains(Refused(pg => pg.Exclusion(pg.WithUncheckedOperator(x => x.Title + (Array)x.Tags, "&&"), name: "ex"), "the element"), "{Tags} is an array");
+    }
+
+    /// <summary>EF Core has no query for the lambda with the cast, which the message says to leave out. Without one the message is the one it was.</summary>
+    [TestMethod]
+    public void The_message_says_to_leave_the_cast_out()
+    {
+        using var context = Leaving.Context(Wired, Declared(pg => pg.BTree(x => x.Id, name: "ix")));
+        foreach (var key in new Expression<Func<Shelf, string>>[] { x => x.Title + (Array)x.Tags, x => (Array)x.Tags + x.Nick, x => x.Title + ((Array?)x.MaybeTags ?? x.Tags), x => x.Title + (Array)(x.MaybeTags ?? x.Tags), x => x.Title + (Array)x.Data + x.Tags })
+        {
+            StringAssert.Contains(Refused(key), "Or leave the cast out and put Sql.Unchecked(…) around the key: it then is what that lambda is in an EF Core query", key.ToString());
+            Assert.IsNull(JoinedKeys.InTheQuery(context, key), key.ToString());
+        }
+
+        foreach (var key in new Expression<Func<Shelf, string>>[] { x => x.Title + (object)x.Tags, x => x.Title + x.Number + x.Tags, x => x.Title + (long)x.Number + x.Tags })
+            Assert.DoesNotContain("the cast", Refused(key), key.ToString());
+    }
+
+    /// <summary>In the marker the key is the one without the cast, and is refused where that is.</summary>
+    [TestMethod]
+    public void In_the_marker_an_array_cast_to_a_base_class_is_the_array()
+    {
+        foreach (var (cast, without) in new (Expression<Func<Shelf, string>>, Expression<Func<Shelf, string>>)[]
+                 {
+                     (x => Sql.Unchecked(x.Title + (Array)x.Tags), x => Sql.Unchecked(x.Title + x.Tags)),
+                     (x => x.Title + Sql.Unchecked((Array)x.Tags), x => x.Title + Sql.Unchecked(x.Tags)),
+                     (x => x.Title + (Array)Sql.Unchecked(x.Tags), x => x.Title + Sql.Unchecked(x.Tags)),
+                     (x => Sql.Unchecked((Array)x.Tags + x.Nick), x => Sql.Unchecked(x.Tags + x.Nick)),
+                     (x => Sql.Unchecked(x.Title + x.Number + (Array)x.Tags), x => Sql.Unchecked(x.Title + x.Number + x.Tags)),
+                     (x => Sql.Unchecked(x.Title + ((Array?)x.MaybeTags ?? x.Tags)), x => Sql.Unchecked(x.Title + (x.MaybeTags ?? x.Tags))),
+                 })
+            Assert.AreEqual(Create(pg => pg.BTree(without, name: "ix")), Create(pg => pg.BTree(cast, name: "ix")), cast.ToString());
+
+        foreach (var key in new Expression<Func<Shelf, string>>[] { x => (Array)x.Tags + "a", x => x.Number + ((Array)x.Tags + x.Title), x => (Array)x.Tags + x.Title + x.Short })
+            StringAssert.Contains(Refused(key.InMarker()), "SchemaKit knows of no such query for this one", key.ToString());
+    }
+
+    /// <summary>What is no array in its column is none under the cast either, and is written as it was.</summary>
+    [TestMethod]
+    public void What_is_no_array_in_its_column_is_taken_under_a_cast_to_a_base_class()
+    {
+        foreach (var (key, written) in new (Expression<Func<Shelf, string>>, string)[]
+                 {
+                     (x => x.Title + (Array)x.Data, "((\"Title\" || \"Data\"))"),
+                     (x => x.Title + (Array)x.Spans, "((\"Title\" || \"Spans\"))"),
+                     (x => x.Title + ((Array?)x.Corners ?? Sql.Raw<Array>("'[]'::jsonb")), "((\"Title\" || coalesce(coalesce(\"Corners\", ('[]'::jsonb))::text, '')))"),
+                 })
+            StringAssert.Contains(Create(pg => pg.BTree(key, name: "ix")), written, key.ToString());
+    }
+
+    /// <summary>
     /// The key is EF Core's own text: what C# boxes is cast, and a null has the empty text where the lambda joins it to a text, and none where it joins
     /// it to the array. <c>ArrayKeyTextTests</c> of the kernel's tests holds every group of every kind of operand.
     /// </summary>
@@ -251,5 +329,8 @@ public sealed class ArrayKeyTests
     /// <summary>A condition is refused for its text where it is written (#518), and the marker does not lift that.</summary>
     [TestMethod]
     public void A_condition_that_joins_an_array_is_refused_in_the_marker_too()
-        => StringAssert.Contains(Refused(pg => pg.BTree(x => x.Id, where: x => Sql.Unchecked(x.Title + x.Tags) == "a", name: "ix"), "the condition"), "Tags");
+    {
+        StringAssert.Contains(Refused(pg => pg.BTree(x => x.Id, where: x => Sql.Unchecked(x.Title + x.Tags) == "a", name: "ix"), "the condition"), "Tags");
+        StringAssert.Contains(Refused(pg => pg.BTree(x => x.Id, where: x => Sql.Unchecked(x.Title + (Array)x.Tags) == "a", name: "ix"), "the condition"), "Tags");
+    }
 }
