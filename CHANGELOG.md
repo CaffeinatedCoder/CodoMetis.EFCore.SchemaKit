@@ -6,7 +6,7 @@ One section per version, newest first, in the form
 <!-- The date replaces "unreleased" in the commit that is tagged. release.yml refuses a tag whose
      heading is not `## [x.y.z] — yyyy-mm-dd`, so this heading stops a tag until then. -->
 
-## [11.0.0-rc.1] — unreleased
+## [11.0.0-preview.8] — 2026-12-29
 
 ### Breaking
 
@@ -72,6 +72,10 @@ One section per version, newest first, in the form
 - [Write a package that adds a schema object](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/write-your-own-package.md), a page for whoever writes a contributor of their own: it builds one for PostgreSQL's `bloom` index, says each rule with its reason and the test that holds it, and what a package outside this repository cannot do yet. The contract it is written against stays experimental in `11.0.0` (`SK9001`) ([#628](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/628))
 - In the contract, a dialect says how a statement is written so that a migration and a script carry it, `ISchemaDialect.Carried`: PostgreSQL's writes a text with a line break on one line there. A dialect that does not implement it writes its statements as before ([#541](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/541)).
 - In the contract, a part of a statement carries what is wrong with it. `SqlFragment.WithFinding` attaches a finding, `SqlFragment.Findings` lists them, and one that reaches the statement of your own model is reported with every other finding. A model snapshot that holds such an object is still read ([#545](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/545)).
+
+### Changed
+
+- This preview is `main` as it stands, published in place of the release candidate that was announced, so that no further narrow rule for an unusual lambda goes in first. [Known limits](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/known-limits.md) lists five kinds of lambda for which a declared object is about other rows than the lambda says in C#, or serves no query, while the migration applies. None came from a project's model, and one of them is a key that `11.0.0-preview.7` wrote otherwise ([#812](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/812)).
 
 ### Fixed
 
@@ -408,7 +412,7 @@ The first preview, for `net11.0`, EF Core 11 with `Npgsql.EntityFrameworkCore.Po
 - The contributor contract other packages declare objects through, experimental (`SK9001`) until `rc.1` ([#7](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/7)).
 - Each GitHub release carries a CycloneDX SBOM per package, which lists what a consumer of the package takes on ([#35](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/35)).
 
-[11.0.0-rc.1]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-rc.1
+[11.0.0-preview.8]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.8
 [11.0.0-preview.7]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.7
 [11.0.0-preview.6]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.6
 [11.0.0-preview.5]: https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/releases/tag/v11.0.0-preview.5

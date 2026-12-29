@@ -135,7 +135,7 @@ migration.
 ## Create an object with a text of several lines again
 
 On PostgreSQL, `migrations script --idempotent` indents every line of a statement. Versions before
-`11.0.0-rc.1` wrote a text with a line break, `where: x => x.Note == "first line\nsecond line"`, into
+`11.0.0-preview.8` wrote a text with a line break, `where: x => x.Note == "first line\nsecond line"`, into
 the migration over several lines. If you applied such a migration from an idempotent script, the
 index, constraint or row guard compares with an indented text. The check says `Different` for its
 condition, and `migrations add` writes an empty migration, because your model has not changed.
@@ -152,7 +152,7 @@ Apply both together, in any way you like. The check then says `Present`
 
 The same two migrations put right an object with a backslash in its text, such as
 `where: x => x.Path == @"c:\temp"`, that was created while `standard_conforming_strings` was off. Versions
-before `11.0.0-rc.1` left it to that setting whether PostgreSQL read a backslash or a tab. A migration
+before `11.0.0-preview.8` left it to that setting whether PostgreSQL read a backslash or a tab. A migration
 you have already scaffolded keeps its old text
 (`An_object_built_with_a_backslash_taken_for_an_escape_is_different_and_two_migrations_put_it_right`).
 

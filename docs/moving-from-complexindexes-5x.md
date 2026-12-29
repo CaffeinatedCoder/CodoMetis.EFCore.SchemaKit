@@ -119,7 +119,7 @@ options.UseInternalServiceProvider(provider)
 Declare everything 5.x declared, run `migrations add`, and read what it writes before you apply it.
 
 **`migrations add` fails when you forgot an object of 5.x.** The object is in the snapshot and not in
-your model, so the migration would drop it. From `rc.1` on, the error names every such object with its
+your model, so the migration would drop it. From `preview.8` on, the error names every such object with its
 table ([#479](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/479)). Declare each one you forgot.
 
 **Confirm the ones you no longer want.** The error prints the line for each. Paste it at the end of
