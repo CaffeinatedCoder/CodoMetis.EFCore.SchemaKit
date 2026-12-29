@@ -29,7 +29,7 @@ Work is tracked as labelled issues. Open the issue before the work.
 | Label | Use |
 |---|---|
 | `bug`, `enhancement`, `documentation`, `tests`, `chore` | The type. Exactly one |
-| `package/core`, `package/postgresql`, `package/sqlserver` | Every package the change affects |
+| `package/core`, `package/postgresql`, `package/sqlserver`, `package/sqlite` | Every package the change affects |
 | `area/indexes`, `area/expression-indexes`, `area/constraints`, `area/migrations`, `area/release` | The concern |
 | `severity/critical`, `severity/high`, `severity/medium`, `severity/low` | On a bug |
 | `silent` | A bug that answers wrongly without throwing: the migration scaffolds and applies, and the database differs from the model |
