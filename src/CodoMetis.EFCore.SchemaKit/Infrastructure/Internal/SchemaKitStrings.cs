@@ -325,10 +325,11 @@ internal static class SchemaKitStrings
            "as it is the database would read it as what the converter wrote. Compare the property with a value of its own type, or write the comparison of " +
            $"what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
 
-    public static string TextBesideAConvertedChar(object node, string entityType, string path, string text)
-        => $"'{node}' on {entityType} puts the text \"{text}\" beside '{path}', a char that is stored through a value converter, which C# takes under object. C# compares two " +
-           $"references there, which are equal in no row. Written as the column stores the character, the text would equal every row that holds that character. Compare the property with a char (x.{path} == 'A'), or " +
-           $"write the comparison of what is stored as SQL with the property's path, Sql.Raw<bool>(\"{{{path}}} = …\").";
+    // Took the place of TextBesideAConvertedChar, which asked what a char's converter stores (#798).
+    public static string OneSideCastToObject(object node, string entityType)
+        => $"'{node}' on {entityType} casts one side alone to object: C# compares two references there, and the declaration would compare the values. " +
+           "Take the cast off and compare the property with a value of its own type (x.Code == \"A\", x.Grade == 'A'), cast both sides ((object)x.Code == (object)\"A\"), or " +
+           "put Sql.Unchecked(…) around the comparison, where it compares the values.";
 
     public static string ConvertedInsideAnExpression(object node, string path)
         => $"'{node}' reads '{path}' inside an expression, and '{path}' is stored through a value converter: the column holds what the converter " +

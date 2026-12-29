@@ -12,7 +12,7 @@ internal static partial class LambdaTranslator
 {
     /// <summary>
     /// Refuses a column beside something where the pair of its store type and its C# type is none the provider's package has
-    /// measured, beside a value its converter makes another one, and a char stored as something else beside a text. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
+    /// measured, beside a value its converter makes another one, and a comparison of which one side alone is cast to <see cref="object" />. It is asked behind every other rule for the same node, so that a value the column cuts is refused as that.
     /// </summary>
     /// <remarks>
     /// Asked of each operand that is a property by itself. One inside a function is that function's input and stands beside
@@ -35,25 +35,61 @@ internal static partial class LambdaTranslator
                 && root.Facts.CutOf(path, value) is { } cut)
                 throw new NotSupportedException(SchemaKitStrings.ValueDoesNotComeBack(node, root.Facts.EntityType, path, cutting, cut));
 
-            // A text beside a char that alone is cast, (object)x.Grade != "A" (#798). It was made the char it is and written through the
-            // converter, "Grade" <> 65, which leaves out the row with 'A'. C# compares two references and EF Core's query the column's
-            // text, "Grade"::text <> 'A', and both keep that row. Taken where the column holds the very text, as SQL Server's of a char does, which a
-            // converter that makes another char does not, and for a text that is cast too, (object)"A", which the query writes through the converter
-            // as well. A number is never the text, whatever its digits: the character 5 stored as a decimal is 5.00 to the query.
-            if (node is BinaryExpression beside && ValueComparison(beside, root) is var (side, asked, one) && asked == path && one is string text
-                && (Nullable.GetUnderlyingType(Conversions.Peel(side).Core.Type) ?? Conversions.Peel(side).Core.Type) == typeof(char)
-                && (ReferenceEquals(side, beside.Left) ? beside.Right : beside.Left).Type == typeof(string)
-                && root.Facts.Literal(path, text) is { Stored: var held }
-                && !text.Equals(held is char character ? character.ToString() : held as string, StringComparison.Ordinal))
-                throw new NotSupportedException(SchemaKitStrings.TextBesideAConvertedChar(node, root.Facts.EntityType, path, text));
-
             if (node is BinaryExpression { NodeType: not (ExpressionType.Equal or ExpressionType.NotEqual) } order && ComparisonOperators.ContainsKey(order.NodeType)
                 && root.Facts.WhyNotOrdered(path, root.Spelling) is { } reason)
                 throw new NotSupportedException(SchemaKitStrings.OrderOfAnEnum(node, root.Facts.EntityType, path, reason));
         }
+
+        if (node is BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual } equality && CastOnOneSide(equality) is not null && root.Facts.OfTheModel
+            && !RawSql.Is(Conversions.Peel(equality.Left).Core) && !RawSql.Is(Conversions.Peel(equality.Right).Core) && new ReadOutside(root).Any(equality))
+            throw new NotSupportedException(SchemaKitStrings.OneSideCastToObject(node, root.Facts.EntityType));
     }
 
-    // The one place Sql.Unchecked is asked about: what it lifts is refused over these and over nothing else. The columns that
+    /// <summary>
+    /// The side of a comparison that alone is cast to <see cref="object" />, <c>(object)x.Code != "A"</c>, beside one of
+    /// a type that is another class or interface; null where there is none.
+    /// </summary>
+    /// <remarks>
+    /// C# compares two references then, and the declaration would compare the values. EF Core's query does the one or the other by the
+    /// column's converter, its type and the value (#798, #801, #806, #807), so no text is right. With both sides cast, or beside a
+    /// variable that is an <see cref="object" />, it compares the values, and the declaration finds its rows, but
+    /// for a read-only static field, which the query has as a constant (#808).
+    /// </remarks>
+    /// <param name="comparison">The comparison, by <c>==</c> or <c>!=</c>.</param>
+    internal static System.Linq.Expressions.Expression? CastOnOneSide(BinaryExpression comparison)
+    {
+        return IsCast(comparison.Left) && IsAnotherReference(comparison.Right.Type) ? comparison.Left
+             : IsCast(comparison.Right) && IsAnotherReference(comparison.Left.Type) ? comparison.Right
+             :                                                                        null;
+
+        static bool IsAnotherReference(Type type) => type != typeof(object) && !type.IsValueType;
+    }
+
+    // A cast in the lambda, and no variable or property that is an object by itself. A ?? is one where the cast is on an operand of it.
+    internal static bool IsCast(System.Linq.Expressions.Expression node)
+        => node.Type == typeof(object)
+           && (UncheckedParts.Is(node) ? IsCast(((MethodCallExpression)node).Arguments[0])
+               : Conversions.Converted(node) is not null || (node is BinaryExpression { NodeType: ExpressionType.Coalesce } coalesce && (IsCast(coalesce.Left) || IsCast(coalesce.Right))));
+
+    // Whether a part reads a property outside Sql.Unchecked. The whole part is asked, since the cast may be around something computed.
+    private sealed class ReadOutside(Scope root) : ExpressionVisitor
+    {
+        private bool _found;
+
+        public bool Any(System.Linq.Expressions.Expression part)
+        {
+            Visit(part);
+            return _found;
+        }
+
+        protected override System.Linq.Expressions.Expression VisitMember(MemberExpression node)
+        {
+            if (IsOfEntity(node, root) && !root.Unchecked.Contains(node)) _found = true;
+            return base.VisitMember(node);
+        }
+    }
+
+    // Where Sql.Unchecked is asked about for a column: what it lifts is refused over these, over a cast on one side (ReadOutside) and over a key that joins an array (RequireJoinable). The columns that
     // stand beside something, with their paths, where the model is known. Beside SQL written by hand alone nothing is judged; two
     // operands that are none stand beside each other, whatever else is in the chain.
     private static IEnumerable<(System.Linq.Expressions.Expression Column, string Path)> OutsideTheMarker(IEnumerable<System.Linq.Expressions.Expression> operands, Scope root)

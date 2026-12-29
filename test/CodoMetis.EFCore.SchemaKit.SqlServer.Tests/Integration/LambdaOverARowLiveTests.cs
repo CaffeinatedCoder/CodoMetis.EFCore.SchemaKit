@@ -299,7 +299,7 @@ public sealed class LambdaOverARowLiveTests
         }
     }
 
-    /// <summary>A row with a <c>char</c> as SQL Server's provider stores one, and one stored as its number.</summary>
+    /// <summary>A row with a <c>char</c> and a text as they are and through a converter.</summary>
     private sealed class Graded
     {
         public int Id { get; set; }
@@ -307,6 +307,8 @@ public sealed class LambdaOverARowLiveTests
         public char Number { get; set; }
         public char Next { get; set; }
         public char Digit { get; set; }
+        public string Text { get; set; } = "";
+        public string Prefixed { get; set; } = "";
         public GradedDocument Document { get; set; } = new();
     }
 
@@ -323,12 +325,12 @@ public sealed class LambdaOverARowLiveTests
     }
 
     /// <summary>
-    /// A text beside a <c>char</c> (#798). The provider stores a <c>char</c> through a converter of its own, as the text it is, and the
-    /// condition finds the rows of EF Core's query. Beside one stored as its number it does where the text is
-    /// cast too; where it is not, the query finds the rows C# says, and the condition is refused.
+    /// A comparison of which one side alone is cast to <c>object</c> is refused (#798, #801, #807): EF Core's query finds the rows C#
+    /// says or the object's, by the column's converter and by what the value is held as. With both sides cast, with none, and beside a
+    /// variable that is an <c>object</c>, it finds the object's.
     /// </summary>
     [TestMethod]
-    public void A_text_beside_a_char_finds_the_rows_of_EF_Cores_query_or_is_refused()
+    public void A_cast_to_object_on_one_side_is_refused_and_what_is_taken_finds_the_rows_of_EF_Cores_query()
     {
         static void Model(EntityTypeBuilder<Graded> graded)
         {
@@ -336,31 +338,41 @@ public sealed class LambdaOverARowLiveTests
             graded.Property(x => x.Number).HasConversion<int>();
             graded.Property(x => x.Next).HasConversion(v => (char)(v + 1), v => (char)(v - 1));
             graded.Property(x => x.Digit).HasConversion(v => (decimal)(v - '0'), v => (char)((int)v + '0')).HasPrecision(18, 2);
+            graded.Property(x => x.Prefixed).HasConversion(v => "p" + v, v => v.Substring(1));
             graded.ComplexProperty(x => x.Document, document => document.ToJson().Property(x => x.Letter).HasConversion<int>());
         }
 
         var text = "A";
-        (Expression<Func<Graded, bool>> Lambda, string? Refused, string Rows)[] rows =
+        object boxed = "A";
+        IEnumerable<char> chars = "A";
+#pragma warning disable CS0252, CS0253 // Two references are compared on purpose. The compiler warns of a variable that is an object, and not of a cast by hand.
+        (Expression<Func<Graded, bool>> Lambda, bool IsRefused, string Rows)[] rows =
         [
-            (x => (object)x.Plain == "A", null, "1"), (x => (object)x.Plain != "A", null, "2"), (x => (object)x.Plain != text, null, "2"), (x => (object)x.Plain != (object)"A", null, "2"),
-            (x => (object)x.Number == (object)"A", null, "1"), (x => (object)x.Number != (object)"A", null, "2"), (x => (object)x.Number != (object)text, null, "2"),
-            (x => (object)x.Number == "A", "beside 'Number'", ""), (x => (object)x.Number != "A", "beside 'Number'", "1,2"), (x => (object)x.Number != text, "beside 'Number'", "1,2"),
-            (x => (object)x.Next == "A", "beside 'Next'", ""), (x => (object)x.Next != text, "beside 'Next'", "1,2"), (x => (object)x.Next != (object)"A", null, "2"),
-            (x => (object)x.Digit == "5", "beside 'Digit'", ""), (x => (object)x.Digit != "5", "beside 'Digit'", "1,2"),
-            (x => (object)x.Document.Letter == "A", "beside 'Document.Letter'", ""), (x => (object)x.Document.Letter != "A", "beside 'Document.Letter'", "1,2"),
+            // The query finds what C# says, and the object would not.
+            (x => (object)x.Number == "A", true, ""), (x => (object)x.Number != "A", true, "1,2"), (x => (object)x.Number != text, true, "1,2"), (x => (object)x.Next != text, true, "1,2"), (x => (object)x.Digit != "5", true, "1,2"), (x => (object)x.Document.Letter != "A", true, "1,2"),
+            (x => (object)x.Prefixed == "A", true, ""), (x => (object)x.Prefixed != text, true, "1,2"), (x => x.Prefixed != (object)"A", true, "1,2"), (x => x.Prefixed != (object)text, true, "1,2"),
+            (x => (object)x.Number != chars, true, "1,2"), (x => (object)x.Plain != chars, true, "1,2"), (x => (object)x.Text != chars, true, "1,2"), (x => (object)x.Prefixed != chars, true, "1,2"),
+
+            // It finds the object's, which is the price of one rule.
+            (x => (object)x.Plain == "A", true, "1"), (x => (object)x.Plain != text, true, "2"), (x => (object)x.Text != "A", true, "2"), (x => x.Text != (object)text, true, "2"),
+
+            (x => (object)x.Number != (object)"A", false, "2"), (x => (object)x.Number == (object)text, false, "1"), (x => (object)x.Next != (object)"A", false, "2"), (x => (object)x.Plain != (object)"A", false, "2"),
+            (x => (object)x.Text != (object)"A", false, "2"), (x => (object)x.Prefixed != (object)text, false, "2"), (x => x.Prefixed != boxed, false, "2"), (x => x.Text != boxed, false, "2"), (x => x.Prefixed != "A", false, "2"), (x => x.Number != 'A', false, "2"),
+            (x => (object?)x.Text != null, false, "1,2"),
         ];
+#pragma warning restore CS0252, CS0253
 
         using var database = new LiveDatabase();
         using var context = new Grades(database.ConnectionString, Model);
         context.Database.EnsureCreated();
-        context.AddRange(new Graded { Id = 1, Plain = 'A', Number = 'A', Next = 'A', Digit = '5', Document = { Letter = 'A' } }, new Graded { Id = 2, Plain = 'B', Number = 'B', Next = 'B', Digit = '6', Document = { Letter = 'B' } });
+        context.AddRange(new Graded { Id = 1, Plain = 'A', Number = 'A', Next = 'A', Digit = '5', Text = "A", Prefixed = "A", Document = { Letter = 'A' } }, new Graded { Id = 2, Plain = 'B', Number = 'B', Next = 'B', Digit = '6', Text = "B", Prefixed = "B", Document = { Letter = 'B' } });
         context.SaveChanges();
         using var connection = database.Open();
-        foreach (var (lambda, refused, found) in rows)
+        foreach (var (lambda, isRefused, found) in rows)
         {
             Assert.AreEqual(found, string.Join(",", context.Set<Graded>().Where(lambda).Select(x => x.Id).OrderBy(id => id)), $"EF Core's query, {lambda}");
-            if (refused is not null)
-                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Spelled.Condition(lambda, Model), lambda.ToString()).Message, $"{refused}, a char that is stored through a value converter", lambda.ToString());
+            if (isRefused)
+                StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Spelled.Condition(lambda, Model), lambda.ToString()).Message, "casts one side alone to object", lambda.ToString());
             else
                 Assert.AreEqual(found, string.Join(",", connection.Column($"SELECT [Id] FROM [graded] WHERE {Spelled.Condition(lambda, Model)} ORDER BY [Id]")), lambda.ToString());
         }

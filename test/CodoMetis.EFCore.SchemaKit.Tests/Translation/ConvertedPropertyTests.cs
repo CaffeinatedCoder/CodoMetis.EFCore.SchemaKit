@@ -67,6 +67,8 @@ public sealed class StoredRow
     public KindLevel LevelAsText { get; set; }
     public int PlainInt { get; set; }
     public char PlainChar { get; set; }
+    public string PlainText { get; set; } = "";
+    public string? NPlainText { get; set; }
     public float PlainFloat { get; set; }
     public StoredDocument Document { get; set; } = new();
 }
@@ -126,7 +128,7 @@ public sealed class ConvertedPropertyTests
         => [.. Enumerable.Range(0, 5).Select(i => new StoredRow
         {
             Id = i + 1,
-            CharAsNumber = "A5\0\ue000a"[i], NCharAsNumber = new char?[] { 'A', '5', null, '\ue000', 'a' }[i], CharAsText = "A5\u0001\ue000a"[i], PlainChar = "A56xa"[i],
+            CharAsNumber = "A5\0\ue000a"[i], NCharAsNumber = new char?[] { 'A', '5', null, '\ue000', 'a' }[i], CharAsText = "A5\u0001\ue000a"[i], PlainChar = "A56xa"[i], PlainText = new[] { "A", "5", " ", "pA", "a" }[i], NPlainText = new[] { "A", "5", null, "pA", "a" }[i],
             CharAsLong = "A56xa"[i], CharAsString = "A56xa"[i], CharAsTheNext = "A56xa"[i], CharAsLower = "A5\ue000XB"[i], DigitAsDecimal = "05912"[i], Document = new StoredDocument { Letter = "A56xa"[i] },
             ByteTens = new byte[] { 0, 5, 50, 65, 30 }[i], ShortTens = new short[] { 0, 5, -5, 650, 7000 }[i], IntTens = new[] { 0, 5, -5, 65, 500000000 }[i], NIntTens = new int?[] { null, 5, -5, 65, 500000000 }[i],
             IntAsText = new[] { 0, 5, -5, 65, 500000000 }[i], IntAsLong = new[] { 0, 5, -5, 65, 500000000 }[i], PlainInt = new[] { 0, 5, -5, 65, 500000000 }[i], UintTens = new uint[] { 0, 5, 50, 65, 500000000 }[i], LongAsText = new[] { 0, 5, -5, 65, 5000000000 }[i],
@@ -252,96 +254,126 @@ public sealed class ConvertedPropertyTests
 
     private const string One = "A";
     private static readonly string Text = "A";
+    private static readonly string? None = null;
+    private static object Boxed { get; } = "A"; // No readonly field: EF Core reads one as a constant.
+    private static readonly IEnumerable<char> Chars = "A";
+    private static readonly IComparable Comparable = "A";
+    private static readonly StoredTag Tagged = new("A");
+
+#pragma warning disable CS0252, CS0253 // Two references are compared on purpose. The compiler warns of a variable that is an object, and not of a cast by hand.
+    /// <summary>
+    /// Comparisons of which one side alone is cast to <c>object</c>, in every shape one can have (#798, #801, #806, #807), with
+    /// what each is written as in PostgreSQL's and SQL Server's spelling inside the marker. Outside it each is refused.
+    /// </summary>
+    private static readonly (Expression<Func<StoredRow, bool>> Lambda, string OnPostgres, string OnSqlServer)[] OnOneSide =
+    [
+        // The property is cast and the text is not: a constant and a variable, on either side, under == and !=.
+        (x => (object)x.Prefixed == One, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'"), (x => (object)x.Prefixed != Text, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"), (x => One == (object)x.Prefixed, "'pA' = {Prefixed}", "N'pA' = {Prefixed}"), (x => Text != (object)x.Prefixed, "'pA' <> {Prefixed}", "N'pA' <> {Prefixed}"),
+        (x => (object)x.PlainText != One, "{PlainText} <> 'A'", "{PlainText} <> N'A'"), (x => (object)x.PlainText == Text, "{PlainText} = 'A'", "{PlainText} = N'A'"),
+        (x => (object?)x.NPlainText != One, "({NPlainText} <> 'A' OR {NPlainText} IS NULL)", "({NPlainText} <> N'A' OR {NPlainText} IS NULL)"),
+
+        // The text is cast and the property is not.
+        (x => x.Prefixed != (object)One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"), (x => x.Prefixed == (object)Text, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'"), (x => (object)Text != x.Prefixed, "'pA' <> {Prefixed}", "N'pA' <> {Prefixed}"), (x => x.PlainText != (object)One, "{PlainText} <> 'A'", "{PlainText} <> N'A'"),
+
+        // A char, stored as its number, as another text, as another char, as the character and as a decimal, and a char?.
+        (x => (object)x.CharAsNumber == One, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != Text, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => One != (object)x.CharAsNumber, "65 <> {CharAsNumber}", "65 <> {CharAsNumber}"),
+        (x => (object)(char?)x.CharAsNumber != One, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => (object?)x.NCharAsNumber != One, "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)"),
+        (x => (object)x.CharAsLong != One, "{CharAsLong} <> 65", "{CharAsLong} <> CAST(65 AS bigint)"), (x => (object)x.CharAsText != Text, "{CharAsText} <> '65'", "{CharAsText} <> N'65'"), (x => (object)x.CharAsString != One, "{CharAsString} <> 'A'", "{CharAsString} <> N'A'"),
+        (x => (object)x.CharAsTheNext != One, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"), (x => (object)x.CharAsLower == One, "{CharAsLower} = 'a'", "{CharAsLower} = N'a'"), (x => (object)x.DigitAsDecimal != "5", "{DigitAsDecimal} <> 5.0", "{DigitAsDecimal} <> 5.0"),
+        (x => (object)x.PlainChar == One, "{PlainChar} = 'A'", "{PlainChar} = N'A'"), (x => (object)x.PlainChar != " ", "{PlainChar} <> ' '", "{PlainChar} <> N' '"),
+
+        // Another type of reference on the other side: a text held as its characters or as an interface, and a value object.
+        (x => (object)x.PlainChar != Chars, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'"), (x => (object)x.PlainText != Chars, "{PlainText} <> 'A'", "{PlainText} <> N'A'"), (x => (object)x.CharAsNumber != (IComparable)One, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => (object)x.Prefixed != Comparable, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
+        (x => (object)x.Tag != Tagged, "{Tag} <> 'A'", "{Tag} <> N'A'"), (x => x.PrefixedTag == (object)Tagged, "{PrefixedTag} = 'pA'", "{PrefixedTag} = N'pA'"), (x => (IComparable)x.Prefixed != (object)One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
+
+        // Two columns, a member of a JSON document, a cast under another one, under checked and around something computed.
+        (x => (object)x.PlainText != x.NPlainText, "({PlainText} <> {NPlainText} OR {NPlainText} IS NULL)", "({PlainText} <> {NPlainText} OR {NPlainText} IS NULL)"), (x => x.PlainText == (object?)x.NPlainText, "{PlainText} = {NPlainText}", "{PlainText} = {NPlainText}"),
+        (x => (object)x.Document.Letter != One, "{Document.Letter} <> 65", "{Document.Letter} <> 65"), (x => (object)(object)x.Prefixed != One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"), (x => checked((object)x.Prefixed != One), "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
+        (x => (object)x.PlainText.ToLower() != "a", "lower({PlainText}) <> 'a'", "LOWER({PlainText}) <> N'a'"), (x => x.PlainText.ToLower() == (object)"a", "lower({PlainText}) = 'a'", "LOWER({PlainText}) = N'a'"),
+
+        // Inside a ??, around one, under a negation and behind an &&.
+        (x => ((object?)x.NPlainText ?? "Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "ISNULL({NPlainText}, N'Z') <> N'A'"), (x => (x.NPlainText ?? (object)"Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "COALESCE({NPlainText}, N'Z') <> N'A'"), (x => (object)(x.NPlainText ?? "Z") != One, "coalesce({NPlainText}, 'Z') <> 'A'", "ISNULL({NPlainText}, N'Z') <> N'A'"),
+        (x => !((object)x.Prefixed == One), "NOT ({Prefixed} = 'pA')", "{Prefixed} <> N'pA'"), (x => x.Id > 0 && (object)x.Prefixed != One, "({Id} > 0 AND {Prefixed} <> 'pA')", "({Id} > 0 AND {Prefixed} <> N'pA')"),
+    ];
 
     /// <summary>
-    /// A text beside a <c>char</c>, by which of the two is cast (#798). Refused is the text that is not cast, beside a
-    /// <c>char</c> whose column holds something else: the text was made the character and written through the converter,
-    /// <c>"Grade" &lt;&gt; 65</c>, and left out the row that C# and EF Core's query keep.
+    /// What stays taken: no cast, both sides cast, a null test, and a variable that is an <c>object</c> by itself. For each EF Core's
+    /// query finds the object's rows, but for a cast beside such a variable, for which it has none.
     /// </summary>
-    private static readonly (Expression<Func<StoredRow, bool>> Lambda, string? Refused, string OnPostgres, string OnSqlServer)[] Texts =
+    private static readonly (Expression<Func<StoredRow, bool>> Lambda, string OnPostgres, string OnSqlServer, bool HasAQuery)[] Taken =
     [
-        (x => (object)x.CharAsNumber == One, "CharAsNumber", "", ""), (x => (object)x.CharAsNumber != One, "CharAsNumber", "", ""), (x => One == (object)x.CharAsNumber, "CharAsNumber", "", ""), (x => One != (object)x.CharAsNumber, "CharAsNumber", "", ""),
-        (x => (object)x.CharAsNumber == Text, "CharAsNumber", "", ""), (x => (object)x.CharAsNumber != Text, "CharAsNumber", "", ""), (x => Text == (object)x.CharAsNumber, "CharAsNumber", "", ""), (x => Text != (object)x.CharAsNumber, "CharAsNumber", "", ""),
-        (x => !((object)x.CharAsNumber == One), "CharAsNumber", "", ""), (x => x.Id > 0 && (object)x.CharAsNumber != One, "CharAsNumber", "", ""), (x => (object)(char?)x.CharAsNumber != One, "CharAsNumber", "", ""),
-        (x => (object?)x.NCharAsNumber == One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber != One, "NCharAsNumber", "", ""), (x => (object?)x.NCharAsNumber == Text, "NCharAsNumber", "", ""), (x => Text != (object?)x.NCharAsNumber, "NCharAsNumber", "", ""),
-        (x => (object)x.CharAsText == One, "CharAsText", "", ""), (x => (object)x.CharAsText != Text, "CharAsText", "", ""),
-        (x => (object)x.CharAsLong == One, "CharAsLong", "", ""), (x => (object)x.CharAsLong != Text, "CharAsLong", "", ""),
+        (x => (object)x.CharAsNumber == (object)One, "{CharAsNumber} = 65", "{CharAsNumber} = 65", true), (x => (object)One != (object)x.CharAsNumber, "65 <> {CharAsNumber}", "65 <> {CharAsNumber}", true), (x => (object?)x.NCharAsNumber != (object)Text, "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", true),
+        (x => (object)x.CharAsText == (object)One, "{CharAsText} = '65'", "{CharAsText} = N'65'", true), (x => (object)x.CharAsTheNext != (object)One, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'", true), (x => (object)x.PlainChar != (object)One, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'", true),
+        (x => (object)x.Prefixed != (object)One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true), (x => (object)x.PlainText == (object)Text, "{PlainText} = 'A'", "{PlainText} = N'A'", true), (x => (object)x.Tag != (object)Tagged, "{Tag} <> 'A'", "{Tag} <> N'A'", true), (x => (object)x.PlainText == (object?)x.NPlainText, "{PlainText} = {NPlainText}", "{PlainText} = {NPlainText}", true),
+        (x => ((object?)x.NPlainText ?? "Z") != (object)One, "coalesce({NPlainText}, 'Z') <> 'A'", "ISNULL({NPlainText}, N'Z') <> N'A'", true),
 
-        // A converter that makes another char, one that changes the case alone, and one whose number the query writes with its decimal places.
-        (x => (object)x.CharAsTheNext == One, "CharAsTheNext", "", ""), (x => (object)x.CharAsTheNext != One, "CharAsTheNext", "", ""), (x => Text != (object)x.CharAsTheNext, "CharAsTheNext", "", ""),
-        (x => (object)x.CharAsLower == One, "CharAsLower", "", ""), (x => (object)x.CharAsLower != Text, "CharAsLower", "", ""),
-        (x => (object)x.DigitAsDecimal == "5", "DigitAsDecimal", "", ""), (x => (object)x.DigitAsDecimal != "5", "DigitAsDecimal", "", ""),
+        (x => x.CharAsNumber == 'A', "{CharAsNumber} = 65", "{CharAsNumber} = 65", true), (x => x.CharAsTheNext != 'A', "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'", true), (x => x.Prefixed == One, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'", true), (x => x.Prefixed != Text, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true),
 
-        // A member of a JSON document, and other texts than one.
-        (x => (object)x.Document.Letter == One, "Document.Letter", "", ""), (x => (object)x.Document.Letter != Text, "Document.Letter", "", ""), (x => One != (object)x.Document.Letter, "Document.Letter", "", ""),
-        (x => (object)x.CharAsNumber != "5", "CharAsNumber", "", ""), (x => (object)x.CharAsNumber == "a", "CharAsNumber", "", ""), (x => (object)x.CharAsTheNext != "5", "CharAsTheNext", "", ""),
+        // A null test, whatever is null: C# finds the rows without a value under a cast too.
+        (x => (object?)x.NPlainText == null, "{NPlainText} IS NULL", "{NPlainText} IS NULL", true), (x => (object?)x.NPlainText != None, "{NPlainText} IS NOT NULL", "{NPlainText} IS NOT NULL", true), (x => (object?)x.NPrefixed != null, "{NPrefixed} IS NOT NULL", "{NPrefixed} IS NOT NULL", true), (x => x.NPrefixed == (object?)None, "{NPrefixed} IS NULL", "{NPrefixed} IS NULL", true),
 
-        // The text is cast too, and the query writes it through the converter as well.
-        (x => (object)x.CharAsNumber == (object)One, null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)One != (object)x.CharAsNumber, null, "65 <> {CharAsNumber}", "65 <> {CharAsNumber}"),
-        (x => (object)x.CharAsNumber != (object)Text, null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => (object?)x.NCharAsNumber != (object)One, null, "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)", "({NCharAsNumber} <> 65 OR {NCharAsNumber} IS NULL)"),
-        (x => (object)x.CharAsText == (object)One, null, "{CharAsText} = '65'", "{CharAsText} = N'65'"), (x => (object)x.CharAsTheNext != (object)One, null, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"),
+        // A variable that is an object has no cast. The first two are the same value as x.Prefixed != (object)Text, for which the query finds other rows.
+        (x => x.Prefixed != Boxed, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", true), (x => Boxed == x.Prefixed, "'pA' = {Prefixed}", "N'pA' = {Prefixed}", true), (x => (x.NPlainText ?? Boxed) != One, "coalesce({NPlainText}, 'A') <> 'A'", "COALESCE({NPlainText}, N'A') <> N'A'", true),
+        (x => (object)x.Prefixed != Boxed, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", false), (x => (object)x.CharAsNumber != Boxed, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65", false),
 
-        // A char as it is, and one in a column that holds the very text, as SQL Server's does through its own converter.
-        (x => x.CharAsNumber == 'A', null, "{CharAsNumber} = 65", "{CharAsNumber} = 65"), (x => (object)x.CharAsNumber != (object)'A', null, "{CharAsNumber} <> 65", "{CharAsNumber} <> 65"), (x => x.CharAsTheNext != 'A', null, "{CharAsTheNext} <> 'B'", "{CharAsTheNext} <> N'B'"),
-        (x => (object)x.PlainChar == One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"), (x => (object)x.PlainChar != Text, null, "{PlainChar} <> 'A'", "{PlainChar} <> N'A'"), (x => One != (object)x.PlainChar, null, "'A' <> {PlainChar}", "N'A' <> {PlainChar}"),
-        (x => (object)x.PlainChar == (object)One, null, "{PlainChar} = 'A'", "{PlainChar} = N'A'"),
-        (x => (object)x.CharAsString == One, null, "{CharAsString} = 'A'", "{CharAsString} = N'A'"), (x => (object)x.CharAsString != Text, null, "{CharAsString} <> 'A'", "{CharAsString} <> N'A'"),
-
-        // A string with a converter is no char: the text is a value of its own type.
-        (x => x.Prefixed == One, null, "{Prefixed} = 'pA'", "{Prefixed} = N'pA'"), (x => x.Prefixed != Text, null, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'"),
+        // Another type than object is none: EF Core has no query for it.
+        (x => (IComparable)x.Prefixed != One, "{Prefixed} <> 'pA'", "{Prefixed} <> N'pA'", false),
     ];
+
+#pragma warning restore CS0252, CS0253
+
+    private static string Sql(string template) => "SELECT \"Id\" AS \"Value\" FROM stored WHERE " + System.Text.RegularExpressions.Regex.Replace(template.Replace("{Document.Letter}", "(\"Document\" ->> 'Letter')::int"), @"\{(\w+)\}", "\"$1\"");
 
     private static string InCSharp(Expression<Func<StoredRow, bool>> lambda, List<StoredRow> rows) => string.Join(",", rows.Where(lambda.Compile()).Select(row => row.Id));
 
     [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
-    public void A_text_that_is_not_cast_beside_a_char_stored_as_something_else_is_refused(Provider provider)
+    public void A_comparison_with_one_side_alone_cast_to_object_is_refused_outside_the_marker(Provider provider)
     {
         using var context = new Stored(KindsFamily.Options().UseProvider(provider).Options);
         var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(StoredRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
         var spelling = provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling;
-        foreach (var (lambda, path, onPostgres, onSqlServer) in Texts)
+        foreach (var (lambda, onPostgres, onSqlServer) in OnOneSide)
         {
-            // Where the lambda is written nothing knows the converter, and inside the marker the comparison is taken.
+            // Where the lambda is written nothing is refused: the marker is asked when the model is finalized.
             var unbound = UnboundLambda.Of(lambda, spelling, isPredicate: true);
-            var marked = UnboundLambda.Of(lambda.InMarker(), spelling, isPredicate: true).Translate(facts);
-            if (path is null)
-            {
-                Assert.AreEqual(provider == Provider.SqlServer ? onSqlServer : onPostgres, unbound.Translate(facts), lambda.ToString());
-                Assert.AreEqual(unbound.Translate(facts), marked, lambda.ToString());
-                continue;
-            }
-
-            var refused = Assert.ThrowsExactly<NotSupportedException>(() => unbound.Translate(facts), lambda.ToString()).Message;
-            var text = new[] { "5", "a" }.FirstOrDefault(other => lambda.ToString().Contains($"\"{other}\"", StringComparison.Ordinal)) ?? One;
-            StringAssert.Contains(refused, $"on StoredRow puts the text \"{text}\" beside '{path}', a char that is stored through a value converter", lambda.ToString());
-            StringAssert.Contains(refused, $"Compare the property with a char (x.{path} == 'A')", lambda.ToString());
-
-            // Two references, which are equal in no row: nobody loses a condition that says something.
-            Assert.IsTrue(InCSharp(lambda, Rows()) is "" or "1,2,3,4,5", lambda.ToString());
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => unbound.Translate(facts), lambda.ToString()).Message, "on StoredRow casts one side alone to object", lambda.ToString());
+            Assert.AreEqual(provider == Provider.SqlServer ? onSqlServer : onPostgres, UnboundLambda.Of(lambda.InMarker(), spelling, isPredicate: true).Translate(facts), lambda.ToString());
         }
-    }
 
-    /// <summary>
-    /// A record: a text the lambda holds as something else than a <c>string</c> is taken as before. EF Core has no
-    /// query for the first two, and the third is the tree of a text that is cast too (#798, #807).
-    /// </summary>
-    [TestMethod, DataRow(Provider.Npgsql), DataRow(Provider.SqlServer)]
-    public void A_text_held_as_something_else_than_a_string_beside_a_char_is_taken_as_before(Provider provider)
-    {
-        IComparable comparable = One;
-        object boxed = One;
-        using var context = new Stored(KindsFamily.Options().UseProvider(provider).Options);
-        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(StoredRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
-        foreach (var lambda in new Expression<Func<StoredRow, bool>>[] { x => (object)x.CharAsNumber != (IComparable)One, x => (object)x.CharAsNumber != comparable, x => (object)x.CharAsNumber != boxed })
+        foreach (var (lambda, onPostgres, onSqlServer, _) in Taken)
         {
-            Assert.AreEqual("{CharAsNumber} <> 65", UnboundLambda.Of(lambda, provider == Provider.SqlServer ? SqlServerSchema.Spelling : Shipped.Spelling, isPredicate: true).Translate(facts), lambda.ToString());
-            Assert.ThrowsExactly<InvalidOperationException>(() => context.Set<StoredRow>().Where(lambda).ToQueryString(), lambda.ToString());
+            Assert.AreEqual(provider == Provider.SqlServer ? onSqlServer : onPostgres, UnboundLambda.Of(lambda, spelling, isPredicate: true).Translate(facts), lambda.ToString());
+            Assert.AreEqual(provider == Provider.SqlServer ? onSqlServer : onPostgres, UnboundLambda.Of(lambda.InMarker(), spelling, isPredicate: true).Translate(facts), lambda.ToString());
         }
     }
 
+#pragma warning disable CS0252, CS0253 // Two references are compared on purpose. The compiler warns of a variable that is an object, and not of a cast by hand.
+    /// <summary>The marker is around the column, or it is around nothing: a value has no type of the database's.</summary>
+    [TestMethod]
+    public void The_marker_lifts_a_cast_on_one_side_where_every_property_of_the_comparison_is_inside_it()
+    {
+        using var context = new Stored(KindsFamily.Options().UseProvider(Provider.Npgsql).Options);
+        var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(StoredRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
+        string Written(Expression<Func<StoredRow, bool>> lambda) => UnboundLambda.Of(lambda, Shipped.Spelling, isPredicate: true).Translate(facts);
+
+        Assert.AreEqual("{Prefixed} <> 'pA'", Written(x => CodoMetis.EFCore.SchemaKit.Sql.Unchecked((object)x.Prefixed) != One));
+        Assert.AreEqual("({Id} > 0 AND {Prefixed} <> 'pA')", Written(x => x.Id > 0 && CodoMetis.EFCore.SchemaKit.Sql.Unchecked((object)x.Prefixed != One)));
+        foreach (var lambda in new Expression<Func<StoredRow, bool>>[]
+                 {
+                     x => x.Prefixed != CodoMetis.EFCore.SchemaKit.Sql.Unchecked((object)Text), x => (object)CodoMetis.EFCore.SchemaKit.Sql.Unchecked(x.PlainText) != x.NPlainText,
+                     x => CodoMetis.EFCore.SchemaKit.Sql.Unchecked((object)x.Prefixed != One) && (object)x.PlainText != One,
+                 })
+            StringAssert.Contains(Assert.ThrowsExactly<NotSupportedException>(() => Written(lambda), lambda.ToString()).Message, "casts one side alone to object", lambda.ToString());
+
+        // Beside SQL written by hand nothing is judged.
+        Assert.AreEqual("({Prefixed} <> ('pA') OR ('pA') IS NULL)", CodoMetis.EFCore.SchemaKit.Translation.Internal.RawSql.Template(Written(x => (object)x.Prefixed != CodoMetis.EFCore.SchemaKit.Sql.Raw<string>("'pA'"))).ToString());
+    }
+
+#pragma warning restore CS0252, CS0253
+
     /// <summary>
-    /// EF Core's query is the oracle: for each lambda that is refused it finds C#'s rows, which what was written did not, and for
-    /// each that is taken the object's rows.
+    /// EF Core's query is the oracle. For what is taken it finds the object's rows. For what is refused it finds C#'s rows, or the
+    /// object's, or there is none, by the column's converter, its type and the value, so nothing could be written that is right for all.
     /// </summary>
     [TestMethod]
     [TestCategory("Integration")]
@@ -358,13 +390,29 @@ public sealed class ConvertedPropertyTests
             context.AddRange(Rows());
             context.SaveChanges();
             context.ChangeTracker.Clear();
-            foreach (var (lambda, path, written, _) in Texts)
+            string OfTheObject(string template) => string.Join(",", context.Database.SqlQueryRaw<int>(Sql(template)).ToList().Order());
+            string? OfTheQuery(Expression<Func<StoredRow, bool>> lambda)
             {
-                var query = string.Join(",", context.Set<StoredRow>().Where(lambda).Select(row => row.Id).OrderBy(id => id));
-                var sql = "SELECT \"Id\" AS \"Value\" FROM stored WHERE " + System.Text.RegularExpressions.Regex.Replace(written, @"\{(\w+)\}", "\"$1\"");
-                var expected = path is not null ? InCSharp(lambda, Rows()) : string.Join(",", context.Database.SqlQueryRaw<int>(sql).ToList().Order());
-                Assert.AreEqual(expected, query, lambda.ToString());
+                try
+                {
+                    return string.Join(",", context.Set<StoredRow>().Where(lambda).Select(row => row.Id).OrderBy(id => id));
+                }
+                catch (Exception e) when (e is InvalidOperationException or PostgresException)
+                {
+                    return null;
+                }
             }
+
+            foreach (var (lambda, written, _, hasAQuery) in Taken)
+                Assert.AreEqual(hasAQuery ? OfTheObject(written) : null, OfTheQuery(lambda), lambda.ToString());
+
+            // Over the rows as they are read back: two texts of the test's own code are one reference where the compiler made them one.
+            var read = context.Set<StoredRow>().AsNoTracking().OrderBy(row => row.Id).ToList();
+            var refused = OnOneSide.Select(row => (Text: row.Lambda.ToString(), Query: OfTheQuery(row.Lambda), Object: OfTheObject(row.OnPostgres), CSharp: InCSharp(row.Lambda, read))).ToList();
+            var others = refused.Where(row => row.Query is not null && row.Query != row.Object).ToList();
+            Assert.IsGreaterThan(10, others.Count);
+            foreach (var row in others) Assert.AreEqual(row.CSharp, row.Query, row.Text);
+            Assert.IsTrue(refused.Exists(row => row.Query == row.Object) && refused.Exists(row => row.Query is null));
         }
         finally
         {

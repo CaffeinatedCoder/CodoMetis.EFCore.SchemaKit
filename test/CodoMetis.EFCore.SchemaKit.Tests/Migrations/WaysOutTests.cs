@@ -156,9 +156,13 @@ public sealed class WaysOutTests
 
     private static void AsItsNumber(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.C).HasConversion<int>();
 
-    // A text beside a char that is stored as its number (#798).
-    private static WayOut BesideAChar(string says, Expression<Func<Ware, bool>> followed, string writes)
-        => new("SchemaKitStrings.TextBesideAConvertedChar", says) { Refused = Both(Where(x => (object)x.C != "A"), AsItsNumber), Before = Both(Wares, AsItsNumber), Followed = Both(Where(followed), AsItsNumber), Writes = writes };
+    private static void WithAPrefix(ModelBuilder modelBuilder) => modelBuilder.Entity<Ware>().Property(x => x.S).HasConversion(v => "p" + v, v => v!.Substring(1));
+
+    // One side alone is cast to object, over a char stored as its number and a string with a converter (#798, #801).
+    private static WayOut CastOnOneSide(string says, Expression<Func<Ware, bool>> refused, Expression<Func<Ware, bool>> followed, string writes)
+        => new("SchemaKitStrings.OneSideCastToObject", says) { Refused = Stored(Where(refused)), Before = Stored(Wares), Followed = Stored(Where(followed)), Writes = writes };
+
+    private static Action<ModelBuilder> Stored(Action<ModelBuilder> model) => Both(Both(model, AsItsNumber), WithAPrefix);
 
     private static Action<ModelBuilder> Both(Action<ModelBuilder> first, Action<ModelBuilder> second) => modelBuilder => { first(modelBuilder); second(modelBuilder); };
 
@@ -232,8 +236,12 @@ public sealed class WaysOutTests
         Condition("NoValueOfTheConverted", "or write the comparison of what is stored as SQL with the property's path",
             x => (object)x.Size == (object)5000000000L, x => Sql.Raw<bool>("{Size} = '5000000000'"), "\"Size\" = '5000000000'"),
 
-        BesideAChar("Compare the property with a char (x.C == 'A')", x => x.C != 'A', "WHERE \"C\" <> 65;"),
-        BesideAChar("or write the comparison of what is stored as SQL with the property's path", x => Sql.Raw<bool>("{C}::text <> 'A'"), "WHERE \"C\"::text <> 'A';"),
+        CastOnOneSide("Take the cast off and compare the property with a value of its own type", x => (object)x.C != "A", x => x.C != 'A', "WHERE \"C\" <> 65;"),
+        CastOnOneSide("(x.Code == \"A\"", x => (object?)x.S == "A", x => x.S == "A", "WHERE \"S\" = 'pA';"),
+        CastOnOneSide("cast both sides", x => (object)x.C != "A", x => (object)x.C != (object)"A", "WHERE \"C\" <> 65;"),
+        CastOnOneSide("((object)x.Code == (object)\"A\")", x => x.S == (object)"A", x => (object?)x.S == (object)"A", "WHERE \"S\" = 'pA';"),
+        CastOnOneSide("or put Sql.Unchecked(…) around the comparison", x => (object)x.C != "A", x => Sql.Unchecked((object)x.C != "A"), "WHERE \"C\" <> 65;"),
+        CastOnOneSide("Sql.Unchecked(…)", x => (object?)x.S == "A", x => Sql.Unchecked((object?)x.S == "A"), "WHERE \"S\" = 'pA';"),
 
         Condition("OwnOperatorBesideAnotherType", "Compare the property with a value of its own type (x.Stamp == new Stamp(…))", x => x.Stamp == "a", x => x.Stamp == new Stamp("a"), "\"Stamp\" = 'a'"),
         Condition("OwnOperatorBesideAnotherType", "or write the comparison of what is stored as SQL with the property's path",

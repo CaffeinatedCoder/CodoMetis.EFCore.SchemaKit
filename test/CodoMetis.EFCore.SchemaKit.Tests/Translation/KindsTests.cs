@@ -58,14 +58,23 @@ public sealed partial class KindsTests
             .Where(answer => !IsBesideWhatSqliteStoresAsText(answer))]);
 
     /// <summary>
-    /// A text of one character that is not cast, beside a char stored as its number (#798): of the whole family these
-    /// two are refused for it outside the marker, and no condition with the text cast too.
+    /// A comparison of which one side alone is an <c>object</c>, by the types C# gives the two, is refused outside the marker
+    /// (#798), and nothing else of the family is refused there that is taken inside.
     /// </summary>
     [TestMethod]
-    public void Of_the_family_a_text_beside_a_char_stored_as_its_number_is_refused_where_the_text_is_not_cast()
-        => CollectionAssert.AreEquivalent(
-            new[] { "x => (object)x.ChN == \"A\"", "x => \"A\" != (object)x.ChN" },
-            KindsFamily.RefusedOutsideTheMarker("a char that is stored through a value converter"));
+    public void Of_the_family_what_the_marker_lifts_is_a_comparison_with_one_side_alone_cast_to_object()
+    {
+        var family = KindsFamily.InsideAndOutsideTheMarker();
+        var lifted = family.Where(asked => asked.Inside is null && asked.Outside is not null).ToList();
+        Assert.IsGreaterThan(90, lifted.Count);
+        foreach (var asked in lifted) StringAssert.Contains(asked.Outside!, "casts one side alone to object", asked.Text);
+        CollectionAssert.AreEquivalent(family.Where(asked => asked.Inside is null && OnOneSide(asked.Lambda.Body)).Select(asked => asked.Text).ToList(), lifted.Select(asked => asked.Text).ToList());
+
+        // The family has no variable, so a side that is an object was cast.
+        static bool OnOneSide(System.Linq.Expressions.Expression node)
+            => node is System.Linq.Expressions.BinaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Equal or System.Linq.Expressions.ExpressionType.NotEqual } comparison
+               && (comparison.Left.Type == typeof(object)) != (comparison.Right.Type == typeof(object)) && !comparison.Left.Type.IsValueType && !comparison.Right.Type.IsValueType;
+    }
 
     /// <summary>
     /// Which types a database keeps apart, each beside each under <c>object</c>: two of one kind are

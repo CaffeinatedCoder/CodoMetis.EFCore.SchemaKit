@@ -387,10 +387,11 @@ Good to know:
 - **It is also for a key that joins an array on PostgreSQL,** `x.Title + x.Tags`. The
   [PostgreSQL package's page](src/CodoMetis.EFCore.SchemaKit.PostgreSQL/README.md)
   says what such a key is.
-- **It is no help for a text beside a `char` you store as something else,** `(object)x.Grade != "A"` with
-  `HasConversion<int>()`. Your model fails to build for it. Inside `Sql.Unchecked` it builds, but your index or
-  delete guard leaves out the rows with `A`, which your lambda and EF Core's query keep
-  ([#800](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/800)). Write `x.Grade != 'A'`.
+- **It also takes a comparison in which you cast one side alone to `object`,** `(object)x.Code != "A"`, but you
+  rarely want that. Your model fails to build for it outside. Inside, your index or delete guard compares the
+  values, and EF Core's query sometimes does not: for a property with a converter it can keep rows your
+  object leaves out ([#800](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/800)).
+  Take the cast off instead, `x.Code != "A"`.
 - **Everything else that is rejected stays rejected inside it,** such as a time of day beside a `date` column.
 - **A type is known by its bare name.** `public.citext` and `"citext"` are `citext`, and `[varchar](20)` is
   `varchar(20)`. So on PostgreSQL a type of your own with the name of a built-in one or an extension's is

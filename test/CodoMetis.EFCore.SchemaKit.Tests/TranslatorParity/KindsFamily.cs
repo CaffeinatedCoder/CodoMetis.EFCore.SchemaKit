@@ -209,23 +209,25 @@ internal static class KindsFamily
     /// <summary>Whether the family asks for a condition, whatever becomes of it.</summary>
     public static bool Holds(string lambda) => Compiled.Value.Exists(asked => asked.Text == lambda);
 
-    /// <summary>The conditions the model refuses outside <see cref="Sql.Unchecked{T}" /> with these words, in PostgreSQL's spelling.</summary>
-    public static List<string> RefusedOutsideTheMarker(string words)
+    /// <summary>Every condition with what the model refuses it for in <see cref="Sql.Unchecked{T}" /> and outside it, null where it is taken, in PostgreSQL's spelling.</summary>
+    public static List<(string Text, LambdaExpression Lambda, string? Inside, string? Outside)> InsideAndOutsideTheMarker()
     {
         using var context = new Kinds(Options().UseNpgsql("Host=nowhere").Options);
         var facts = new ModelFacts(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(KindRow))!, mappings: null, types: context.GetService<IRelationalTypeMappingSource>());
-        return [.. Compiled.Value.Where(asked =>
+        return [.. Compiled.Value.Select(asked => (asked.Text, (LambdaExpression)asked.Lambda, Refused(asked.Lambda.InMarker()), Refused(asked.Lambda)))];
+
+        string? Refused(LambdaExpression lambda)
         {
             try
             {
-                UnboundLambda.Of(asked.Lambda, Shipped.Spelling, isPredicate: true).Translate(facts);
-                return false;
+                UnboundLambda.Of(lambda, Shipped.Spelling, isPredicate: true).Translate(facts);
+                return null;
             }
             catch (NotSupportedException refusal)
             {
-                return refusal.Message.Contains(words, StringComparison.Ordinal);
+                return refusal.Message;
             }
-        }).Select(asked => asked.Text)];
+        }
     }
 
     /// <summary>Each condition over one table that the translator takes, run on the context's database, which gets the table and the rows.</summary>

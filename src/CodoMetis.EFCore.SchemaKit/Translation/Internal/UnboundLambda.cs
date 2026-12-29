@@ -80,6 +80,21 @@ internal sealed class UnboundLambda : IEquatable<UnboundLambda>
             return Expression.Constant(AsItIsNow(Expression.Lambda(UncheckedParts.Without(node, out _)).Compile().DynamicInvoke()), node.Type);
         }
 
+        // A value is one constant, whether the lambda casts it to object or reads a variable that is one, and beside a property
+        // that is no object the two are not alike: x.Code != (object)text is a cast on one side, and
+        // x.Code != boxed has none. The cast is put back where the comparison would lose it.
+        protected override Expression VisitBinary(BinaryExpression node)
+        {
+            var read = base.VisitBinary(node);
+            if (node.NodeType is not (ExpressionType.Equal or ExpressionType.NotEqual) || read is not BinaryExpression comparison
+                || LambdaTranslator.CastOnOneSide(node) is not { } side || LambdaTranslator.CastOnOneSide(comparison) is not null)
+                return read;
+
+            return ReferenceEquals(side, node.Left)
+                ? comparison.Update(Expression.Convert(comparison.Left, typeof(object)), comparison.Conversion, comparison.Right)
+                : comparison.Update(comparison.Left, comparison.Conversion, Expression.Convert(comparison.Right, typeof(object)));
+        }
+
         // The new of an initializer that reads the entity is no value by itself, and no constant can
         // stand in its place: the lambda is the translator's to refuse, and was an error of the
         // visitor's (#604).

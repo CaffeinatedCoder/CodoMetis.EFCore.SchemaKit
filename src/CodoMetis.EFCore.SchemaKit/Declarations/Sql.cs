@@ -52,9 +52,9 @@ public static class Sql
     /// on PostgreSQL, as EF Core's query has it, where SchemaKit knows of such a query.
     /// </para>
     /// <para>
-    /// It also takes a text beside a <c>char</c> your model stores as something else, where the <c>char</c> alone is cast to <c>object</c>,
-    /// <c>(object)x.Grade != "A"</c>. There the declaration does not mean what the query means: the text is compared as the column stores the character, which leaves out
-    /// the rows with <c>A</c>, and C# and the query keep them. Compare the property with a <c>char</c> instead, <c>x.Grade != 'A'</c>.
+    /// It also takes a comparison by <c>==</c> or <c>!=</c> of which one side alone is cast to <see cref="object" />, <c>(object)x.Code != "A"</c>. The declaration
+    /// compares the values there, and EF Core's query compares the text with what is stored where the property has a converter, so the two can be about different
+    /// rows. Take the cast off instead, <c>x.Code != "A"</c>.
     /// </para>
     /// <para>
     /// Put it around the comparison, the <c>??</c> or the concatenation with that column and nothing more: the rest of the lambda keeps C#'s meaning. It
