@@ -31,7 +31,7 @@ migration after the move is empty and your database stays as it is.
 | Temporal foreign keys | [Npgsql's own foreign key](#a-temporal-foreign-key-on-npgsqls-withperiod), after one more migration on 5.6.0 | `migrations add` fails until 5.6.0 has taken them out |
 | Indexes on SQLite | Nothing yet. Keep the project on 5.x | `migrations add` fails |
 
-This page describes `11.0.0-preview.7`. Earlier previews can do less: SQL Server came with
+This page describes `11.0.0-preview.8`. Earlier previews can do less: SQL Server came with
 `preview.6` and temporal constraints came with `preview.7`.
 
 **Try a preview on a copy of your database, or on one you can build again.** Until `11.0.0`, a later
@@ -53,8 +53,8 @@ snapshot starts at `11.0.0`.
 
 | Your database | Remove | Add |
 |---|---|---|
-| PostgreSQL | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0-preview.7` |
-| SQL Server | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.SqlServer` | `CodoMetis.EFCore.SchemaKit.SqlServer` `11.0.0-preview.7` |
+| PostgreSQL | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0-preview.8` |
+| SQL Server | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.SqlServer` | `CodoMetis.EFCore.SchemaKit.SqlServer` `11.0.0-preview.8` |
 
 Each package brings the kernel, `CodoMetis.EFCore.SchemaKit`, at exactly its own version. The kernel
 is the package the other two depend on.

@@ -96,7 +96,7 @@ public static class PreviewModel
     /// <summary>The versions there is a snapshot of, oldest first. A version just published is added at the end, and generate.sh run for it.</summary>
     public static readonly string[] Versions =
     [
-        "11.0.0-preview.2", "11.0.0-preview.3", "11.0.0-preview.4", "11.0.0-preview.5", "11.0.0-preview.6", "11.0.0-preview.7",
+        "11.0.0-preview.2", "11.0.0-preview.3", "11.0.0-preview.4", "11.0.0-preview.5", "11.0.0-preview.6", "11.0.0-preview.7", "11.0.0-preview.8",
     ];
 
     /// <summary>How many declarations of each kind the model has for a version: what its snapshot has to hold, and the generator fails without.</summary>
