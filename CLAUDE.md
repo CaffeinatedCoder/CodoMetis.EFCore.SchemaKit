@@ -34,8 +34,7 @@ row guard function, `PgRowConstraintFunction` (#446, the fourth), and the first 
 depends on another declared one is the guard that calls it, `pg.DeleteGuard(…)` (#47).
 `preview.8` is published and
 `rc.1` is what is being prepared** (what is left of
-the resolver is #43, of the planner #24, of the translator #26, of exclusion constraints #25:
-the compile probes). The repository holds:
+the resolver is #641 and of the translator #349, both for 11.x). The repository holds:
 
 | Path | What |
 |---|---|
@@ -51,7 +50,7 @@ the compile probes). The repository holds:
 | `test/CodoMetis.EFCore.SchemaKit.SecondProvider.Tests` | The second provider (#119): two contributors nobody ships, written against the kernel's public contract alone, since the kernel grants the assembly no `InternalsVisibleTo`. A filtered nonclustered index with included columns on SQL Server and an index on an expression on SQLite, each with a dialect, a trigger on SQL Server written inside `EXEC` (#156), and their tests: the SQL Server one on a live SQL Server 2022 (`Integration/`), the SQLite one on a database file. A comment that begins `Audit:` marks what the contract could not say |
 | `test/CodoMetis.EFCore.SchemaKit.ValueRanges.Tests` | The cross-tests with CodoMetis.ValueRanges (#4): the only project that references both libraries, ValueRanges at `11.0.0`, written against the PostgreSQL package's public surface alone. Exclusion constraints and a GiST index over a `DateRange`, a `DateRangeSet`, a `TimeRange` and a `LocalDateRange`, each beside its twin over Npgsql's own range, without a server and on a live one (`Integration/`) |
 | `test/CodoMetis.EFCore.SchemaKit.Pgvector.Tests` | A satellite of the PostgreSQL package (#391): a contributor for pgvector's `hnsw` index written against the public surface alone, with a declaration, a factory method on `PgSchema<TEntity>`, `Plan`, `ImpactOf` and a catalog probe. A comment that begins `Audit:` marks what it could not have without the package's internals; the list is on #391. Without a server and on PostgreSQL with pgvector (`Integration/`) |
-| `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B is the consumer smoke test until the real one replaces it |
+| `spikes/` | The two spikes the host was built on (A: decorators and ownership, B: design time from a packed consumer), D, which applies `SqlOperation`s through scripts and bundles on live servers and says which statements a script does not carry (`CREATE INDEX CONCURRENTLY` in an idempotent script on PostgreSQL, a bare `CREATE TRIGGER` in any script on SQL Server) and what EF Core does with an annotation on a `SqlOperation`, E, the impact table of the plan's section 3.7 measured on live servers, and F, which binds a declaration when the model is finalized and says what a convention sees there (no type mapping on a property yet: the mapping source is asked), for #114, and G, which lets PostgreSQL say what a declared index or exclusion constraint is by creating it on a temporary table that is rolled back, and says what that needs (`TEMP`, a server that takes writes) and leaves, for #30. B was the consumer smoke test until `test/ConsumerSmokeTest` replaced it |
 | `design/schemakit-api.md` | The public surface, the type model and the engines. Sections 9 and 10 were rewritten to what was built (#36); `WalkthroughProbeTests` compiles the ltree walkthrough of 10.1 out of the page |
 | `design/row-guard.md` | The design of the row guard on PostgreSQL (#47): what is permanent, what a migration does, what a guard does not hold |
 | `design/schemakit-core-plan.md` | The plan for the core after EF Core 11 GA, with the maintainer's decisions (section 7). **Where the two disagree, the plan holds** |
@@ -925,7 +924,7 @@ contributor's code, and a hole takes only `Identifier`, `TableRef`, `QualifiedNa
 ## The planner
 
 `src/CodoMetis.EFCore.SchemaKit/Migrations/Internal/SchemaOperationPlanner.cs`
-(`design/schemakit-core-plan.md`, sections 3.6 and 3.7; #24 lists what is still missing).
+(`design/schemakit-core-plan.md`, sections 3.6 and 3.7).
 
 - **Both models are read the same way,** each declaration through its contributor and the
   kernel's resolver. Equal descriptors of one contributor are one object and produce nothing; that
@@ -1519,7 +1518,7 @@ has the slices and what was decided for them, on 2026-11-28 from spike G).
 
 ## The lambda translator
 
-`src/CodoMetis.EFCore.SchemaKit/Translation` (`design/schemakit-core-plan.md`, section 3.9; #26 lists
+`src/CodoMetis.EFCore.SchemaKit/Translation` (`design/schemakit-core-plan.md`, section 3.9; #349 has
 what is still missing: `[SchemaFunction]`).
 
 - **It is 5.x's translator, ported with its rules unchanged.** Each comment in it that names a
@@ -2657,7 +2656,7 @@ refusal stays, for a compiler that runs no analyzer.
 
 ## The resolver
 
-`src/CodoMetis.EFCore.SchemaKit/Resolution` (`design/schemakit-core-plan.md`, section 3.5; #43 lists
+`src/CodoMetis.EFCore.SchemaKit/Resolution` (`design/schemakit-core-plan.md`, section 3.5; #641 has
 what is still missing: a member of a collection's element, an owned type mapped to JSON).
 
 - **The resolver is two** (#444). `SchemaResolver` has what needs no table: `Dialect`, `Sql`,
@@ -2889,8 +2888,7 @@ what is still missing: a member of a collection's element, an owned type mapped 
 
 ## The PostgreSQL package
 
-`src/CodoMetis.EFCore.SchemaKit.PostgreSQL` (`design/schemakit-api.md`, sections 5 and 14; #25 lists
-what is still missing).
+`src/CodoMetis.EFCore.SchemaKit.PostgreSQL` (`design/schemakit-api.md`, sections 5 and 14).
 
 - **`o.UseSchemaKit()` inside `UseNpgsql` is the whole registration:** the kernel's, then an options
   extension of its own that puts `NpgsqlSchemaDialect` in place of the kernel's dialect and adds the

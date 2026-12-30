@@ -12,13 +12,13 @@ model. EF Core has no API for these. `migrations add` writes each one into your 
 SchemaKit is the successor of `EFCore.ComplexIndexes` 5.x, with a new API. If you come from 5.x,
 start with [the guide](docs/moving-from-complexindexes-5x.md).
 
-> **`11.0.0-preview.8` is a preview.** On PostgreSQL you can declare exclusion constraints, indexes
-> and row guards, and check whether a database has them. On SQL Server you can declare clustered and
-> nonclustered indexes. Any API may change before `11.0.0`. So may what SchemaKit writes into your
-> model snapshot, the file `migrations add` keeps beside your migrations. A later preview may ask you
-> to create your migrations again. That does not change a database you already built, so try a
-> preview on a database you can build again. The permanent promise for the snapshot starts at
-> `11.0.0`.
+> **`11.0.0-rc.1` is a release candidate:** what `11.0.0` is meant to be, published so that you can
+> try it first. On PostgreSQL you can declare exclusion constraints, indexes and row guards, and check
+> whether a database has them. On SQL Server you can declare clustered and nonclustered indexes. An
+> API can still change before `11.0.0` if something is found. So can what SchemaKit writes into your
+> model snapshot, the file `migrations add` keeps beside your migrations, and you would then create
+> your migrations again. That does not change a database you already built, so try it on a database
+> you can build again. The permanent promise for the snapshot starts at `11.0.0`.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -742,7 +742,7 @@ tests apply each change to a server in CI. They compare the catalog it leaves wi
 | **Row guards** for updates or `TRUNCATE`, with a message of your own, or on SQL Server and SQLite | [#47](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/47) |
 | **Objects on SQLite.** There is no package for it yet. A package of your own cannot create an object on a table the same migration rebuilds: `migrations add` fails | [#145](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/145), [#115](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/115) |
 | **A cast in a lambda that changes the value,** such as `(int)x.Amount == 2`. Your build fails (`SK2001`) | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
-| **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#43](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/43) |
+| **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#641](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/641) |
 
 Known limits of this preview, each with what it costs:
 

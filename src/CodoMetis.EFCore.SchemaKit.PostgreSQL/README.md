@@ -2,7 +2,7 @@
 
 Schema objects of PostgreSQL that EF Core 11 and Npgsql 11 have no API for, declared in the model
 and carried by every migration path: `migrations add`, `EnsureCreated()`, `GenerateCreateScript()`
-and the pending-changes check. In this preview: exclusion constraints, indexes of every access
+and the pending-changes check. In this release candidate: exclusion constraints, indexes of every access
 method with expressions as keys, and guards that stop the delete of a row, on PostgreSQL 16 and
 18.
 
@@ -201,10 +201,10 @@ The package depends on
 its own version; update the two together. It is built against EF Core 11 and
 `Npgsql.EntityFrameworkCore.PostgreSQL` 11, from 11.0.0 of both.
 
-This is a preview. Any API may change between previews, and so may the stored form of a
-declaration in the model snapshot: a later preview may ask for the migrations to be scaffolded
-again. That does not change a database already built, so try a preview on a database you can
-build again. The permanent promise starts at `11.0.0`. What the preview does not do yet is listed in the
+This is a release candidate: what `11.0.0` is meant to be. An API can still change before `11.0.0`
+if something is found, and so can the stored form of a declaration in the model snapshot: the
+migrations would then be scaffolded again. That does not change a database already built, so try it
+on a database you can build again. The permanent promise starts at `11.0.0`. What it does not do yet is listed in the
 [README](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#what-it-does-not-do-yet).
 
 Coming from `EFCore.ComplexIndexes` 5.x:

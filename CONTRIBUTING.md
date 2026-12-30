@@ -1,7 +1,8 @@
 # Contributing
 
-SchemaKit is in preview: previews of `11.0.0` are published, and the PostgreSQL package has indexes
-and exclusion constraints. The most useful contributions are a bug report with the model you
+SchemaKit is not released yet: previews and a release candidate of `11.0.0` are published. The
+PostgreSQL package has indexes, exclusion constraints and row guards, and the SQL Server package
+has indexes. The most useful contributions are a bug report with the model you
 declared and the migration you got, and a review of
 [design/schemakit-api.md](design/schemakit-api.md) and
 [design/schemakit-core-plan.md](design/schemakit-core-plan.md), each as an issue. The contract a
@@ -92,7 +93,8 @@ label, a bug with no severity, or no closing reference.
   and `… SqlServer <version>`. Each file is what that version's own package from nuget.org scaffolds,
   and is never edited. `PreviewCorpusTests` fails while a published version has none.
 - **Previews** are `11.0.0-preview.N`. They may change any API, the contributor contract and the
-  annotation format. From `11.0.0` the usual promise holds.
+  annotation format. **A release candidate,** `11.0.0-rc.N`, is what `11.0.0` is meant to be: it
+  changes only for what is found in it. From `11.0.0` the usual promise holds.
 - **A silent fix,** one that changes what an existing model scaffolds, ships as a minor, never as a
   patch. Its changelog entry opens with `### Changed answers`, a row per changed answer linking the
   issue and its entry in `docs/upgrading.md`. `pr-hygiene.sh` fails a `silent` PR into a minor
