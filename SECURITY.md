@@ -45,10 +45,13 @@ Reporters are credited in the advisory unless they ask not to be.
 
 ## Supported versions
 
-**No version is released yet, so none is supported.** Previews (`11.0.0-preview.N`) and release
-candidates (`11.0.0-rc.N`) are not supported versions: a fix reaches one in the next one.
+| Version | Supported |
+|---|---|
+| 11.0.x | ✅ |
+| < 11.0 | ❌ |
 
-When 11.0.0 ships, this section gets its table: the latest 11.x minor, and nothing older.
+The latest 11.x minor receives fixes, and nothing older. A version with a suffix, a preview
+(`11.0.0-preview.N`) or a release candidate (`11.0.0-rc.N`), is not a supported version.
 
 **11.x** targets **EF Core 11** (`net11.0`, .NET 11, Npgsql 11). The intention is to maintain it for
 as long as Microsoft supports EF Core 11. A new major means a new EF Core release, and nothing

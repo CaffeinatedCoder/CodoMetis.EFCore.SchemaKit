@@ -2586,8 +2586,9 @@ refusal stays, for a compiler that runs no analyzer.
   a cast around a value in the marker was read otherwise by both. Whether a pair is measured only the model knows, so there is no rule for that.
 - **A plus in front of a number is nothing** (`Operations.AsCompiled`): the compiler writes none into
   the tree, so a path under one is a path. An operator + of the consumer's own is `SK2006`.
-- **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Unshipped.md` lists
-  them until the release that ships them moves them to `Shipped`. Id, category and severity of
+- **An id is permanent once it ships,** as `SK1001` is. `AnalyzerReleases.Shipped.md` lists
+  the rules `11.0.0` ships; a new rule is in `AnalyzerReleases.Unshipped.md` until the release that
+  ships it moves it. Id, category and severity of
   each are held by `Every_rule_of_the_analyzer_has_the_id_the_category_and_the_severity_written_out`.
 - **A null handed to a method of the spelling's table is `SK2017`** (#228), on the null, for what
   the code decides: the null literal, a constant that is null, and `default` of a reference type

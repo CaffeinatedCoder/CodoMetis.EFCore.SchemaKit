@@ -12,13 +12,10 @@ model. EF Core has no API for these. `migrations add` writes each one into your 
 SchemaKit is the successor of `EFCore.ComplexIndexes` 5.x, with a new API. If you come from 5.x,
 start with [the guide](docs/moving-from-complexindexes-5x.md).
 
-> **`11.0.0-rc.1` is a release candidate:** what `11.0.0` is meant to be, published so that you can
-> try it first. On PostgreSQL you can declare exclusion constraints, indexes and row guards, and check
-> whether a database has them. On SQL Server you can declare clustered and nonclustered indexes. An
-> API can still change before `11.0.0` if something is found. So can what SchemaKit writes into your
-> model snapshot, the file `migrations add` keeps beside your migrations, and you would then create
-> your migrations again. That does not change a database you already built, so try it on a database
-> you can build again. The permanent promise for the snapshot starts at `11.0.0`.
+> **`11.0.0` is the first release.** On PostgreSQL you can declare exclusion constraints, indexes
+> and row guards, and check whether a database has them. On SQL Server you can declare clustered and
+> nonclustered indexes. [What stays the same in later versions](#what-stays-the-same-in-later-versions)
+> says what you can rely on from here on, and what to do when you come from a preview.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -651,7 +648,7 @@ Good to know:
   package and checks each path against the server's catalog, and with rows the indexes have to
   reject.
 
-## What this preview does
+## What it does
 
 **On PostgreSQL,** with `DeclarePostgres`:
 
@@ -744,7 +741,7 @@ tests apply each change to a server in CI. They compare the catalog it leaves wi
 | **A cast in a lambda that changes the value,** such as `(int)x.Amount == 2`. Your build fails (`SK2001`) | [#103](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/103) |
 | **A member of an element of a JSON collection, and an owned type mapped with `ToJson()`.** `migrations add` fails | [#641](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/641) |
 
-Known limits of this preview, each with what it costs:
+Known limits, each with what it costs:
 
 - **An order comparison needs a converter that keeps the order.** SchemaKit writes a lambda as EF
   Core's query writes it, and EF Core compares what is stored. That is what lets PostgreSQL use the
@@ -755,6 +752,10 @@ Known limits of this preview, each with what it costs:
   converter that stores a wider number, such as `HasConversion<long>()`, keeps the order and works.
   The guide lists [the rest](docs/moving-from-complexindexes-5x.md#conditions)
   ([#315](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/315)).
+- **A few unusual lambdas give an object that is about other rows than C# says, or one no query
+  uses.** Most have a cast to `object` or to an interface. Each came out of a generator, and no
+  project has reported one. [Known limits of 11.0.0](docs/known-limits.md) lists them, with a way
+  round each where one was measured.
 - **For a few values the database answers otherwise than C#.** On SQL Server, `x.State == "Active"` is
   also true for `ACTIVE` under the default collation. On PostgreSQL, `Trim()` removes four characters
   and not every one C# calls white space.
@@ -781,6 +782,44 @@ Known limits of this preview, each with what it costs:
   ([#105](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/105)).
   Name the schema, `ToTable("x", "public")`, and it does. For a table with a declaration on it, the
   migration contains the statement, `ALTER TABLE … SET SCHEMA public`.
+
+## What stays the same in later versions
+
+`11.0.0` is the first release. From it on, these change only with a new major version, and a new
+major version comes with a new EF Core major:
+
+- **The API your application calls.** A minor version adds to it. A fix that changes what
+  `migrations add` writes for a model you already have comes in a minor version, never in a patch.
+  The changelog lists it under `Changed answers`.
+- **What SchemaKit writes into your model snapshot,** the file `migrations add` keeps beside your
+  migrations. That is the annotation `CodoMetis:SchemaKit`, the names of the annotations that hold
+  what you declare, which begin with `CodoMetis:`, and the form of their values. Every later 11.x
+  version reads a snapshot that `11.0.0` wrote
+  ([#9](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/9)).
+- **The ids of the errors,** `SK1001` and the others, with the names of their details. A later
+  version adds ids and gives none another meaning.
+- **Reading a 5.x snapshot.** Every later version reads what `EFCore.ComplexIndexes` 5.x wrote into
+  a snapshot, so a project can move from 5.x at any time.
+  [The guide](docs/moving-from-complexindexes-5x.md) has the steps.
+
+One part is not covered: the contract that a package of your own implements. It is marked
+experimental (`SK9001`), and any new version can change it
+([#495](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/495)).
+[Write a package that adds a schema object](docs/write-your-own-package.md) says what that means
+for such a package.
+
+Do you come from a preview or from the release candidate?
+
+- **From `11.0.0-rc.1` or `11.0.0-preview.8`,** change the version. The packages do what those two
+  do. For a model you did not change, `migrations add` writes a migration without operations
+  (`The_same_model_declared_here_is_no_operations_both_ways`, for a model with every kind of
+  declaration).
+- **From `preview.2` to `preview.7`,** read the sections of [the changelog](CHANGELOG.md) after your
+  version first. The first `migrations add` can drop an object and create it again, where a later
+  preview writes its SQL in another way. The changelog lists each such change under `Breaking` or
+  `Fixed`.
+- **From `preview.1`,** `migrations add` fails for its snapshot. The error says how to create those
+  migrations again with this version.
 
 ## Which package for which EF Core
 
