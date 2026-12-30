@@ -31,13 +31,12 @@ migration after the move is empty and your database stays as it is.
 | Temporal foreign keys | [Npgsql's own foreign key](#a-temporal-foreign-key-on-npgsqls-withperiod), after one more migration on 5.6.0 | `migrations add` fails until 5.6.0 has taken them out |
 | Indexes on SQLite | Nothing yet. Keep the project on 5.x | `migrations add` fails |
 
-This page describes `11.0.0-rc.1`. The previews before it can do less: SQL Server came with
+This page describes `11.0.0`. The previews before it can do less: SQL Server came with
 `preview.6` and temporal constraints came with `preview.7`.
 
-**Try a preview on a copy of your database, or on one you can build again.** Until `11.0.0`, a later
-preview may change what SchemaKit writes into your model snapshot, and may ask you to create your
-migrations again. That does not change a database you already built. The permanent promise for the
-snapshot starts at `11.0.0`.
+From `11.0.0` on, what SchemaKit writes into your model snapshot stays the same in later versions,
+and every later version reads a snapshot 5.x wrote.
+[The README](../README.md#what-stays-the-same-in-later-versions) has the whole list.
 
 ## Before you start
 
@@ -53,8 +52,8 @@ snapshot starts at `11.0.0`.
 
 | Your database | Remove | Add |
 |---|---|---|
-| PostgreSQL | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0-rc.1` |
-| SQL Server | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.SqlServer` | `CodoMetis.EFCore.SchemaKit.SqlServer` `11.0.0-rc.1` |
+| PostgreSQL | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.PostgreSQL` | `CodoMetis.EFCore.SchemaKit.PostgreSQL` `11.0.0` |
+| SQL Server | `EFCore.ComplexIndexes`, `EFCore.ComplexIndexes.SqlServer` | `CodoMetis.EFCore.SchemaKit.SqlServer` `11.0.0` |
 
 Each package brings the kernel, `CodoMetis.EFCore.SchemaKit`, at exactly its own version. The kernel
 is the package the other two depend on.
@@ -1259,7 +1258,7 @@ These have no replacement, on purpose:
 | `CustomDesignTimeServices`, `NpgsqlComplexIndexDesignTimeServices`, `SqlServerComplexIndexDesignTimeServices` | `UseSchemaKit()` covers `dotnet ef` too |
 | `CustomMigrationsModelDiffer`, its virtual methods and its `RuntimeWiringSentinel`, `NpgsqlComplexIndexMigrationsModelDiffer`, `SqlServerComplexIndexMigrationsModelDiffer`, `NpgsqlComplexIndexSqlGenerator` | SchemaKit's services are internal. A package of your own [adds objects through the contributor contract](write-your-own-package.md), which is experimental (`SK9001`) and stays so in `11.0.0` |
 
-## Limits of this preview
+## Known limits
 
 - **A table without a declaration that moves back to the default schema.**
   `ToTable("role_grants", "grants")` becomes `ToTable("role_grants")`, and Npgsql writes no statement

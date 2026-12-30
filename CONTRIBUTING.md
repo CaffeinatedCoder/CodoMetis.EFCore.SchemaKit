@@ -1,6 +1,6 @@
 # Contributing
 
-SchemaKit is not released yet: previews and a release candidate of `11.0.0` are published. The
+SchemaKit `11.0.0` is released. The
 PostgreSQL package has indexes, exclusion constraints and row guards, and the SQL Server package
 has indexes. The most useful contributions are a bug report with the model you
 declared and the migration you got, and a review of
@@ -92,9 +92,10 @@ label, a bug with no severity, or no closing reference.
   declares that the one before did not, and run `test/Fixtures/Previews/generate.sh PostgreSQL <version>`
   and `… SqlServer <version>`. Each file is what that version's own package from nuget.org scaffolds,
   and is never edited. `PreviewCorpusTests` fails while a published version has none.
-- **Previews** are `11.0.0-preview.N`. They may change any API, the contributor contract and the
-  annotation format. **A release candidate,** `11.0.0-rc.N`, is what `11.0.0` is meant to be: it
-  changes only for what is found in it. From `11.0.0` the usual promise holds.
+- **From `11.0.0` the usual promise holds:** a patch fixes, a minor adds, and only a major breaks.
+  The annotation format, the stamp and the ids of the findings are permanent (#9). The contributor
+  contract is the exception: it is experimental (`SK9001`), and any version may change it (#495).
+  **A version with a suffix,** `-preview.N` or `-rc.N`, promises nothing of this.
 - **A silent fix,** one that changes what an existing model scaffolds, ships as a minor, never as a
   patch. Its changelog entry opens with `### Changed answers`, a row per changed answer linking the
   issue and its entry in `docs/upgrading.md`. `pr-hygiene.sh` fails a `silent` PR into a minor

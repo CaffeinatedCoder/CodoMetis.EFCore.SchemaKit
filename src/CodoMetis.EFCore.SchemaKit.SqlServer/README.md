@@ -484,8 +484,9 @@ Each of these was measured on SQL Server 2022:
   [CodoMetis.EFCore.SchemaKit](https://www.nuget.org/packages/CodoMetis.EFCore.SchemaKit), the
   package the others depend on, at exactly its own version. It is built against EF Core 11 and
   `Microsoft.EntityFrameworkCore.SqlServer` 11, from 11.0.0 of both.
-- **This is a release candidate:** what `11.0.0` is meant to be. An API can still change before
-  `11.0.0` if something is found. The permanent promise starts at `11.0.0`.
+- **From `11.0.0` on, the API your application calls changes only with a new major version,** and
+  so does what the package writes into your model snapshot
+  ([what stays the same in later versions](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#what-stays-the-same-in-later-versions)).
 
 Documentation, the design and the issues are in the
 [repository](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit). Its

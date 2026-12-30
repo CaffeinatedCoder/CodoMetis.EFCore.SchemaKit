@@ -1,9 +1,9 @@
-# Known limits of 11.0.0-rc.1
+# Known limits of 11.0.0
 
 A declared object is checked against what C# says for the lambdas a project writes. The lambdas on this
 page are not among them. Each came out of a generator that puts every cast in every place, and no project
 has reported one. For each of them the migration applies, and the object is about other rows than the
-lambda says in C#, or serves no query. None is fixed in this release candidate. Where a way round one was measured, it
+lambda says in C#, or serves no query. None is fixed in this version. Where a way round one was measured, it
 is named.
 
 ## A comparison with one side cast to `object`

@@ -6,9 +6,15 @@ One section per version, newest first, in the form
 <!-- The date replaces "unreleased" in the commit that is tagged. release.yml refuses a tag whose
      heading is not `## [x.y.z] — yyyy-mm-dd`, so this heading stops a tag until then. -->
 
-## [11.0.0] — unreleased
+## [11.0.0] — 2026-12-30
 
-Nothing has changed since `11.0.0-rc.1` yet; the first change takes this line's place.
+The first release, for .NET 11 (`net11.0`), EF Core 11 and `Npgsql.EntityFrameworkCore.PostgreSQL` 11 or `Microsoft.EntityFrameworkCore.SqlServer` 11, from 11.0.0 of each; temporal keys stay with Npgsql's `WithoutOverlaps()`, a plain index can stay with EF Core's `HasIndex`, and a project on `EFCore.ComplexIndexes` 5.x starts with [the guide](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/moving-from-complexindexes-5x.md#can-your-project-move), which lists what moves and what cannot move yet.
+
+### Changed
+
+- The packages do what `11.0.0-rc.1` does. From this version on, the API an application calls, what is written into a model snapshot and the ids of the errors change only with a new major version, and every later version reads a 5.x snapshot; the contributor contract stays experimental (`SK9001`). [What stays the same in later versions](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/README.md#what-stays-the-same-in-later-versions) has the list, and what a project on a preview does ([#9](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/9), [#495](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/495)).
+- `SECURITY.md` has its table of supported versions: the latest 11.x minor receives fixes ([#635](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/635)).
+- [The known limits](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/blob/main/docs/known-limits.md) are the ones of `11.0.0-rc.1`.
 
 ## [11.0.0-rc.1] — 2026-12-30
 
