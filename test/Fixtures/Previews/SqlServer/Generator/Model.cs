@@ -75,7 +75,7 @@ public sealed class PreviewContext(DbContextOptions<PreviewContext> options, str
 public static class PreviewModel
 {
     /// <summary>The versions there is a snapshot of, oldest first. A version just published is added at the end, and generate.sh run for it.</summary>
-    public static readonly string[] Versions = ["11.0.0-preview.6", "11.0.0-preview.7", "11.0.0-preview.8"];
+    public static readonly string[] Versions = ["11.0.0-preview.6", "11.0.0-preview.7", "11.0.0-preview.8", "11.0.0-rc.1"];
 
     /// <summary>How many declarations of each kind the model has for a version: what its snapshot has to hold, and the generator fails without.</summary>
     public static Dictionary<string, int> Declared(string version) => new()

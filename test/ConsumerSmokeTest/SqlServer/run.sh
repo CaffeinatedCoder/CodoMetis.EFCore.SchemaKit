@@ -181,7 +181,13 @@ fi
 
 # A kernel of another version, for the consumer that mixes the two (#113), packed from this checkout
 # in both modes into a folder of its own, since a feed that was handed in is not written to.
-mixed_version=$version.mixed
+# A version with a suffix gets one more part. One without has no room for that, since 11.0.0.mixed is
+# no version, so it is a prerelease of the next patch.
+if [[ $version == *-* ]]; then
+  mixed_version=$version.mixed
+else
+  mixed_version=${version%.*}.$(( ${version##*.} + 1 ))-mixed
+fi
 mixed_feed=$work/feed-mixed
 in_dir "$root" pack-mixed-kernel dotnet pack "$root/src/CodoMetis.EFCore.SchemaKit/CodoMetis.EFCore.SchemaKit.csproj" -c Release -o "$mixed_feed" -p:Version="$mixed_version"
 [[ $code == 0 ]] || fail "pack the kernel as $mixed_version" "dotnet pack failed"
