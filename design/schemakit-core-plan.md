@@ -756,8 +756,8 @@ yes), Q10 and Q11 (TypeKit on .NET 11), Q13 (operator classes typed by CLR type)
   PostgreSQL 18 included. Both rest on EF's composition order, which no API promises, so a later EF Core
   can still move it.
 - Spike B's SQL Server consumer ran the paths that need no database only.
-- Nothing here was compiled against the GA SDK.
+- Everything here is compiled against the GA SDK, `11.0.100`, which `global.json` pins.
 - Npgsql's rc.3 facts come from its source and tests, not from a run on this machine.
-- The impact table is a hypothesis until spike E measures it.
+- The impact table was a hypothesis until spike E measured it; each package's table is held to its server since (#117).
 - GPT held one objection to the end: no simulation proves who owns the design-time differ. This
   plan agrees and answers with the verifier, not with a stronger claim.

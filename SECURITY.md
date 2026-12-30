@@ -45,8 +45,8 @@ Reporters are credited in the advisory unless they ask not to be.
 
 ## Supported versions
 
-**No version is released yet, so none is supported.** Previews (`11.0.0-preview.N`) are not
-supported versions: a fix reaches a preview in the next preview.
+**No version is released yet, so none is supported.** Previews (`11.0.0-preview.N`) and release
+candidates (`11.0.0-rc.N`) are not supported versions: a fix reaches one in the next one.
 
 When 11.0.0 ships, this section gets its table: the latest 11.x minor, and nothing older.
 
@@ -63,8 +63,9 @@ The EF Core 10 line is another package, `EFCore.ComplexIndexes` 5.x, with
   names are delimited before they are written into DDL. A value that escapes its quoting and
   injects DDL is a vulnerability, even though it originates in model code.
 - **Silently incorrect DDL where a declared constraint is a security control.** A migration that
-  applies cleanly while omitting or weakening a declared unique index or exclusion constraint that
-  enforced something like tenant isolation or non-overlapping grants.
+  applies cleanly while omitting or weakening a declared unique index, exclusion constraint or
+  delete guard that enforced something like tenant isolation, non-overlapping grants or a row that
+  must stay.
 - **Supply-chain integrity:** anything suggesting a published package does not correspond to the
   source at its recorded commit, or a weakness in the release workflow.
 
