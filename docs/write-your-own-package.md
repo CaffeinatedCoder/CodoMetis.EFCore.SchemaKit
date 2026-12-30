@@ -38,7 +38,7 @@ CREATE INDEX "IX_products_Brand_Color_Size" ON products USING bloom ("Brand", "C
 > **The API this page uses is experimental, and stays so in `11.0.0`.** What an application calls is
 > not. Your package can need a change for any new version of SchemaKit
 > ([#495](https://github.com/CaffeinatedCoder/CodoMetis.EFCore.SchemaKit/issues/495)). This page
-> describes `11.0.0-rc.1`.
+> describes `11.0.0`.
 
 ## Set up the project
 
@@ -51,7 +51,7 @@ CREATE INDEX "IX_products_Brand_Color_Size" ON products USING bloom ("Brand", "C
     <NoWarn>$(NoWarn);SK9001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" Version="[11.0.0-rc.1]" />
+    <PackageReference Include="CodoMetis.EFCore.SchemaKit.PostgreSQL" Version="[11.0.0]" />
   </ItemGroup>
 </Project>
 ```
